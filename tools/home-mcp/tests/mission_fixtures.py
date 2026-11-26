@@ -4,6 +4,7 @@ import copy
 import httpx
 
 from home_mcp import hub
+from home_mcp.mission import spool
 
 UUID = "11111111-1111-4111-8111-111111111111"
 AT = "2026-11-24T10:00:00+00:00"
@@ -76,3 +77,18 @@ class FakeHub:
 
     def factory(self):
         return lambda: hub.make_client(transport=httpx.MockTransport(self))
+
+
+class AppendingHub(FakeHub):
+    """A hub that, while answering each of its first `posts_that_append` posts, sees a hook append one more event:
+    the drain-on-idle gap."""
+
+    def __init__(self, *responses, posts_that_append: int = 1):
+        super().__init__(*responses)
+        self.left = posts_that_append
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if self.left:
+            self.left -= 1
+            spool.append(sized_event(99), "claude")
+        return super().__call__(request)

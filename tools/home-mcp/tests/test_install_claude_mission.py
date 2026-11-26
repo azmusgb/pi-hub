@@ -1,12 +1,12 @@
 """scripts/install-claude-mission.sh, run with CLAUDE_DIR in a temp directory: links, a config written once, the
 settings.json entries printed and the file itself never touched."""
 import json
+import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
-
-import shutil
 
 import pytest
 
@@ -39,6 +39,11 @@ def copy_tool(dest: Path) -> Path:
         (dest / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, dest / rel)
     return dest / "scripts" / "install-claude-mission.sh"
+
+
+def worktree_tool(tmp_path: Path) -> Path:
+    """copy_tool under a path that looks like a worktree."""
+    return copy_tool(tmp_path / ".worktrees" / "pi-hub" / "x" / "tools" / "home-mcp")
 
 
 def printed_entries(out: str) -> dict:
@@ -102,14 +107,16 @@ def test_the_skill_runner_finds_home_mission_through_the_link(claude):
         assert r.returncode == 1 and "uv sync" in r.stderr
 
 
-def test_entries_include_post_tool_use_failure_with_the_same_command(claude):
-    entries = printed_entries(install(claude).stdout)
-    assert entries["PostToolUseFailure"] == entries["PostToolUse"]
+def test_the_installer_registers_every_event_the_hook_handles():
+    spec = importlib.util.spec_from_file_location("mission_report_hook", ROOT / "claude" / "hooks" / "mission-report.py")
+    hook = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hook)
+    assert set(EVENTS) == set(hook.Hook.HANDLERS)
 
 
 @pytest.mark.parametrize("args", [(), ("--dry-run",)])
 def test_refuses_from_a_worktree(claude, tmp_path, args):
-    script = copy_tool(tmp_path / ".worktrees" / "pi-hub" / "x" / "tools" / "home-mcp")
+    script = worktree_tool(tmp_path)
     r = install(claude, *args, script=script, allow_worktree=False)
     assert r.returncode == 1 and "worktree" in r.stderr
     assert not (claude / "hooks").exists() and not (claude / "skills").exists()
@@ -117,15 +124,14 @@ def test_refuses_from_a_worktree(claude, tmp_path, args):
 
 
 def test_allow_worktree_flag_installs(claude, tmp_path):
-    script = copy_tool(tmp_path / ".worktrees" / "pi-hub" / "x" / "tools" / "home-mcp")
+    script = worktree_tool(tmp_path)
     r = install(claude, script=script, allow_worktree=True)
     assert r.returncode == 0, r.stderr
     assert (claude / "hooks" / "mission-report.py").resolve() == script.parents[1] / "claude" / "hooks" / "mission-report.py"
 
 
 def test_rerun_from_main_checkout_after_a_refusal_is_clean(claude, tmp_path):
-    install(claude, script=copy_tool(tmp_path / ".worktrees" / "pi-hub" / "x" / "tools" / "home-mcp"),
-            allow_worktree=False)
+    install(claude, script=worktree_tool(tmp_path), allow_worktree=False)
     main = copy_tool(tmp_path / "pi-hub" / "tools" / "home-mcp")
     r = install(claude, script=main, allow_worktree=False)
     assert r.returncode == 0, r.stderr
