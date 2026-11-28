@@ -84,7 +84,7 @@ const FIX_MAP = {
 export function recordTone(severity) {
   if (severity === "problem" || severity === "bad") return "bad";
   if (severity === "attention" || severity === "warn") return "warn";
-  return "ok";
+  return severity === "ok" ? "ok" : "unknown"; // missing or unrecognised is unread, never fine
 }
 
 // Which records belong in NOW (active or unusual) vs the collapsed "All else OK" line.
@@ -146,12 +146,80 @@ export function printerNow(r, nowMs = Date.now()) {
 export function recordTitle(r) {
   const label = RECORD_LABELS[r.id] || r.id;
   const said = r.headline || r.state || "";
+  // A held or running print whose source went quiet is its last reading, not the present (DESIGN.md Honest states):
+  // "was paused", never "paused". Its detail says how long ago.
+  if (r.id === "printer" && r.stale && (r.state === "paused" || r.state === "printing")) {
+    return `${label} was ${r.state} when last read`;
+  }
   return said.toLowerCase().startsWith(label.toLowerCase()) ? said : `${label}: ${said}`;
 }
 
 // A record left in this state on purpose is not a Need: it shows on its system's row with the way to undo it
 // (amendment A8 D2). The Home badge counts the same list, so the two agree (baseline 5.5).
 export const DELIBERATE = { adguard: ["paused"] };
+
+// Which record states are an ask and which are a heads-up when /api/needs didn't classify a record: the server's own
+// tables (hub/needs.py RECORD_ASK_STATES, RECORD_HEADS_UP_STATES), copied; tests/test_a37_home_readout.mjs fails when
+// the two drift. A state in neither table, or a record kind in neither, is an ask: unknown fails loud.
+export const RECORD_ASK_STATES = {
+  printer: ["paused", "finished", "failed"],
+  obico: ["failure", "blind"],
+  pc_printing: ["off_while_printing"],
+  movies_drive: ["not_mounted", "missing"],
+  plex: ["stopped"],
+  devices: ["stopped", "signed_out"],
+  paper_printer: ["problem"],
+  mac_lab: ["mac_silent"],
+};
+export const RECORD_HEADS_UP_STATES = {
+  printer: ["offline"],
+  obico: ["warning"],
+  camera: ["no_picture"],
+  workshop_display: ["offline"],
+  pc: ["off"],
+  local_ai: ["no_models", "down"],
+  pi: ["hot", "power"],
+  movie_copy: ["behind"],
+  internet: ["slow", "down"],
+  adguard: ["not_answering", "paused"],
+  backups: ["behind"],
+  weather: ["warning"],
+  hub: ["disagreement"],
+};
+
+// hub/records.py BACKUP_ASK_AFTER and PC_COPY_ASK_AFTER (seconds), copied; the drift test fails when they change.
+export const BACKUP_ASK_AFTER = 48 * 3600;
+export const PC_COPY_ASK_AFTER = 50 * 3600;
+const isAge = (n) => typeof n === "number" && !Number.isNaN(n);
+
+// hub/needs.py _backups_escalated: "behind" is an ask once a machine's last backup is older than BACKUP_ASK_AFTER, the
+// PC's copy of the Pi's backup is BACKUP... PC_COPY_ASK_AFTER old or older, or an age is missing (unknown fails loud).
+function backupsEscalated(rec) {
+  if (rec?.stale || rec?.state !== "behind") return false;
+  const d = rec.detail || {};
+  for (const m of Array.isArray(d.machines) ? d.machines : []) {
+    const age = m && typeof m === "object" ? m.age : null;
+    if (age === null || age === undefined || (isAge(age) && age > BACKUP_ASK_AFTER)) return true;
+  }
+  const copy = d.pc_copy;
+  if (copy && typeof copy === "object" && !Array.isArray(copy)) {
+    const age = copy.age;
+    if (age === null || age === undefined || (isAge(age) && age >= PC_COPY_ASK_AFTER)) return true;
+  }
+  return false;
+}
+
+// hub/needs.py _record_kind (and the backups escalation in _hub_item), for a record the client classifies itself.
+export function recordKind(id, rec) {
+  if (id === "source:bambuddy") return "ask";
+  if (String(id).startsWith("source:") || String(id).startsWith("release:")) return "heads_up";
+  if (!rec || rec.stale) {
+    return ["printer", "obico", "hms"].includes(id) ? "ask" : id in RECORD_ASK_STATES || id in RECORD_HEADS_UP_STATES ? "heads_up" : "ask";
+  }
+  if (RECORD_ASK_STATES[id]?.includes(rec.state)) return "ask";
+  if (id === "backups" && backupsEscalated(rec)) return "ask";
+  return RECORD_HEADS_UP_STATES[id]?.includes(rec.state) ? "heads_up" : "ask";
+}
 
 // Merge Needs you items with any problem/attention records so nothing falls through the cracks.
 export function mergeProblems(records = [], needs = null) {
@@ -167,8 +235,10 @@ export function mergeProblems(records = [], needs = null) {
     out.push({
       kind: "need",
       id: item.id || item.title,
+      itemKind: item.kind === "heads_up" ? "heads_up" : "ask",
       title: item.title || "Needs attention",
       detail: item.detail || "",
+      more: typeof item.more === "string" ? item.more : "",
       tone: item.tone === "bad" ? "bad" : "warn",
       kitTone: ["bad", "attention", "warn"].includes(item.tone) ? item.tone : "warn",
       // A printer alert can be acknowledged, by the owner only: /api/needs carries `decisions` for the owner alone
@@ -178,6 +248,7 @@ export function mergeProblems(records = [], needs = null) {
       record: item.record || "",
       since: item.since || byId.get(item.record)?.since || null,  // the record it stands for knows since when
       as_of: typeof item.as_of === "string" ? item.as_of : "",
+      until: typeof item.until === "string" ? item.until : "",
       source: item.source || "",
       action: item.action && typeof item.action.key === "string" ? item.action : null,
       link: typeof item.link === "string" ? item.link : "",
@@ -187,17 +258,21 @@ export function mergeProblems(records = [], needs = null) {
     if (!r || (r.severity !== "problem" && r.severity !== "attention")) continue;
     if (DELIBERATE[r.id]?.includes(r.state)) continue;
     if (coveredAbout.has(r.id)) continue;
+    const actions = actionNames(r.actions);
+    const fix = FIX_MAP[r.id] || null;
+    const isAsk = recordKind(r.id, r) === "ask";
     out.push({
       kind: "record",
       id: `rec:${r.id}`,
       recordId: r.id,
+      itemKind: isAsk ? "ask" : "heads_up",
       title: recordTitle(r),
       detail: r.cause || "",
       tone: recordTone(r.severity),
       about: r.id,
       since: r.since || null,
-      actions: actionNames(r.actions),
-      fix: FIX_MAP[r.id] || null,
+      actions,
+      fix,
       href: recordPath(r.id),
     });
   }
@@ -213,21 +288,25 @@ export function problemItems(probs = []) {
   return probs.map((p) => {
     const iso = Number(p.since) > 0 ? new Date(p.since * 1000).toISOString() : undefined;
     if (p.kind === "need") {
-      return { id: p.id, tone: p.kitTone || p.tone, title: p.title, detail: p.detail, link: p.link || undefined,
-        action: p.action || undefined, as_of: p.as_of || iso, area: p.source && p.source !== "Pi Hub" ? p.source : undefined,
+      return { id: p.id, kind: p.itemKind || "ask", tone: p.kitTone || p.tone, title: p.title, detail: p.detail,
+        more: p.more || undefined, link: p.link || undefined, action: p.action || undefined, as_of: p.as_of || iso,
+        until: p.until || undefined, area: p.source && p.source !== "Pi Hub" ? p.source : undefined,
         ack: p.ack || undefined };
     }
-    const verb = PAGE_VERB[p.href];
-    return { id: p.id, tone: p.tone === "bad" ? "bad" : "attention", title: p.title, detail: p.detail,
+    const isHeadsUp = p.itemKind === "heads_up";
+    const verb = isHeadsUp ? null : PAGE_VERB[p.href];
+    return { id: p.id, kind: isHeadsUp ? "heads_up" : "ask", tone: p.tone === "bad" ? "bad" : "attention", title: p.title, detail: p.detail,
       link: p.href || undefined, action: verb ? { key: verb, link: p.href } : undefined, as_of: iso };
   });
 }
 
-// What the Home tab's badge counts: the whole Problems list. `undefined` while Needs you hasn't been asked, so the badge
-// waits instead of flashing a count that then changes.
+// What the Home tab's badge counts: the asks in the Problems list (A36 D6: heads-up conditions stay out of the count;
+// A37 R7: each ask carries its link and area so navigation.js can badge its area as well as Home).
+// `undefined` while Needs you hasn't been asked, so the badge waits instead of flashing a count that then changes.
 export function problemsBadge(needs, probs = []) {
   if (needs === undefined) return undefined;
-  return { ...(needs || { items: [], unread: [] }), count: probs.length };
+  const asks = probs.filter((p) => p?.itemKind !== "heads_up");
+  return { ...(needs || { items: [], unread: [] }), count: asks.length, items: problemItems(asks) };
 }
 
 export function navigateSpa(href) {

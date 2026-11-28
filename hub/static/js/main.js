@@ -23,10 +23,13 @@ import * as networkPage from "./network.js";
 import * as devicesPage from "./devices.js";
 import * as mapPage from "./map.js";
 import * as versionsPage from "./versions.js";
+import * as missionsPage from "./missions.js";
+import * as missionPage from "./mission.js";
 import * as assistantPage from "./assistant.js";
 import { modelsPage, PURPOSES as READ_PURPOSES, statusPage, TITLES as READ_TITLES } from "./assistant-pages.js";
 import * as taskPage from "./assistant-run.js";
 import { pageStrip, revealCurrent } from "./system-strip.js";
+import { pageHead } from "./page-parts.js";
 import { renderSources } from "./sources.js";
 import { assistantHref, assistantButton, TOOLS } from "./sections.js";
 import { SITE, sectionFor } from "./site.js";
@@ -88,6 +91,8 @@ const ROUTES = {
   "/system": ["health", healthPage],
   "/backups": ["backups", backupsPage],
   "/versions": ["versions", versionsPage],
+  "/missions": ["missions", missionsPage],
+  "/missions/<initiative>": ["mission", missionPage],
   "/alerts": ["alerts", alertsPage],
   "/rules": ["rules", rulesPage],
   "/settings": ["settings", settingsPage],
@@ -102,7 +107,12 @@ const PAGES = Object.fromEntries(Object.entries(ROUTES).map(([path, [key, mod]])
 PAGES["/assistant/status"] = { key: "assistant-status", mod: statusPage, title: READ_TITLES.status, purpose: READ_PURPOSES.status };
 PAGES["/assistant/models"] = { key: "assistant-models", mod: modelsPage, title: READ_TITLES.models, purpose: READ_PURPOSES.models };
 const TASK_PAGE = { key: "assistant-run", mod: taskPage, title: taskPage.TITLE, purpose: taskPage.PURPOSE };
-const pageFor = (path) => PAGES[path] || (/^\/assistant\/run\/[^/]+$/.test(path) ? TASK_PAGE : null);
+// A mission is /missions/<initiative>, one page for every id as the hub takes it (the kit's `<value>` address, matched as a
+// pattern: the literal row in ROUTES is the page's own, never an address).
+const MISSION = "/missions/<initiative>";
+const MISSION_PAGE = { ...PAGES[MISSION], purpose: SITE.pageAt(MISSION).purpose };
+const pageFor = (path) => PAGES[path === MISSION ? "" : path] || (/^\/assistant\/run\/[^/]+$/.test(path) ? TASK_PAGE
+  : /^\/missions\/[a-z0-9][a-z0-9-]{1,39}$/.test(path) ? MISSION_PAGE : null);
 
 // In-app navigation to an address the hub doesn't have (the server answers a typed or bookmarked one with a 404 page).
 const NOT_FOUND = { key: "not-found", title: "Page not found", mod: {
@@ -123,7 +133,8 @@ const updateSubtitle = () => {
   const el = document.getElementById("page-subtitle");
   if (el) {
     const path = location.pathname;
-    el.textContent = purposeOf(path);
+    // A page that says its reading has no purpose line (A37 R1); the router's pageHead() decides that.
+    el.textContent = document.getElementById("page-title")?.classList.contains("ui-say") ? "" : purposeOf(path);
   }
 };
 document.addEventListener("DOMContentLoaded", updateSubtitle);
@@ -278,9 +289,10 @@ async function show(path, { focus = false } = {}) {
   // Every page is headed by its own name (A22 2.3); the area is shown by position, and the browser tab reads "Page · Area".
   const { heading, title } = SITE.headingFor(path) || { heading: page.title, title: page.title };
   document.title = `${wallMode ? "Wall display" : title} · Pi Hub`;
-  document.getElementById("page-title").textContent = heading;
-  if (typeof updateSubtitle === "function") updateSubtitle();
-  if (page.purpose) document.getElementById("page-subtitle").textContent = page.purpose;  // the Assistant pages Pi Hub draws: the list doesn't name them as Pi Hub's yet
+  // The head: the plain title and purpose, or, on a page that says its reading, the sentence (A37 R1). The wall keeps
+  // its own head. `page.purpose`: the Assistant pages Pi Hub draws, which the list doesn't name as Pi Hub's yet.
+  pageHead(document.getElementById("page-title"), document.getElementById("page-subtitle"),
+    { label: heading, purpose: page.purpose || purposeOf(path), says: page.mod.says === true && !wallMode, key: page.key, main: view });
   setCurrentArea(section);  // "" on an unknown address and "assistant" on the Assistant's pages: no area is marked
   for (const a of document.querySelectorAll(".top-assistant")) {
     if (section === "assistant") a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");

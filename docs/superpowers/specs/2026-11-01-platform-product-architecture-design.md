@@ -1195,3 +1195,21 @@ Changes to this baseline after it was frozen. Each one is reviewed on its own an
   states and urgent faults; weather, Pi heat, late-but-in-limit backups and similar conditions are Heads up, collapsed
   on Home, with since/until. A condition past its limit escalates to an ask with a named step. Navigation links never
   make an ask. Proposed 25 Nov 2026; approved when merged. Amends one-needs-you N2 and `count`, baseline section 6.
+- **A37. The page says its reading; Needs you and lists are rows on one grid**
+  (`2026-11-25-amendment-a37-spoken-readout.md`): a page with a reading opens with one or two sentences that state it,
+  written by the kit from a structured reading with stale, unavailable, unknown and loading as their own cases; the
+  static title and purpose line leave that page (the name stays for assistive tech and in the tab title). The faceplate
+  drops its big readout there and Home draws it only while something runs. Needs-you items lose their boxes, with
+  technical text behind "Details"; every lamp row shares one grid with the lamp by the name and an optional figure. The
+  accent only acts: meters fill with `text`, the nav count is a bare amber number of asks. Printer is the pilot, with
+  an owner go-or-stop gate before the restyle and Home. The design is appliance-ui's
+  `2026-11-25-spoken-readout-design.md`. Proposed 25 Nov 2026; approved when merged. Amends A7 P1, P2 and P3, A8 D3.
+- **A38. The Assistant reads as one page; Pi Hub draws its navigation, the frame has no chrome**
+  (`2026-11-25-amendment-a38-assistant-unnested.md`): every Assistant page in the page list opens at its own path
+  (`/assistant/work`), not `/assistant?to=…`, which stays as a redirect; 19 of those paths answer "Page not found"
+  today. Pi Hub draws the title, the strip and the tabs for framed pages from the page list; Local AI, framed, draws no
+  strip, tabs or title. The frame has no border; a page that reads as a document is content-tall and the page scrolls,
+  a page that fills the window keeps the frame as its scroller. Sign-in and the gate hand-off are Pi Hub's, done
+  before the frame and never inside it; Pi Hub's pages refuse to be framed. Four new origin-checked messages
+  (`assistant-go`, `-size`, `-viewport`, `-scroll`); Pi Hub draws its navigation only once Local AI says it dropped its own. Steps 1-4, D1-D3 as recommended; A34 is unchanged. Proposed 25 Nov 2026; approved when merged. Amends A4
+  sections 5.2 and 5.6 and requirements 3, 7 and 8.

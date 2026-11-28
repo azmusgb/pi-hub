@@ -10,7 +10,7 @@ import { bandFits, bandLayout, countItems, dialHit, dialLayout, dialWords, markW
   from "../hub/static/js/home-dashboard.js";
 import * as controlRoom from "../hub/static/js/control-room.js";
 
-const { mergeProblems, problemsBadge } = controlRoom;
+const { mergeProblems, problemsBadge, recordTone } = controlRoom;
 const START = 1_793_854_800;  // a local midnight; the day's own bounds are what the band uses
 const day = (over = {}) => ({
   day: "2026-11-05", start: START, end: START + 86_400, now: START + 15.5 * 3600,
@@ -247,9 +247,9 @@ test("the dial: marks in time order for the keyboard, a down lane dashed and nam
   } finally { k.done(); }
 });
 
-// A11 D5: where the dial is drawn, the counts sit under it and the rack is compact rows: lamp, name, state, one
-// reading, the link (and a row's actions, which are not readings).
-test("Home draws the dial and compact rows where the band doesn't fit, and the band and full rack where it does", async () => {
+// A11 D5 + A37 R6: where the dial is drawn, the counts sit under it; the Systems rack is drawn on the kit's
+// .ui-rows.ui-rows--grid at every width (one link per row, with its lamp and optional figure).
+test("Home draws the dial where the band doesn't fit, and the Systems rack on ui-rows--grid at every width", async () => {
   const k = kitInstall();
   try {
     const { mountDashboard, renderDashboard } = await import("../hub/static/js/home-dashboard.js");
@@ -266,13 +266,13 @@ test("Home draws the dial and compact rows where the band doesn't fit, and the b
     assert.equal(phone.querySelector(".hd").dataset.day, "dial");
     assert.ok(phone.querySelector(".hd-dial"));
     assert.equal(phone.querySelector(".hd-band__svg"), null);
-    assert.equal(phone.querySelectorAll(".hd-unit--compact").length, 5);
-    assert.equal(phone.querySelectorAll(".hd-unit__readings").length, 0, "one reading, not the full set");
-    assert.equal(text(phone.querySelector('[data-row="week"] .hd-unit__brief')), "4 finished");
+    assert.ok(phone.querySelector(".hd-rack ul.ui-rows.ui-rows--grid"));
+    assert.equal(phone.querySelectorAll(".hd-rack a.ui-row").length, 5);
+    assert.equal(text(phone.querySelector('[data-row="week"] .ui-row__figure')), "4finished");
     const wide = draw(1100);
     assert.equal(wide.querySelector(".hd").dataset.day, "band");
     assert.ok(wide.querySelector(".hd-band__svg"));
-    assert.equal(wide.querySelectorAll(".hd-unit--compact").length, 0);
+    assert.equal(wide.querySelectorAll(".hd-rack a.ui-row").length, 5);
   } finally { k.done(); }
 });
 
@@ -288,12 +288,12 @@ test("a resize between band and dial redraws the rack, keeps focus and the lit m
     renderDashboard(state, { today: d, records: [], needs: { count: 0, items: [], unread: [] }, now: {} }, () => {});
     assert.equal(parent.querySelector(".hd").dataset.day, "band");
     state.hd.lit = { lane: "pi", index: 0 };
-    const links = () => [...parent.querySelectorAll(".hd-unit__go")];
+    const links = () => [...parent.querySelectorAll(".hd-rack a.ui-row")];
     links()[2].focus();
     state.hd.plot.clientWidth = 390;  // rotated to a phone
     redrawBand(state);
     assert.equal(parent.querySelector(".hd").dataset.day, "dial");
-    assert.equal(parent.querySelectorAll(".hd-unit--compact").length, 5, "the rack follows");
+    assert.equal(parent.querySelectorAll(".hd-rack a.ui-row").length, 5, "the rack follows");
     assert.equal(document.activeElement, links()[2], "focus comes back to the same link");
     assert.ok(parent.querySelector(".hd-dial__mark").classList.contains("is-lit"), "the lit mark stays lit");
   } finally { k.done(); }
@@ -343,6 +343,25 @@ test("a lane whose source didn't answer is drawn as down, never as an empty quie
   } finally { env.uninstall(); }
 });
 
+// A stale or held print arrives as the neutral kind: it is drawn without the run colour, and only the run kind pulses.
+test("a neutral print mark is drawn in the neutral kind, and the pulse belongs to the run kind alone", async () => {
+  const d = day();
+  const at = START + 14 * 3600;
+  d.lanes[0] = { ...d.lanes[0], marks: [{ start: at, end: d.now, kind: "other", title: "Tile: reading out of date" }] };
+  const env = install();
+  try {
+    const { drawBand } = await import("../hub/static/js/home-dashboard.js");
+    const host = document.createElement("div");
+    drawBand(host, d, 900);
+    assert.equal(host.querySelectorAll(".hd-k-other").length, 1);
+    assert.equal(host.querySelectorAll(".hd-k-run").length, 0);
+    assert.match(host.querySelector(".hd-band__mark").getAttribute("aria-label"), /reading out of date/);
+  } finally { env.uninstall(); }
+  const css = readFileSync(new URL("../hub/static/home-dashboard.css", import.meta.url), "utf8");
+  const pulsing = [...css.matchAll(/([^{}]+)\{[^{}]*animation:\s*hd-pulse/g)].map((m) => m[1].trim());
+  assert.deepEqual(pulsing, [".hd-band__fill.hd-k-run"]);
+});
+
 test("the tally says — for a count whose source didn't answer, and 0 for a quiet day", () => {
   assert.deepEqual(countItems({ finished: 0, failed: null, power: 0, updates: 2 }).map((c) => c.value), ["0", "—", "0", "2"]);
   assert.deepEqual(countItems().map((c) => c.value), ["—", "—", "—", "—"]);
@@ -374,13 +393,13 @@ test("Needs you lists bad first, then attention, then the rest, keeping order wi
 test("Ad blocking paused is deliberate: it is not a Need, and the badge counts the list it shows", () => {
   const records = [
     { id: "adguard", state: "paused", severity: "attention", headline: "Ad blocking paused" },
-    { id: "pc", state: "off", severity: "problem", headline: "The PC is off" },
+    { id: "plex", state: "stopped", severity: "problem", headline: "Movies has stopped" },
   ];
   const needs = { count: 0, items: [], unread: [] };
   const probs = needsOrder(mergeProblems(records, needs));
   assert.deepEqual(probs.map((p) => p.recordId || p.id).filter((id) => /adguard/.test(id)), []);
   assert.equal(problemsBadge(needs, probs).count, probs.length);
-  assert.ok(probs.length >= 1, "the PC still needs you");
+  assert.ok(probs.length >= 1, "Movies still needs you");
 });
 
 test("the hub's own Ad blocking need is left out while the record says paused, and kept when records didn't answer", () => {
@@ -399,6 +418,18 @@ test("a hub need that stands for a record lights that record's lane", () => {
   const d = day();
   d.lanes[2].marks = [{ at: START + 100, kind: "warn", title: "Low voltage seen" }];
   assert.deepEqual(needMark({ kind: "need", record: "pi", about: "" }, d), { lane: "pi", index: 0 });
+});
+
+test("a Print lab need still lights the print when it is held or stale (drawn other, not run)", () => {
+  for (const title of ["B: Paused, 40%", "B: reading out of date"]) {
+    const d = day();
+    d.lanes[0].marks = [{ start: START, end: START + 50, kind: "other", title: "Odd: Aborted" },
+      { start: START + 60, end: d.now, kind: "other", title }];
+    assert.deepEqual(needMark({ kind: "need", source: "Print lab" }, d), { lane: "printer", index: 1 }, title);
+  }
+  const d = day();
+  d.lanes[0].marks = [{ start: START, end: START + 50, kind: "other", title: "Odd: Aborted" }];
+  assert.equal(needMark({ kind: "need", source: "Print lab" }, d), null, "an ended print is not the one asking");
 });
 
 test("a need lights its lane's newest mark today; a Print lab need lights the running print", () => {
@@ -435,16 +466,61 @@ test("Storage says which part didn't answer instead of Fine", () => {
 
 test("the Pi row says when its record or its self-check didn't answer", () => {
   const pi = (src) => rackRows({ now: {}, nowTs: START + 3600, ...src }).find((r) => r.id === "pi");
-  assert.equal(pi({ records: null, pi: {} }).state, "Pi Hub's records isn't answering");
+  assert.equal(pi({ records: null, pi: {} }).state, "Pi Hub's record list isn't answering");
   const r = pi({ records: [{ id: "pi", state: "ok", severity: "ok" }], pi: null });
   assert.deepEqual(r.readings.find((x) => x.label === "Self-check"), { label: "Self-check", value: "Not answering", warn: true });
+});
+
+test("an unread record's words say Not reported, never Fine or Backed up; a worse one beside it still wins", () => {
+  const row = (records, id, src = {}) => rackRows({ now: {}, nowTs: START + 3600, records, pi: { storage: [] }, backups: { available: true, repos: [] }, ...src }).find((r) => r.id === id);
+  for (const sev of [undefined, "fine"]) {
+    const pi = row([{ id: "pi", state: "ok", severity: sev }], "pi");
+    assert.deepEqual([pi.lamp, pi.state, pi.chip], ["unknown", "Not reported", "Not reported"], `pi ${sev}`);
+    const net = row([{ id: "internet", state: "ok", severity: "ok" }, { id: "pc", state: "on", severity: sev }], "network");
+    assert.deepEqual([net.lamp, net.state, net.chip], ["unknown", "Not reported", "Not reported"], `network ${sev}`);
+    const st = row([{ id: "backups", state: "ok", severity: sev }], "storage");
+    assert.deepEqual([st.lamp, st.state, st.chip], ["unknown", "Not reported", "Not reported"], `storage ${sev}`);
+  }
+  assert.equal(row([{ id: "pi", state: "ok", severity: "ok" }], "pi").state, "Fine");
+  assert.equal(row([{ id: "backups", state: "ok", severity: "ok" }], "storage").state, "Backed up");
+  const net = row([{ id: "internet", state: "down", severity: "problem" }, { id: "pc", state: "on" }], "network");
+  assert.deepEqual([net.lamp, net.state], ["bad", "Internet: Down"], "the worse network record wins over the unread one");
+  const st = row([{ id: "backups", state: "ok" }, { id: "movies_drive", state: "x", severity: "attention", headline: "Movies drive missing" }], "storage");
+  assert.deepEqual([st.lamp, st.state, st.chip], ["warn", "Movies drive missing", "Movies drive missing"], "the worse storage record wins");
+  assert.equal(recordTone("fine"), "unknown");
+  assert.equal(recordTone(undefined), "unknown");
+  assert.equal(recordTone("ok"), "ok");
+});
+
+test("a stale paused print's Needs you row is worded as its last reading, and stays an ask", () => {
+  const rec = { id: "printer", state: "paused", severity: "attention", headline: "Bambu X2D: paused", stale: true,
+    cause: "Bambuddy not answering since 14:00; last read 12 min ago." };
+  const [row] = mergeProblems([rec], null);
+  assert.equal(row.itemKind, "ask");
+  assert.doesNotMatch(row.title, /: paused$/);
+  assert.match(row.title, /^Bambu X2D was paused when last read$/);
+  assert.match(row.detail, /last read 12 min ago/);
+  const [fresh] = mergeProblems([{ ...rec, stale: false }], null);
+  assert.equal(fresh.title, "Bambu X2D: paused", "a fresh reading keeps the present tense");
+});
+
+test("a record with no or an unrecognised severity draws an unknown lamp, never ok", () => {
+  const lamp = (records, id) => rackRows({ now: {}, nowTs: START + 3600, records }).find((r) => r.id === id).lamp;
+  assert.equal(lamp([{ id: "pi", state: "ok" }], "pi"), "unknown", "missing");
+  assert.equal(lamp([{ id: "pi", state: "ok", severity: "fine" }], "pi"), "unknown", "unrecognised");
+  assert.equal(lamp([{ id: "pi", state: "ok", severity: "ok" }], "pi"), "ok");
+  assert.equal(lamp([{ id: "pi", state: "hot", severity: "attention" }], "pi"), "warn");
+  assert.equal(lamp([{ id: "pi", state: "x", severity: "problem" }], "pi"), "bad");
+  assert.equal(lamp([{ id: "internet", state: "up" }], "network"), "unknown", "a group with an unread record");
+  assert.equal(lamp([{ id: "internet", state: "up", severity: "ok" }], "network"), "ok");
+  assert.equal(lamp([{ id: "internet", state: "down", severity: "problem" }, { id: "pc", state: "up" }], "network"), "bad", "worse still wins");
 });
 
 test("a stale printer record says when it was last seen and offers no buttons", () => {
   const rows = rackRows({ now: { printer: {} }, nowTs: START + 3600,
     records: [{ id: "printer", state: "printing", severity: "ok", stale: true, as_of: START + 60, actions: [{ name: "pause" }] }] });
   const pr = rows.find((r) => r.id === "printer");
-  assert.equal(pr.lamp, "warn");
+  assert.equal(pr.lamp, "unknown", "a stale reading is never drawn as live, ok or a warning the printer itself gave");
   assert.match(pr.state, /^Last seen .*Bambuddy isn't answering/);
   assert.equal(pr.printer, null);
 });
@@ -490,7 +566,7 @@ test("Home renders the band, Needs you and the rack, with no camera", async () =
       needs: { count: 0, items: [], unread: [] }, now: {}, pi: null, backups: null, workshop: null }, () => {});
     assert.ok(parent.querySelector(".hd-band"));
     assert.ok(parent.querySelector(".hd-needs"));
-    assert.equal(parent.querySelectorAll(".hd-unit").length, 5);
+    assert.equal(parent.querySelectorAll(".hd-rack .ui-row").length, 5);
     assert.equal(parent.querySelectorAll("img").length, 0, "no camera on Home (A8)");
     assert.equal(state.probs.length, 1);
     leaveDashboard(state);
@@ -520,7 +596,7 @@ test("Needs you never says all clear when its sources didn't answer, and has no 
     assert.match(text(state.hd.needs), /Needs you isn't answering/);
     renderDashboard(state, { today: null, records: null, needs: { count: 1, unread: [], items: [{ id: "x", title: "E-026: Send it", tone: "warn", source: "Print lab" }] } }, () => {});
     assert.match(text(state.hd.needs), /E-026: Send it/);
-    assert.match(text(state.hd.needs), /Pi Hub's records isn't answering/);
+    assert.match(text(state.hd.needs), /Pi Hub's record list isn't answering/);
     renderDashboard(state, { today: null, records: [], needs: { count: 0, unread: [], items: [] } }, () => {});
     assert.match(text(state.hd.needs), /Nothing needs you right now/);
   } finally { k.done(); }
@@ -546,11 +622,50 @@ test("Needs you names a source the hub couldn't read, and never says nothing nee
     assert.equal(text(state.hd.needsCount), "1");
     renderDashboard(state, { today: null, records: null, needs: { count: 0, items: [], unread: ["Local AI", "Print lab"] } }, () => {});
     assert.doesNotMatch(text(state.hd.needs), /Nothing needs you/);
-    assert.match(text(state.hd.needs), /Couldn't check Local AI or Print lab\. Pi Hub's records isn't answering\. It will keep trying\./);
+    assert.match(text(state.hd.needs), /Couldn't check Local AI or Print lab\. Pi Hub's record list isn't answering\. It will keep trying\./);
     for (const unread of [[], undefined, "Local AI"]) {  // nothing unread, or not a list: the hub read all it has
       renderDashboard(state, { today: null, records: [], needs: { count: 0, items: [], unread } }, () => {});
       assert.match(text(state.hd.needs), /^Nothing needs you right now\.$/);
     }
+  } finally { k.done(); }
+});
+
+// A36 D6 & D7: Home draws asks under Needs you (with the count and badge counting asks only) and collapses
+// heads-up conditions to one summary line ("2 heads up: Wind advisory, Raspberry Pi") that opens on tap.
+test("A36 D6/D7: Home counts asks only, collapses Heads up by default, and shows Nothing needs you when only heads up exist", async () => {
+  const k = kitInstall();
+  try {
+    const { mountDashboard, renderDashboard } = await import("../hub/static/js/home-dashboard.js");
+    const state = {}, parent = k.env.root();
+    mountDashboard(state, parent);
+    const items = [
+      { id: "pi:lab:hex:E-028", source: "Print lab", tone: "warn", kind: "ask", title: "E-028: Fix the plan",
+        detail: "Missing wall thickness.", more: "outer_wall_mm: required", link: "/lab?p=hex&e=E-028",
+        action: { key: "fix_plan", link: "/lab?p=hex&e=E-028" } },
+      { id: "pi:Weather", source: "Pi Hub", tone: "warn", kind: "heads_up", title: "Weather",
+        detail: "Wind advisory", until: "2026-11-25T18:00:00-05:00", link: "/weather", record: "weather" },
+      { id: "pi:Raspberry Pi", source: "Pi Hub", tone: "warn", kind: "heads_up", title: "Raspberry Pi",
+        detail: "Pi 72 °C. Slowed by heat earlier.", link: "/system", record: "pi" },
+    ];
+    const needs = { count: 1, heads_up_count: 2, unread: [], items };
+    renderDashboard(state, { today: null, records: [], needs }, () => {});
+    assert.equal(text(state.hd.needsCount), "1", "Needs you heading counts only the 1 ask");
+    assert.equal(problemsBadge(needs, state.probs).count, 1, "nav badge counts only asks");
+    const box = state.hd.needs.querySelector("details.hd-heads-up");
+    assert.ok(box, "Heads up disclosure is drawn");
+    assert.equal(box.open, false, "collapsed by default (A36 Call 1)");
+    assert.equal(text(box.querySelector("summary")), "2 heads up: Weather, Raspberry Pi");
+    assert.equal(box.querySelectorAll('.ui-need[data-kind="heads_up"]').length, 2);
+    // The ask row carries its Details disclosure for `more` (A37 R5)
+    assert.equal(text(state.hd.needs.querySelector(".ui-need__more")), "outer_wall_mm: required");
+
+    // No asks and 2 heads up: "Nothing needs you right now." still shows above the collapsed Heads up line (A36 D7)
+    const onlyHeadsUp = { count: 0, heads_up_count: 2, unread: [], items: items.slice(1) };
+    renderDashboard(state, { today: null, records: [], needs: onlyHeadsUp }, () => {});
+    assert.equal(text(state.hd.needsCount), "");
+    assert.equal(problemsBadge(onlyHeadsUp, state.probs).count, 0);
+    assert.match(text(state.hd.needs.querySelector(".ui-needs__empty")), /^Nothing needs you right now\.$/);
+    assert.ok(state.hd.needs.querySelector("details.hd-heads-up"));
   } finally { k.done(); }
 });
 
@@ -562,7 +677,7 @@ test("a refresh puts keyboard focus back where it was", async () => {
     mountDashboard(state, parent);
     const src = { today: null, records: [], needs: { count: 0, unread: [], items: [] }, now: {} };
     renderDashboard(state, src, () => {});
-    const links = () => [...parent.querySelectorAll(".hd-unit__go")];
+    const links = () => [...parent.querySelectorAll(".hd-rack a.ui-row")];
     links()[2].focus();
     renderDashboard(state, src, () => {});
     assert.equal(document.activeElement, links()[2], "the Network row's link has focus again");
@@ -635,4 +750,18 @@ test("Home's stylesheet is linked and cached, and uses no tokens of its own", ()
   assert.doesNotMatch(css, /var\(--(?!ui-)/, "only the kit's --ui-* tokens");
   // A10 D4: the fluid root scales Home on the TV; no zoom
   assert.doesNotMatch(css, /zoom\s*:/);
+});
+
+// appliance-ui kit audit row 8 (design-system audit, 27 Nov 2026): the empty Needs-you line and "Open Network" are the
+// kit's words (ui/needs.js EMPTY and PHRASES.open_network). Home takes them from the kit and keeps no copy.
+test("Home keeps no copy of the kit's empty line or its Open Network verb", () => {
+  const kitEmpty = globalThis.ApplianceNeeds.renderList([], { doc: { createElement: () => ({}) } }).textContent;
+  const kitOpen = globalThis.ApplianceNeeds.PHRASES.open_network;
+  assert.ok(kitEmpty && kitEmpty.length > 10, "the kit draws an empty line");
+  assert.ok(kitOpen, "the kit has the verb");
+  const src = readFileSync(new URL("../hub/static/js/home-dashboard.js", import.meta.url), "utf8");
+  assert.ok(!src.includes(kitEmpty), "home-dashboard.js holds its own copy of the kit's empty line");
+  assert.ok(!src.includes(`"${kitOpen}"`), "home-dashboard.js holds its own copy of the kit's Open Network");
+  const net = rackRows({ now: {}, pi: {}, facts: {} }).find((r) => r.id === "network");
+  if (net && net.link) assert.equal(net.link, kitOpen);
 });

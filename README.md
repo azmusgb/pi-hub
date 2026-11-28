@@ -11,6 +11,7 @@ The app uses FastAPI, SQLite and browser JavaScript modules, with no frontend bu
 - [Household interface changes](docs/ux-update.md)
 - [Movie nights, Workshop projects and automation previews](docs/household-features.md)
 - [Workshop camera setup](docs/camera.md)
+- [Home platform: goal and evolution](docs/platform-roadmap.md)
 - [Original plan](docs/plan.md) and [roadmap history](docs/roadmap.md)
 
 The status checklist is the current source of truth. Historical delivery notes describe checks made at the time, rather than proving the equipment's present state.
