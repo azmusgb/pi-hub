@@ -1,6 +1,6 @@
 # Pi Hub: evolution roadmap (20 Oct 2026)
 
-For the current checklist, see [status.md](status.md). This document preserves the original plan and delivery history.
+For the current checklist, see [status.md](status.md). This document preserves the original plan and delivery history. For where the whole platform is going now, see [platform-roadmap.md](platform-roadmap.md).
 
 Where the hub goes after the seven pages: from *showing* the house, to *fixing* it, to *running* it.
 
