@@ -1,6 +1,6 @@
 # Home platform: goal and evolution
 
-Date: 2026-11-28 · Status: **draft for the owner's review**. A reading aid, not a decision.
+Date: 2026-11-28 · Status: **read and confirmed by the owner on 28 Nov 2026**. A reading aid, not a decision.
 
 This page says where the platform is going and how it got its current shape, in one place. It decides nothing. The
 [baseline](superpowers/specs/2026-11-01-platform-product-architecture-design.md) and its merged amendments govern, and
@@ -105,7 +105,8 @@ Read together, the stages move the owner's job in one direction: from **looking*
 one place (1 to 3), to **deciding** while agents do the work and Pi Hub keeps the evidence (4 to 6). The four
 questions do not change. What changes is who does the fourth one.
 
-This paragraph is a reading of the amendments, written on 28 Nov 2026. No amendment states it.
+This paragraph is a reading of the amendments, written on 28 Nov 2026 and confirmed by the owner the same day ("Yes,
+as written"). No amendment states it.
 
 ## What is already decided ahead
 
