@@ -8,7 +8,7 @@ import pytest
 
 from home_mcp import shell
 from home_mcp.mission import drain, spool
-from mission_fixtures import FakeHub, sized_event
+from mission_fixtures import AppendingHub, FakeHub, sized_event
 
 KEY = "k-very-secret-key"
 
@@ -199,21 +199,6 @@ async def test_decisions_hub_key_default_behaviour_is_unchanged(monkeypatch):
 
     assert await decisions.hub_key(keychain) == ("deploy-key", None)
     assert calls == [(["security", "find-generic-password", "-s", "pi-hub-deploy-key", "-w"], 5.0)]
-
-
-class AppendingHub(FakeHub):
-    """A hub that, while answering, sees a hook append `per_post` more events: the drain-on-idle gap."""
-
-    def __init__(self, *responses, posts_that_append: int = 1, source: str = "claude"):
-        super().__init__(*responses)
-        self.left = posts_that_append
-        self.source = source
-
-    def __call__(self, request):
-        if self.left:
-            self.left -= 1
-            spool.append(sized_event(99), self.source)
-        return super().__call__(request)
 
 
 async def test_drain_posts_events_appended_during_a_pass(on):

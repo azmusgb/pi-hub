@@ -126,12 +126,13 @@ async def _drain_locked(client_factory, runner) -> DrainResult:
             stop = await _pass(client, runner, entries, known, keys, result)
             if stop:
                 return _stopped(result, stop)
-            if result.posted + result.dropped == moved_before:
-                break
+            moved = result.posted + result.dropped != moved_before
             entries = spool.read_all()
+            if not moved or not entries:
+                break
+    result.kept = len(entries)  # a skipped source's events, or what MAX_PASSES left: those wait for the next drain
     if result.skipped:
-        return _stopped(result, "no key for " + ", ".join(result.skipped))
-    result.kept = len(spool.read_all())  # non-zero when MAX_PASSES ran out: those wait for the next drain
+        result.status, result.detail = "stopped", "no key for " + ", ".join(result.skipped)
     return result
 
 
