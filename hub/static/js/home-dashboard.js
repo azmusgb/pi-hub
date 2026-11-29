@@ -399,7 +399,7 @@ const NET_WORD = {
 };
 
 // The rack as plain data (pure, tested): each row's lamp, name, state in words, one-line detail, optional figure and
-// link. While Home's plate shows the printer, the X2D row drops its figure (A37 R4, R6).
+// link. While Home's plate shows the printer, the X2D row drops its figure and every reading the plate shows (A37 R4, R6).
 export function rackRows(src) {
   const { now: d, records, pi, backups, workshop, nowTs } = src;
   const rec = (id) => (records || []).find((r) => r.id === id) || null;
@@ -425,13 +425,14 @@ export function rackRows(src) {
     const stale = pr?.stale;
     const state = !pr ? "No status yet" : stale ? `Last seen ${t(pr.as_of)}; ${sourceDown("Bambuddy")}` : (PRINTER_WORD[pr.state] || pr.headline || pr.state);
     const chip = !pr ? "No status yet" : stale ? "Last readings" : state;
-    const parts = [m?.running ? jobTitle(p.job_name || dt.job) : "",
+    // Beside the plate the row is the job alone: the plate holds the layer, temperatures, filament and AMS.
+    const parts = onPlate ? [jobTitle(p.job_name || dt.job)].filter(Boolean) : [m?.running ? jobTitle(p.job_name || dt.job) : "",
       Number.isFinite(dt.layer) && dt.layer > 0 ? `Layer ${dt.layer}${Number.isFinite(dt.total_layers) && dt.total_layers > 0 ? `/${dt.total_layers}` : ""}` : "",
       Number.isFinite(p.nozzle_temp) ? `Nozzle ${Math.round(p.nozzle_temp)}°` : "", Number.isFinite(p.bed_temp) ? `Bed ${Math.round(p.bed_temp)}°` : "",
       p.filament_type || "", Number.isFinite(p.ams_humidity) ? `AMS ${Math.round(p.ams_humidity)}%` : ""].filter(Boolean);
     const figure = !onPlate && !stale && Number.isFinite(m?.pct) && m.pct > 0 ? { value: `${m.pct}%`, note: doneNote } : null;
     rows.push({ id: "printer", name: "X2D", lamp: !pr ? "unknown" : stale ? "unknown" : pr.state === "printing" ? "run" : pr.state === "paused" ? "warn" : lampOf(pr.severity),
-      state, chip, detail: !pr ? "" : stale ? state : parts.join(", "), figure, readings,
+      state, chip, detail: !pr ? "" : stale ? state : parts.join(", "), figure, readings: onPlate ? [] : readings,
       brief: !stale && Number.isFinite(m?.pct) ? `${m.pct}%` : "", href: "/workshop", link: "Open Workshop",
       printer: pr && !stale ? { actions: actionNames(pr.actions), state: pr.state, lab: m?.lab || "", labProject: m?.labProject || "" } : null });
   }

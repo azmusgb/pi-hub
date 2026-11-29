@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { install, text } from "./helpers/fake_dom.mjs";
 import "./helpers/kit.mjs";
-import { mountDashboard, renderDashboard } from "../hub/static/js/home-dashboard.js";
+import { mountDashboard, rackRows, renderDashboard } from "../hub/static/js/home-dashboard.js";
 import { failed } from "../hub/static/js/now.js";
 
 const START = 1_793_854_800;
@@ -73,5 +73,43 @@ test("the hub unreachable after a good load: each section goes to source down, a
     assertAllDown(k, "after a good load");
     assert.doesNotMatch(text(k.hd.root), /E-026|Clip|45%|4 finished/, "no earlier reading is left looking current");
     assert.equal(k.state.hero.hidden, false, "the weather line keeps its block");
+  } finally { k.done(); }
+});
+
+// A37 R4, R6: the plate holds the print's readings, so the X2D row beside it says the job and nothing the plate says.
+test("the X2D row beside the plate is the job name only; without the plate it keeps its readings", () => {
+  const src = { now: { printer: PRINTING }, records: [PRINTER_REC], nowTs: START + 3600 };
+  const row = (over) => rackRows({ ...src, ...over }).find((r) => r.id === "printer");
+  const beside = row({ plateShown: true });
+  assert.equal(beside.detail, "Clip");
+  assert.deepEqual(beside.readings, [], "no reading the plate already shows");
+  assert.equal(beside.figure, null);
+  assert.deepEqual([beside.lamp, beside.chip], ["run", "Printing"], "its lamp and state stay");
+  assert.equal(row({}).detail, "Clip", "the plate's own rule decides when nothing is passed");
+
+  const alone = row({ plateShown: false });
+  assert.equal(alone.detail, "Clip, Layer 12/40, Nozzle 220°, Bed 60°, PLA, AMS 21%");
+  assert.deepEqual(alone.readings.map((r) => r.label || r.kind), ["ring", "Layer", "Nozzle", "Bed", "Filament", "AMS humidity"]);
+  assert.equal(alone.figure.value, "45%");
+
+  // Idle, and a print whose source went quiet: no plate, so the row is as it was.
+  const idle = rackRows({ now: { printer: { ...PRINTING, state: "idle", percent: null } }, nowTs: START + 3600,
+    records: [{ id: "printer", state: "idle", severity: "ok", detail: {} }] }).find((r) => r.id === "printer");
+  assert.equal(idle.detail, "Nozzle 220°, Bed 60°, PLA, AMS 21%");
+  assert.equal(idle.readings.length, 4);
+  const stale = rackRows({ now: { printer: PRINTING }, nowTs: START + 3600,
+    records: [{ ...PRINTER_REC, stale: true, as_of: START + 60 }] }).find((r) => r.id === "printer");
+  assert.match(stale.detail, /^Last seen .*Bambuddy isn't answering$/);
+  assert.equal(stale.readings.length, 6);
+});
+
+test("drawn: with the plate up, the X2D row shows the job and none of the plate's readings", () => {
+  const k = home();
+  try {
+    renderDashboard(k.state, { today: null, records: [PRINTER_REC], needs: { count: 0, unread: [], items: [] }, now: { printer: PRINTING } }, () => {});
+    assert.ok(k.hd.root.querySelector(".hd-plate"));
+    const row = k.hd.rack.querySelector('[data-row="printer"]');
+    assert.equal(text(row.querySelector(".ui-row__detail")), "Clip");
+    assert.doesNotMatch(text(row), /Layer|Nozzle|Bed|PLA|AMS|45%/);
   } finally { k.done(); }
 });
