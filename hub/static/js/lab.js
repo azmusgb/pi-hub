@@ -355,7 +355,9 @@ export function holdLine(hold) {
   return `Waiting for the bed to cool${bed}. ${hold.experiment} starts by itself, and gives up after ${hold.minutes || 45} minutes.`;
 }
 
-// The button(s) for a Needs you item, or "" when it needs the Mac (Fix the plan, Run the check or build).
+// The button(s) for a Needs you item, or "" when only the Mac can act (Run the check or build). Drop is one request
+// for any open experiment, so Fix the plan gets it too: the owner can close out a plan that cannot be fixed.
+const dropButton = (id, off) => `<button type="button" class="btn-danger lab-drop" data-exp="${id}"${off}>Drop</button>`;
 function actButtons(x, exp, busy) {
   const id = esc(x.id), off = busy ? " disabled" : "";
   if (x.action === "Judge the print") {
@@ -367,7 +369,8 @@ function actButtons(x, exp, busy) {
       `<button type="button" class="btn-outline lab-start" data-exp="${id}"${off}>It's printing now</button>`;
   }
   if (x.action === "Send it to the printer") return `<button type="button" class="btn-primary lab-start" data-exp="${id}"${off}>It's printing now</button>`;
-  if (x.action === "Approve or drop") return `<button type="button" class="btn-primary lab-approve" data-exp="${id}"${off}>Approve</button><button type="button" class="btn-danger lab-drop" data-exp="${id}"${off}>Drop</button>`;
+  if (x.action === "Approve or drop") return `<button type="button" class="btn-primary lab-approve" data-exp="${id}"${off}>Approve</button>${dropButton(id, off)}`;
+  if (x.action === "Fix the plan") return dropButton(id, off);
   return "";
 }
 
@@ -384,7 +387,7 @@ function needsHtml(ix, byId, now, requests = []) {
     const tail = acts
       ? `<div class="lab-acts">${acts}</div>${x.action === "Send it to the printer" ? `<p class="meta">${byId[x.id]?.staged ? "Staged in Bambuddy: Start sends exactly the checked build. Use It's printing now only for a print sent from Bambu Connect." : "Only once it's actually printing."}</p>` : ""}` +
         `<p class="lab-act-status" data-act-status="${esc(x.id)}" role="status"${r ? ` data-tone="${r.status === "refused" ? "bad" : "ok"}"` : " hidden"}>${r ? esc(actText(r, now)) : ""}</p>` +
-        (cmd ? `<details class="lab-mac" id="lab-mac-${esc(x.id)}"><summary>Run it on the Mac instead</summary>${cmd}</details>` : "")
+        (cmd ? `<details class="lab-mac" id="lab-mac-${esc(x.id)}"><summary>${x.action === "Fix the plan" ? "Command" : "Run it on the Mac instead"}</summary>${cmd}</details>` : "")
       // only the Mac can do it: the card leads with what needs doing, the command one tap away (decision 14)
       : cmd ? `<details class="lab-mac" id="lab-mac-${esc(x.id)}"><summary>Command</summary>${cmd}</details>` : "";
     return `<li class="ui-row list-row"><div class="list-row__main"><div class="list-row__title"><a href="#lab-${esc(x.id)}" data-lab-open="${esc(x.id)}">${esc(x.action)} · ${esc(x.id)}</a></div>` +

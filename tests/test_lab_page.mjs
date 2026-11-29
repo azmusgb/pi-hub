@@ -316,13 +316,41 @@ test('needs-you buttons follow the action', () => {
   const appr = needsPart(needsPage('Approve or drop'));
   assert.match(appr, /lab-approve[^>]*>Approve</);
   assert.match(appr, /lab-drop[^>]*>Drop</);
-  assert.doesNotMatch(needsPart(needsPage('Fix the plan')), /<button type="button" class="btn-(primary|danger)/);
+  assert.doesNotMatch(needsPart(needsPage('Fix the plan')), /<button type="button" class="btn-primary/);
   assert.match(needsPart(needsPage('Judge the print', [], (ix) => { ix.experiments[1].criteria = []; })), /^(?:(?!Judge it)[\s\S])*$/);
+});
+
+// "I want ability to close it out": a plan that cannot be fixed is dropped from the hub, through the Drop sheet that
+// Approve or drop already opens (.lab-drop, data-exp). Only the Mac can run the check or the build.
+const dropBtn = (html) => html.match(/<button type="button" class="btn-danger lab-drop" data-exp="E-102"[^>]*>Drop<\/button>/)?.[0];
+test('Fix the plan has the same Drop button as Approve or drop, and nothing else', () => {
+  const fix = needsPart(needsPage('Fix the plan'));
+  assert.ok(dropBtn(fix), 'Fix the plan renders Drop');
+  assert.equal(dropBtn(fix), dropBtn(needsPart(needsPage('Approve or drop'))), 'same markup, so the same click handler and sheet');
+  assert.doesNotMatch(fix, /lab-approve|lab-start|lab-record-verdict/);
+  assert.match(fix, /data-act-status="E-102"/);
+  for (const action of ['Run the check', 'Run the build']) assert.equal(dropBtn(needsPart(needsPage(action))), undefined, action);
+});
+
+// On Fix the plan the Mac command is the fix and Drop is the way out, so "instead" would read backwards.
+test('Fix the plan keeps its command under "Command"; other actions with a button say "Run it on the Mac instead"', () => {
+  const cmd = (ix) => { ix.needs[0].command = 'uv run lab exp fix E-102'; };
+  const fix = needsPart(needsPage('Fix the plan', [], cmd));
+  assert.match(fix, /<details class="lab-mac" id="lab-mac-E-102"><summary>Command<\/summary>/);
+  assert.ok(dropBtn(fix));
+  assert.match(needsPart(needsPage('Approve or drop', [], cmd)), /<summary>Run it on the Mac instead<\/summary>/);
+});
+
+test('the Fix the plan Drop is disabled while a request for that experiment is pending, and only then', () => {
+  const pend = [{ id: 'rq-1', kind: 'abandon', experiment: 'E-102', status: 'pending', at: new Date(NOW - 5000).toISOString() }];
+  assert.match(needsPart(needsPage('Fix the plan', pend)), /lab-drop" data-exp="E-102" disabled>Drop</);
+  const other = [{ id: 'rq-2', kind: 'abandon', experiment: 'E-999', status: 'pending', at: new Date(NOW).toISOString() }];
+  assert.doesNotMatch(needsPart(needsPage('Fix the plan', other)), /disabled/);
 });
 
 // A10 plan decision 14: a need only the Mac can do keeps its command, behind a "Command" disclosure.
 test('a Mac-only need puts its command behind a Command disclosure', () => {
-  const html = needsPart(needsPage('Fix the plan', [], (ix) => { ix.needs[0].command = 'uv run lab exp fix E-102'; }));
+  const html = needsPart(needsPage('Run the check', [], (ix) => { ix.needs[0].command = 'uv run lab exp fix E-102'; }));
   assert.match(html, /<details class="lab-mac" id="lab-mac-E-102"><summary>Command<\/summary><div class="lab-cmd"><code>uv run lab exp fix E-102<\/code>/);
 });
 
