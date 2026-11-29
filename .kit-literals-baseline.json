@@ -35,8 +35,8 @@
     },
     "hub/static/home.css": {
       "colour": 47,
-      "type": 48,
-      "space": 64,
+      "type": 25,
+      "space": 37,
       "radius": 1
     },
     "hub/static/household-features.css": {

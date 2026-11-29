@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const css = (f) => readFileSync(new URL(`../hub/static/${f}`, import.meta.url), 'utf8');
-const ALL = ['app.css', 'pages.css', 'enhance.css', 'components.css', 'home.css', 'lab.css'];
+const ALL = ['app.css', 'pages.css', 'enhance.css', 'components.css', 'home.css', 'wall.css', 'lab.css'];
 
 test('the focus ring is solid accent, not the 10% wash', () => {
   // Step 13, H17: the shell draws the kit's ring (DESIGN.md: 2px accent, offset 2px) as an outline, not a private --ring.

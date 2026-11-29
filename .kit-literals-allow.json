@@ -1,4 +1,4 @@
 {
-  "files": ["hub/static/vendor/**"],
+  "files": ["hub/static/vendor/**", "hub/static/wall.css"],
   "names": ["--pct", "--x", "--y", "--size", "--vx", "--vy", "--vz", "--box", "--wall-*", "--cam-*", "--band-accent"]
 }
