@@ -358,8 +358,8 @@ test("a neutral print mark is drawn in the neutral kind, and the pulse belongs t
     assert.match(host.querySelector(".hd-band__mark").getAttribute("aria-label"), /reading out of date/);
   } finally { env.uninstall(); }
   const css = readFileSync(new URL("../hub/static/home-dashboard.css", import.meta.url), "utf8");
-  const pulsing = [...css.matchAll(/([^{}]+)\{[^{}]*animation:\s*hd-pulse/g)].map((m) => m[1].trim());
-  assert.deepEqual(pulsing, [".hd-band__fill.hd-k-run"]);
+  const pulsing = [...css.matchAll(/([^{}]+)\{[^{}]*animation:\s*hd-pulse/g)].flatMap((m) => m[1].trim().split(/,\s*/));
+  assert.deepEqual(pulsing, [".hd-band__fill.hd-k-run", ".hd-dial__fill.hd-k-run"]);  // the band's and the dial's running fill
 });
 
 test("the tally says — for a count whose source didn't answer, and 0 for a quiet day", () => {
