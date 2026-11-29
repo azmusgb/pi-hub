@@ -58,7 +58,8 @@ export function bandLayout(day, width, fs = 16) {
   const step = [1, 2, 3, 6].find((s) => s * 3600 / span * track >= room) || 6;
   const LABEL_W = 3.75 * fs;  // the widest label, so one at either end stays inside the band
   // Now's label, and an hour label's extent, from generous character widths of the labels' 0.75em type: Now is set in
-  // 800 weight and draws about 0.74em a character, an hour label about 0.62em (Archivo, measured in Chromium).
+  // 700 weight (measured at the font's heaviest: about 0.74em a character), an hour label about 0.62em (Archivo,
+  // measured in Chromium).
   const textW = (s) => s.length * 0.5 * fs;
   const NOW_W = 3 * 0.6 * fs;
   const nowLabelEnd = nowX + 6 + NOW_W > W;
@@ -325,7 +326,7 @@ export function drawDial(host, day, width, fs = 16, onMark) {
 // Each count's words: [before, the short label a phone shows (A9 D2), after], plural then singular. The words around it
 // stay for screen readers.
 const COUNTS = [["finished", ["prints ", "finished", ""], ["print ", "finished", ""], "ok"], ["failed", ["", "failed", ""], null, "bad"],
-  ["power", ["", "power dips", ""], ["", "power dip", ""], "warn"], ["updates", ["", "updates", " shipped"], ["", "update", " shipped"], "run"]];
+  ["power", ["", "power dips", ""], ["", "power dip", ""], "warn"], ["updates", ["", "updates", " shipped"], ["", "update", " shipped"], "deployed"]];
 
 // A count takes its band colour only when there is something to count: a red or amber zero reads as a fault
 // (Faceplate F3, status colours for status only). A zero or unknown count is plain text ("none").

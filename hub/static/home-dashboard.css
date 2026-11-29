@@ -9,13 +9,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "needs" "ask" "rack" "today";
-  gap: clamp(1.25rem, 2.5cqi, 1.5rem);
+  gap: clamp(1.25rem, 2.5cqi, var(--ui-s-5));
   align-items: start;
   font-variant-numeric: tabular-nums;
 }
-.hd h2 { margin: 0; font: 760 var(--ui-fs-5)/1 var(--ui-font); font-stretch: var(--ui-stretch-heading); }
+.hd h2 { margin: 0; font: 700 var(--ui-fs-5)/1 var(--ui-font); font-stretch: var(--ui-stretch-heading); }
 .hd p, .hd dl, .hd dd, .hd ol { margin: 0; }
-.hd-meter { font-weight: 720; font-stretch: var(--ui-stretch-readout); letter-spacing: -.005em; line-height: .9; }
+.hd-meter { font-weight: 700; font-stretch: var(--ui-stretch-readout); letter-spacing: -.005em; line-height: .9; }
 .hd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .hd-head { display: flex; align-items: baseline; gap: .625rem; min-height: 1.875rem; }
 .hd-plate, .hd-printer-note { grid-area: plate; }
@@ -30,11 +30,13 @@
 .hd-ask { grid-area: ask; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-s-2) var(--ui-s-4); min-width: 0; }
 .hd-ask__text { flex: 1 1 14rem; min-width: 0; color: var(--ui-muted); font-size: var(--ui-fs-3); }
 
-/* Mark kinds: one colour per meaning, in the band, the tally and the rack */
+/* Mark kinds: one colour per meaning, in the band and the tally. Running is ok (the kit's live lamp is ok, pulsing) and
+   a shipped update is plain text: the accent is for what can be acted on (A37 R7). */
 .hd-k-ok { color: var(--ui-ok); fill: var(--ui-ok); }
 .hd-k-bad { color: var(--ui-bad); fill: var(--ui-bad); }
 .hd-k-warn { color: var(--ui-warn); fill: var(--ui-warn); }
-.hd-k-run, .hd-k-deployed { color: var(--ui-accent-text); fill: var(--ui-accent); }
+.hd-k-run { color: var(--ui-ok); fill: var(--ui-ok); }
+.hd-k-deployed { color: var(--ui-text); fill: var(--ui-text); }
 .hd-k-other { color: var(--ui-unknown); fill: var(--ui-unknown); }
 
 /* Today: the hero */
@@ -43,10 +45,10 @@
   container: band / inline-size;
   display: grid;
   gap: .875rem;
-  padding: clamp(1rem, 3cqi, 1.25rem) clamp(.875rem, 3cqi, 1.25rem) clamp(.75rem, 2cqi, 1rem);
+  padding: clamp(var(--ui-s-4), 3cqi, 1.25rem) clamp(.875rem, 3cqi, 1.25rem) clamp(var(--ui-s-3), 2cqi, var(--ui-s-4));
   background: var(--ui-bar);
   border: 1px solid var(--ui-line);
-  border-radius: var(--ui-r-3);
+  border-radius: var(--ui-r-2);  /* a panel, as the plate */
   min-width: 0;
 }
 .hd-band__head { display: flex; align-items: flex-end; gap: var(--ui-s-3) 1.75rem; flex-wrap: wrap; }
@@ -59,13 +61,13 @@
 .hd-band__svg { display: block; max-width: 100%; height: auto; touch-action: manipulation; }
 /* The band is drawn 1:1 at its width, so its type is in em of the band's: it grows with the fluid root. */
 .hd-band__lane { fill: var(--ui-muted); font: 600 .78125em var(--ui-font); }
-.hd-band__hour { fill: var(--ui-muted); font: 500 .75em var(--ui-font); }
+.hd-band__hour { fill: var(--ui-muted); font: 400 .75em var(--ui-font); }
 .hd-band__grid { stroke: var(--ui-line); stroke-width: 1; }
 .hd-band__grid--minor { opacity: .45; }
 .hd-band__track { fill: var(--ui-surface-2); opacity: .6; }
-.hd-band__ghost { fill: none; stroke: var(--ui-accent); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.hd-band__ghost { fill: none; stroke: var(--ui-ok); stroke-width: 1.5; stroke-dasharray: 3 3; }
 .hd-band__now { stroke: var(--ui-text); stroke-width: 2; }
-.hd-band__nowlabel { fill: var(--ui-text); font: 800 .75em var(--ui-font); }
+.hd-band__nowlabel { fill: var(--ui-text); font: 700 .75em var(--ui-font); }
 .hd-band__future { fill: url(#hd-hatch); }
 .hd-band__hatch { stroke: var(--ui-line); stroke-width: 1; }
 .hd-band__hit { fill: transparent; }
@@ -76,10 +78,10 @@
 .hd-band__mark:focus-visible .hd-band__hit { stroke: var(--ui-accent); stroke-width: 2; }
 .hd-band__halo { fill: none; stroke: var(--ui-text); stroke-width: 1.5; opacity: 0; }
 .hd-band__mark.is-lit .hd-band__halo { opacity: 1; }
-.hd-band__down { fill: var(--ui-muted); color: var(--ui-muted); font: 500 var(--ui-fs-2) var(--ui-font); }
+.hd-band__down { fill: var(--ui-muted); color: var(--ui-muted); font: 400 var(--ui-fs-2) var(--ui-font); }
 p.hd-band__down { padding: var(--ui-s-3) 0; }
 .hd-band__detail { min-height: 1.45em; color: var(--ui-muted); font-size: var(--ui-fs-3); }
-.hd-band__detail b { color: var(--ui-text); font-weight: 650; }
+.hd-band__detail b { color: var(--ui-text); font-weight: 600; }
 
 /* The dial (A11 D2-D4): rings inside to outside in lane order, the hours to come hatched, Now as a hand. Where it is
    drawn, the counts sit under it, then the line it writes to. */
@@ -95,10 +97,10 @@ p.hd-band__down { padding: var(--ui-s-3) 0; }
 .hd-dial__future { fill: none; stroke: url(#hd-dial-hatch); }
 .hd-dial__tick { stroke: var(--ui-line); stroke-width: 1; }
 .hd-dial__tick--minor { opacity: .45; }
-.hd-dial__hour { fill: var(--ui-muted); font: 500 var(--ui-fs-1) var(--ui-font); }
+.hd-dial__hour { fill: var(--ui-muted); font: 400 var(--ui-fs-1) var(--ui-font); }
 .hd-dial__hand { stroke: var(--ui-text); stroke-width: 2; stroke-linecap: round; }
 .hd-dial__fill { fill: none; stroke: currentColor; stroke-linecap: round; }
-.hd-dial__ghost { fill: none; stroke: var(--ui-accent); stroke-dasharray: 3 3; }
+.hd-dial__ghost { fill: none; stroke: var(--ui-ok); stroke-dasharray: 3 3; }
 .hd-dial__hit { fill: transparent; }
 .hd-dial__halo { fill: none; stroke: var(--ui-text); opacity: 0; stroke-linecap: round; }
 .hd-dial__mark { cursor: pointer; outline: none; }

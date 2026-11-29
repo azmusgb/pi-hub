@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { install, text } from "./helpers/fake_dom.mjs";
 import "./helpers/kit.mjs";
-import { mountDashboard, rackRows, renderDashboard } from "../hub/static/js/home-dashboard.js";
+import { countItems, mountDashboard, rackRows, renderDashboard } from "../hub/static/js/home-dashboard.js";
 import { failed } from "../hub/static/js/now.js";
 
 const START = 1_793_854_800;
@@ -154,4 +154,27 @@ test("Heads up and the other-things list share one summary that keeps its disclo
   assert.doesNotMatch(rule, /list-style|display: (inline-)?flex/, "nothing hides the mark");
   assert.match(rule, /min-height: var\(--ui-target\)/);
   assert.doesNotMatch(css, /\.hd-summary::(-webkit-details-)?marker[^{]*\{[^}]*(display: none|content: (""|none))/, "nor a marker rule");
+});
+
+// The contract (DESIGN.md, Colour and Type; A37 R7): the accent is for actions, selection and the focus ring; three
+// weights; a panel's corners are r-2, as the plate's.
+test("Home's stylesheet keeps the accent for focus, the contract's three weights and the plate's radius", () => {
+  const css = readFileSync(new URL("../hub/static/home-dashboard.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const accent = [...css.matchAll(/([^{}]+)\{([^{}]*--ui-accent[^{}]*)\}/g)].map((m) => m[1].trim());
+  assert.ok(accent.length > 0 && accent.every((sel) => sel.includes(":focus-visible")), `accent outside a focus ring: ${accent.join(" | ")}`);
+  const rule = (sel) => css.match(new RegExp(`(^|[\\n,])\\s*${sel.replace(/[.]/g, "\\.")}[^{}]*\\{([^}]*)\\}`))?.[2] || "";
+  assert.match(rule(".hd-k-run"), /color: var\(--ui-ok\); fill: var\(--ui-ok\)/, "running is the ok colour");
+  assert.match(rule(".hd-k-deployed"), /color: var\(--ui-text\); fill: var\(--ui-text\)/, "shipped is the text colour");
+  for (const ghost of [".hd-band__ghost", ".hd-dial__ghost"]) assert.match(rule(ghost), /stroke: var\(--ui-ok\)/, `${ghost}: the running print's time to go`);
+  const weights = [...css.matchAll(/font-weight:\s*(\d+)|font:\s*(\d+)\s/g)].map((m) => m[1] || m[2]);
+  assert.ok(weights.length >= 8, "the weights were found");
+  assert.deepEqual([...new Set(weights)].filter((w) => !["400", "600", "700"].includes(w)), []);
+  assert.match(rule(".hd-band"), /border-radius: var\(--ui-r-2\)/);
+  assert.match(readFileSync(new URL("../hub/static/ui/components.css", import.meta.url), "utf8"), /\.ui-faceplate\{[^}]*border-radius:var\(--ui-r-2\)/, "the plate's");
+});
+
+test("the updates-shipped count is drawn as shipped (text), not as something running", () => {
+  const kinds = Object.fromEntries(countItems({ finished: 2, failed: 1, power: 3, updates: 1 }).map((c) => [c.key, c.kind]));
+  assert.deepEqual(kinds, { finished: "ok", failed: "bad", power: "warn", updates: "deployed" });
+  assert.equal(countItems({ updates: 0 }).find((c) => c.key === "updates").kind, "none", "a zero stays plain");
 });
