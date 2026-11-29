@@ -526,7 +526,8 @@ test("a stale printer record says when it was last seen and offers no buttons", 
 });
 
 test("the printer row keeps its buttons and the Print lab link (no regression from the control room)", () => {
-  const rows = rackRows({ now: { printer: { nozzle_temp: 220, bed_temp: 65, minutes_left: 30 } }, nowTs: START + 3600,
+  // plateShown: false, the row on its own. Beside the plate it carries no readings (A37 R4; test_home_states.mjs).
+  const rows = rackRows({ now: { printer: { nozzle_temp: 220, bed_temp: 65, minutes_left: 30 } }, nowTs: START + 3600, plateShown: false,
     records: [{ id: "printer", state: "printing", severity: "ok", headline: "Printing",
       detail: { progress: 42, lab: "E-026", lab_project: "hex-tile" }, actions: [{ name: "pause" }, { name: "stop" }] }] });
   const pr = rows.find((r) => r.id === "printer");
