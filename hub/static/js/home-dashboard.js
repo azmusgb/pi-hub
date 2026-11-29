@@ -293,6 +293,8 @@ export function drawDial(host, day, width, fs = 16, onMark) {
     // a 44 px target at the mark's middle, so the mark measures as one (taps are matched by dialHit on the whole dial)
     const mid = (m.a0 + m.a1) / 2;
     svg("circle", { cx: L.c + ring.r * Math.cos(mid), cy: L.c + ring.r * Math.sin(mid), r: 22, class: "hd-dial__hit" }, g);
+    // The running print's live halo (the kit's ui-chip--live), under the lit halo: still, so it shows without motion.
+    if (m.kind === "run") svg("path", { d: arcPath(L, ring.r, m.a0, m.a1), "stroke-width": L.ring + 6, class: "hd-dial__live" }, g);
     svg("path", { d: arcPath(L, ring.r, m.a0, m.a1), "stroke-width": L.ring + 6, class: "hd-dial__halo" }, g);
     if (m.ghost && m.ghost.a1 > m.ghost.a0) svg("path", { d: arcPath(L, ring.r, m.ghost.a0, m.ghost.a1), "stroke-width": L.ring * 0.6, class: "hd-dial__ghost" }, g);
     svg("path", { d: arcPath(L, ring.r, m.a0, m.a1), "stroke-width": L.ring, class: `hd-dial__fill hd-k-${m.kind}` }, g);

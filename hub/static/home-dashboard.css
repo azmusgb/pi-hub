@@ -70,11 +70,14 @@
 .hd-band__nowlabel { fill: var(--ui-text); font: 700 .75em var(--ui-font); }
 .hd-band__future { fill: url(#hd-hatch); }
 .hd-band__hatch { stroke: var(--ui-line); stroke-width: 1; }
+/* Running and finished are both ok, so the running bar wears the kit's live halo (ui-chip--live): 3 px in 28% of its
+   own colour, drawn outside the bar. Still, so it shows with reduced motion; the pulse below is extra. */
+.hd-band__fill.hd-k-run { stroke: color-mix(in srgb, currentColor 28%, transparent); stroke-width: 6; paint-order: stroke; }
 .hd-band__hit { fill: transparent; }
 .hd-band__mark { cursor: pointer; outline: none; }
 .hd-band__mark:hover .hd-band__fill,
 .hd-band__mark:focus-visible .hd-band__fill,
-.hd-band__mark.is-lit .hd-band__fill { stroke: var(--ui-text); stroke-width: 2; }
+.hd-band__mark.is-lit .hd-band__fill { stroke: var(--ui-text); stroke-width: 2; paint-order: normal; }
 .hd-band__mark:focus-visible .hd-band__hit { stroke: var(--ui-accent); stroke-width: 2; }
 .hd-band__halo { fill: none; stroke: var(--ui-text); stroke-width: 1.5; opacity: 0; }
 .hd-band__mark.is-lit .hd-band__halo { opacity: 1; }
@@ -101,6 +104,7 @@ p.hd-band__down { padding: var(--ui-s-3) 0; }
 .hd-dial__hand { stroke: var(--ui-text); stroke-width: 2; stroke-linecap: round; }
 .hd-dial__fill { fill: none; stroke: currentColor; stroke-linecap: round; }
 .hd-dial__ghost { fill: none; stroke: var(--ui-ok); stroke-dasharray: 3 3; }
+.hd-dial__live { fill: none; color: var(--ui-ok); stroke: color-mix(in srgb, currentColor 28%, transparent); stroke-linecap: round; }
 .hd-dial__hit { fill: transparent; }
 .hd-dial__halo { fill: none; stroke: var(--ui-text); opacity: 0; stroke-linecap: round; }
 .hd-dial__mark { cursor: pointer; outline: none; }
@@ -165,6 +169,6 @@ p.hd-band__down { padding: var(--ui-s-3) 0; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .hd-band__fill.hd-k-run { animation: hd-pulse 2.4s ease-in-out infinite; }
+  .hd-band__fill.hd-k-run, .hd-dial__fill.hd-k-run { animation: hd-pulse 2.4s ease-in-out infinite; }
   @keyframes hd-pulse { 50% { opacity: .65; } }
 }

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { install, text } from "./helpers/fake_dom.mjs";
 import "./helpers/kit.mjs";
-import { countItems, mountDashboard, rackRows, renderDashboard } from "../hub/static/js/home-dashboard.js";
+import { countItems, drawBand, drawDial, mountDashboard, rackRows, renderDashboard } from "../hub/static/js/home-dashboard.js";
 import { failed } from "../hub/static/js/now.js";
 
 const START = 1_793_854_800;
@@ -200,4 +200,44 @@ test("the updates-shipped count is drawn as shipped (text), not as something run
   const kinds = Object.fromEntries(countItems({ finished: 2, failed: 1, power: 3, updates: 1 }).map((c) => [c.key, c.kind]));
   assert.deepEqual(kinds, { finished: "ok", failed: "bad", power: "warn", updates: "deployed" });
   assert.equal(countItems({ updates: 0 }).find((c) => c.key === "updates").kind, "none", "a zero stays plain");
+});
+
+// Running and finished are both the ok colour, so the running mark carries the kit's live treatment (ui-chip--live: a
+// halo in 28% of its own colour), still, on the band and on the dial. The pulse is extra and only where motion is allowed.
+test("a running print is told from a finished one by a still halo, on the band and on the dial", () => {
+  const H = 3600, now = START + 18 * H;
+  const d = { ...DAY, now, lanes: [{ id: "printer", label: "X2D", source: "Bambuddy", available: true, marks: [
+    { start: START + 2 * H, end: START + 9 * H, kind: "ok", title: "Clip: Finished" },
+    { start: START + 17 * H, end: now, until: now + 3 * H, kind: "run", title: "E-026: Printing" }] }] };
+  const env = install();
+  try {
+    const band = env.document.createElement("div");
+    drawBand(band, d, 1200);
+    assert.deepEqual(band.querySelectorAll(".hd-band__fill").map((r) => r.getAttribute("class")),
+      ["hd-band__fill hd-k-ok", "hd-band__fill hd-k-run"], "the band's halo is CSS on the running fill");
+
+    const dial = env.document.createElement("div");
+    drawDial(dial, d, 390, 16);
+    const [done, running] = dial.querySelectorAll(".hd-dial__mark");
+    assert.equal(done.querySelector(".hd-dial__live"), null, "a finished print has no halo");
+    const kids = running.childNodes.map((n) => n.getAttribute("class"));
+    assert.deepEqual(kids, ["hd-dial__hit", "hd-dial__live", "hd-dial__halo", "hd-dial__ghost", "hd-dial__fill hd-k-run"],
+      "under the lit halo and the fill");
+    const live = running.querySelector(".hd-dial__live"), fill = running.querySelector(".hd-dial__fill");
+    assert.equal(live.getAttribute("d"), fill.getAttribute("d"), "the same arc");
+    assert.equal(Number(live.getAttribute("stroke-width")), Number(fill.getAttribute("stroke-width")) + 6, "3 px either side, as the kit's halo");
+    assert.equal(dial.querySelectorAll(".hd-dial__live").length, 1, "the running mark only");
+  } finally { env.uninstall(); }
+
+  const css = readFileSync(new URL("../hub/static/home-dashboard.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const still = css.slice(0, css.indexOf("@media (prefers-reduced-motion"));
+  const HALO = /stroke: color-mix\(in srgb, currentColor 28%, transparent\)/;
+  assert.match(still.match(/\.hd-band__fill\.hd-k-run \{([^}]*)\}/)?.[1] || "", HALO, "the band's, outside the motion block");
+  assert.match(still.match(/\.hd-band__fill\.hd-k-run \{([^}]*)\}/)?.[1] || "", /paint-order: stroke/, "outside the bar, not over it");
+  assert.match(still.match(/\.hd-dial__live \{([^}]*)\}/)?.[1] || "", HALO, "the dial's, outside the motion block");
+  assert.match(readFileSync(new URL("../hub/static/ui/components.css", import.meta.url), "utf8"),
+    /\.ui-chip--live::before\{box-shadow:0 0 0 3px color-mix\(in srgb,currentColor 28%,transparent\)\}/, "the kit's live halo it copies");
+  const pulsing = [...css.matchAll(/([^{}]+)\{[^{}]*animation:\s*hd-pulse/g)].map((m) => m[1].trim().split(/,\s*/)).flat();
+  assert.deepEqual(pulsing, [".hd-band__fill.hd-k-run", ".hd-dial__fill.hd-k-run"], "the pulse covers both, and nothing else");
+  assert.ok(css.indexOf("animation: hd-pulse") > css.indexOf("@media (prefers-reduced-motion: no-preference)"), "only where motion is allowed");
 });
