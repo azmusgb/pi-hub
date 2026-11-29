@@ -43,16 +43,16 @@ test('a new stylesheet starts at zero', () => {
   assert.match(r.stderr, /hub\/static\/new-page\.css: space 1, the baseline says 0: a new file starts at zero/);
 });
 
-test('the allow list is the per-instance names A22 1.4 lists and the vendored three.js, nothing else', () => {
+test("the allow list is the per-instance names A22 1.4 lists, the vendored three.js and the wall board's own stylesheet, nothing else", () => {
   const allow = JSON.parse(readFileSync(join(ROOT, '.kit-literals-allow.json'), 'utf8'));
-  assert.deepEqual(allow.files, ['hub/static/vendor/**']);
+  assert.deepEqual(allow.files, ['hub/static/vendor/**', 'hub/static/wall.css']);
   assert.deepEqual(allow.names, ['--pct', '--x', '--y', '--size', '--vx', '--vy', '--vz', '--box', '--wall-*', '--cam-*', '--band-accent']);
 });
 
 // H7 onward (plan decision 7): a cleaned stylesheet reads only the kit's names. Each clean-up PR adds its files here;
 // H18 deletes the alias definitions and replaces this list with every stylesheet.
 const CLEANED = ['settings-rich.css', 'movies-print-rules-alerts-rich.css', 'lists-rich.css',
-  'ambient.css', 'quick.css', 'household-features.css', 'home-dashboard.css', 'workshop-pi-rich.css', 'pages.css', 'movies.css', 'components.css', 'enhance.css', 'lab.css', 'home.css'];
+  'ambient.css', 'quick.css', 'household-features.css', 'home-dashboard.css', 'workshop-pi-rich.css', 'pages.css', 'movies.css', 'components.css', 'enhance.css', 'lab.css', 'home.css', 'wall.css'];
 test('a cleaned stylesheet reads no private name: every var() is a kit value or on the allow list', () => {
   const allow = JSON.parse(readFileSync(join(ROOT, '.kit-literals-allow.json'), 'utf8')).names
     .map((n) => new RegExp(`^${n.replace(/\*/g, '.*')}$`));
