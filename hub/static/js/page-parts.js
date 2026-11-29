@@ -1,7 +1,7 @@
 // The parts of a page (A7 P1, P3, P8), drawn with the kit's classes: the faceplate (the page's only panel), its loading
 // skeleton, sections (a heading and rows, no card), lamp-right rows and "Needs you here". Pages build from these so
 // every page reads the same.
-import { api, h } from "./core.js";
+import { api, h, kitMeter } from "./core.js";
 import { jobTitle, telemetryAge, telemetryLabel, tempText } from "./printer-reading.js";
 import { resolveLink } from "./sections.js";
 
@@ -94,8 +94,7 @@ export function printerPlate(p, { lastPrint = null, actions = null, aside = null
       ["Material", p.filament_type || null]],
     extra: [
       detail ? h("p", { class: "meta ws-detail" }, detail) : null,
-      busy && pct !== null && !stale ? h("span", { class: "ui-meter", role: "progressbar", "aria-label": "Print progress", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": pct },
-        h("i", { style: `width:${pct}%` })) : null,
+      busy && !stale ? kitMeter({ value: pct, max: 100, label: "Print progress", kind: "progress" }) : null,
       lastPrint ? h("p", { class: "meta ws-last-print" }, lastPrint) : null,
     ],
     actions: [].concat(actions || []).filter(Boolean),

@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { install, text } from './helpers/fake_dom.mjs';
+import './helpers/kit.mjs';
 
 const live = () => ({ status: 'live', source: 'Bambuddy', observed_at: new Date(Date.now() - 20000).toISOString() });
 const printing = (over = {}) => ({ state: 'printing', progress: 45, percent: 45, left: '6 h 16 min', minutes_left: 376, job_name: 'Clip.gcode.3mf',
@@ -46,13 +47,25 @@ test('printing: the job and its age on one line, the kit\'s meter, and nothing t
     assert.equal(meter.getAttribute('role'), 'progressbar');
     assert.equal(meter.getAttribute('aria-valuenow'), '45');
     assert.equal(meter.getAttribute('aria-label'), 'Print progress');
-    assert.match(meter.querySelector('i').style.cssText, /width:45%/);
+    assert.equal(meter.querySelector('i').style.width, '45%');  // the kit sets the property, not cssText
     assert.equal(p.querySelector('.line'), null, 'the old bar is gone');
     const words = text(p.querySelector('.ui-faceplate__main'));
     assert.doesNotMatch(words, /45\s*%/, 'the percentage is the head\'s');
     assert.doesNotMatch(words, /Done in about|6 h 16 min/, 'the estimate is the head\'s');
     assert.ok(!p.querySelectorAll('dt').map(text).includes('Print'), 'the job is not also a reading');
     assert.ok(p.querySelectorAll('dt').map(text).includes('Layer'));
+  } finally { dom.uninstall(); }
+});
+
+test('a percent that is not a number draws no meter (the kit refuses it) and the card still says the job', async () => {
+  const dom = install();
+  try {
+    const { printerPlate } = await import('../hub/static/js/workshop.js');
+    for (const percent of [null, NaN, undefined, 'x', '45']) {
+      const p = printerPlate(printing({ percent, progress: 0 }), null);
+      assert.equal(p.querySelector('.ui-meter'), null);
+      assert.match(text(p), /Clip/);
+    }
   } finally { dom.uninstall(); }
 });
 

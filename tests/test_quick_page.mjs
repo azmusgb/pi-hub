@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { install, text } from './helpers/fake_dom.mjs';
+import './helpers/kit.mjs';
+import { h } from '../hub/static/js/core.js';
 import * as q from '../hub/static/js/quick.js';
 
 const stlBinary = (tris) => {
@@ -126,5 +128,29 @@ test('page: the hub not answering says so and never shows a lamp as ok', async (
   try {
     assert.equal(state.root.querySelectorAll('.ui-chip--ok').length, 0);
     assert.match(text(state.root), /didn't answer|Not answering/);
+  } finally { dom.restore?.(); }
+});
+
+test('upload: a known size draws a progress bar; a size of 0 or unknown draws none and the words stay', () => {
+  const dom = install();
+  try {
+    const draw = (u) => { const state = { upload: u, file: h('input') }; q.drawUpload(state); return state.uploadBox; };
+    const ok = draw({ name: 'a.stl', sent: 512, size: 2048 });
+    const bar = ok.querySelector('.ui-meter');
+    assert.equal(bar.getAttribute('role'), 'progressbar');
+    assert.equal(bar.getAttribute('aria-label'), 'Upload progress');
+    assert.equal(bar.getAttribute('aria-valuenow'), '25');
+    assert.equal(bar.getAttribute('aria-valuemax'), '100');
+    assert.equal(bar.querySelector('i').style.width, '25%');
+    const half = draw({ name: 'big.3mf', sent: 1572864, size: 3145728 }).querySelector('.ui-meter');
+    assert.equal(half.getAttribute('aria-valuenow'), '50', 'a screen reader hears a percentage, not bytes');
+    assert.equal(half.getAttribute('aria-valuemax'), '100');
+    for (const u of [{ name: 'a.stl', sent: 0, size: 0 }, { name: 'a.stl', sent: 5, size: 0 }, { name: 'a.stl', sent: 5, size: NaN }, { name: 'a.stl', sent: NaN, size: 100 }]) {
+      const box = draw(u);
+      assert.equal(box.querySelector('.ui-meter'), null);
+      assert.match(text(box), /a\.stl: .* of /);
+      assert.doesNotMatch(text(box), /NaN/);
+      assert.ok(box.querySelector('button'), 'Cancel stays');
+    }
   } finally { dom.restore?.(); }
 });

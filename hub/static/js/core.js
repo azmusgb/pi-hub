@@ -140,6 +140,10 @@ function appendChild(parent, child) {
   parent.append(String(child));
 }
 
+// The kit's meter (ApplianceNeeds.meter), or null when the reading is unknown or the kit is not loaded: the caller then
+// says what is unknown in words. kind: "gauge" (a count in a range) or "progress" (a task moving to its end).
+export const kitMeter = (vals) => globalThis.ApplianceNeeds?.meter?.(vals) ?? null;
+
 export function h(
   tag,
   attrs = {},

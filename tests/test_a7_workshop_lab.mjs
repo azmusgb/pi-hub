@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { install, text } from './helpers/fake_dom.mjs';
+import './helpers/kit.mjs';
 
 const chip = (p) => p.querySelector('.ui-faceplate__nameplate .ui-chip');
 const live = { status: 'live', source: 'Bambuddy', observed_at: new Date().toISOString() };

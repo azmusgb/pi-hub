@@ -1,7 +1,7 @@
 // Quick Print (A19 P4): an ordinary STL or 3MF goes from this page to a slice the Mac made. Five sections: Model,
 // Settings, Slice, Print and History. The faceplate is the job in hand; the lamp says what is known, never what is hoped.
 // No 3D library and no layer view yet (P5, P7); Prepare and Start arrive in P6, so Print says so and stays disabled.
-import { api, h, post, toast } from "./core.js";
+import { api, h, kitMeter, post, toast } from "./core.js";
 import { layerInspector } from "./quick-layers.js";
 import { PRINTER_ACTIONS, runPrinterAction } from "./printer-actions.js";
 import { faceplate, faceplateLoading, fillNeedsHere, lampRows, needsHere, section } from "./page-parts.js";
@@ -407,7 +407,7 @@ function select(state, id) {
   draw(state);
 }
 
-function drawUpload(state) {
+export function drawUpload(state) {
   const u = state.upload;
   const drop = h("label", { class: "drop quick-drop", for: "quick-file" }, h("span", { class: "drop-title" }, u ? "Sending…" : "Choose a model, or drop one here"),
     h("span", { class: "meta" }, "STL or 3MF, up to 50 MB."), state.file);
@@ -418,8 +418,7 @@ function drawUpload(state) {
   if (u) {
     parts.push(h("div", { class: "quick-progress", role: "status" },
       h("span", {}, `${u.name}: ${bytes(u.sent)} of ${bytes(u.size)}`),
-      h("span", { class: "ui-meter", role: "meter", "aria-label": "Upload progress", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(100 * u.sent / u.size) },
-        h("i", { style: `width:${Math.round(100 * u.sent / u.size)}%` })),
+      kitMeter({ value: Math.round(100 * u.sent / u.size), max: 100, label: "Upload progress", kind: "progress" }),
       h("button", { type: "button", class: "ui-btn", onclick: () => cancelUpload(state) }, "Cancel the upload")));
   }
   const err = u?.error || state.uploadError;
