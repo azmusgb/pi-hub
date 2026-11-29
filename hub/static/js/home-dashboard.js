@@ -689,13 +689,6 @@ function rescueFocus(hd) {
   hd.decisionsHadFocus = false;
 }
 
-// Home couldn't read the hub at all (now.js failed()): the decisions shown stay, marked not current.
-export function decisionsUnread(state) {
-  if (!state.hd) return;
-  showDecisions(state.hd, null, state.hd.reload);
-  rescueFocus(state.hd);
-}
-
 // Home couldn't read the hub at all (now.js failed()): no source answered, so every section is drawn as it is when its
 // own read fails (A8 D6), its source's words in place and never a skeleton or an earlier reading left looking current.
 // The decisions shown stay, marked not current (A33).
