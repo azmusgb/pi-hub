@@ -45,6 +45,7 @@ function assertAllDown(k, when) {
   assert.equal(hd.others.childNodes.length, 0, `${when}: no "other things are fine" without the records`);
   assert.equal(text(hd.plot), "Pi Hub isn't answering", `${when}: Today`);
   assert.deepEqual(hd.counts.querySelectorAll("b").map(text), ["—", "—", "—", "—"], `${when}: no count reads 0`);
+  assert.equal(hd.detail.hidden, true, `${when}: no "tap anything on the band" hint with nothing to tap`);
   // One failure message: the page's notice (main.js, with Retry). Home's closing line adds no second one.
   assert.equal(state.summary.hidden, true, `${when}: the closing line is hidden`);
   assert.equal(text(state.summary), "", `${when}: and holds no second failure message`);
@@ -240,4 +241,24 @@ test("a running print is told from a finished one by a still halo, on the band a
   const pulsing = [...css.matchAll(/([^{}]+)\{[^{}]*animation:\s*hd-pulse/g)].map((m) => m[1].trim().split(/,\s*/)).flat();
   assert.deepEqual(pulsing, [".hd-band__fill.hd-k-run", ".hd-dial__fill.hd-k-run"], "the pulse covers both, and nothing else");
   assert.ok(css.indexOf("animation: hd-pulse") > css.indexOf("@media (prefers-reduced-motion: no-preference)"), "only where motion is allowed");
+});
+
+// The line under Today invites a tap on the band or dial and says what a mark was: with Today down there is neither.
+test("the hint under Today is hidden while Today is down, and returns when Today draws", () => {
+  const k = home();
+  try {
+    const draw = (today) => renderDashboard(k.state, { today, records: [], needs: { count: 0, unread: [], items: [] } }, () => {});
+    assert.equal(k.hd.detail.hidden, false, "loading: the line keeps its place under the skeleton");
+    draw(null);
+    assert.equal(text(k.hd.plot), "Pi Hub isn't answering");
+    assert.equal(k.hd.detail.hidden, true);
+    draw(DAY);
+    assert.equal(k.hd.detail.hidden, false, "Today is back, and so is its line");
+    k.hd.detail.textContent = "X2D: Clip, 9:00 AM";  // what a tapped mark said
+    draw(null);
+    assert.equal(k.hd.detail.hidden, true, "nor does an earlier mark's line stay under a band that is down");
+    draw(DAY);
+    failed(k.state);  // a failed refresh keeps Today as drawn, and its line with it
+    assert.equal(k.hd.detail.hidden, false);
+  } finally { k.done(); }
 });

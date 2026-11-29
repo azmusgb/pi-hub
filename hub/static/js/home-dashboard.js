@@ -721,12 +721,14 @@ export function renderDashboard(state, src, onReload) {
   if (src.today) {
     hd.day = src.today;
     hd.drawnWidth = 0;
+    hd.detail.hidden = false;
     redrawBand(state);
     hd.counts.replaceChildren(...countItems(src.today.counts).map((c) => h("li", {}, h("b", { class: `hd-meter hd-k-${c.kind}` }, c.value), tallyLabel(c))));
   } else {
     hd.day = null;
     hd.drawnWidth = 0;
     hd.plot.replaceChildren(h("p", { class: "hd-band__down" }, sourceDown("Pi Hub")));
+    hd.detail.hidden = true;  // nothing to tap, and no mark's words under a band that is down
     hd.counts.replaceChildren(...countItems().map((c) => h("li", {}, h("b", { class: `hd-meter hd-k-${c.kind}` }, c.value), tallyLabel(c))));
   }
 
