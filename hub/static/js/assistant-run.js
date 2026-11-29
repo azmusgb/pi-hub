@@ -4,7 +4,7 @@
 //  - Polls every 3 s while the tab shows (main.js's timer calls load; a hidden tab reads nothing and a return reads at once).
 //  - The status sentence is one polite live region that keeps its place; the rest redraws only when something changed, and
 //    a redraw puts focus back where it was, or on the outcome when the phase changed under the owner's focus.
-import { api, askFirst, clockTime, h, post, when } from "./core.js";
+import { api, askFirst, kitMeter, clockTime, h, post, when } from "./core.js";
 import { navigateSpa } from "./control-room.js";
 import { faceplate, faceplateLoading, lampRows, section } from "./page-parts.js";
 import { PAGES as KIT_PAGES } from "../ui/pages.js";
@@ -58,8 +58,7 @@ export function phaseView(m) {
 export const signature = (m) => JSON.stringify([m.phase, m.why, m.error, m.note, m.steps, m.missionRead, m.run?.status, m.run?.cancellable,
   m.run?.error, m.run?.summary, m.mission?.answer, m.mission?.workers, m.run?.finishedAt, Math.floor((m.lastSeen || 0) / 60_000)]);
 
-const meter = (s) => (s && s.total > 1 ? h("span", { class: "ui-meter", role: "meter", "aria-label": "Steps done", "aria-valuemin": 0, "aria-valuemax": s.total,
-  "aria-valuenow": s.done, "aria-valuetext": stepsText(s) }, h("i", { style: `width:${Math.round(100 * s.done / s.total)}%` })) : null);
+const meter = (s) => (s && s.total > 1 ? kitMeter({ value: s.done, max: s.total, label: "Steps done", text: stepsText(s), kind: "gauge" }) : null);
 
 const workerRows = (workers) => lampRows(workers.map((w) => {
   const [tone, word] = WORKER_TONE[w.state] || (w.error ? ["bad", w.state || "Failed"] : ["unknown", w.state || "Not reported"]);

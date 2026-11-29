@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { text } from './helpers/fake_dom.mjs';
 import './helpers/kit.mjs';
-import { hhmm, shownNow, stamp } from '../hub/static/js/mission-parts.js';
+import { hhmm, meter, shownNow, stamp } from '../hub/static/js/mission-parts.js';
 import { read, flush, iso, day, NOW, IMPORTED, FROM, rev, exec, event, overview, proposed, live, decisions, evidence, changes, list, fail, hub, open, withPage } from './helpers/missions_page.mjs';
 
 // ---- /missions ----
@@ -414,3 +414,12 @@ test('a changes body of the wrong shape is "unreadable": the page goes stale, it
   assert.match(k.all(), /Couldn't refresh: Pi Hub's answer couldn't be read\./);
 }));
 
+
+test('meter: a known count is the kit\'s gauge; an unknown or empty one draws nothing', () => withPage(hub({}), {}, async () => {
+  const m = meter(2, 23, '2 of 23 tasks done');
+  assert.equal(m.getAttribute('role'), 'meter');
+  assert.equal(m.getAttribute('aria-valuenow'), '2');
+  assert.equal(m.querySelector('i').style.width, '8.7%');
+  assert.equal(meter(40, 7, 'x of y').getAttribute('aria-valuenow'), '7', 'a count above its total is held to the total');
+  for (const [n, of] of [[0, 0], [1, NaN], [NaN, 7], [undefined, 7], [1, undefined], [1, -3]]) assert.equal(meter(n, of, 'x'), null, `${n} of ${of}`);
+}));

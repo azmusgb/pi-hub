@@ -2,7 +2,7 @@
 // an execution's label as the page sees it between polls, and the small parts every row uses (provenance, a notice, a
 // count with its denominator). Nothing here makes up a number: a read that failed or can't be told is its own state,
 // never 0, empty or idle, and a freshness claim is only made while the page can still stand behind it.
-import { api, h } from "./core.js";
+import { api, h, kitMeter } from "./core.js";
 import { ageLabel } from "./freshness.js";
 
 export const CONTRACT = 1;         // the `version` the hub's bodies carry (hub/missions/views.py head())
@@ -107,10 +107,8 @@ export const notice = (tone, ...kids) => h("p", { class: `ui-notice ui-notice--$
 
 // "n of m" as the kit's meter, named by its own numbers. Nothing is drawn for a denominator of 0 (no target).
 export function meter(n, of, label) {
-  if (!(of > 0)) return null;
-  const done = Math.min(n, of);
-  return h("span", { class: "ui-meter", role: "meter", "aria-label": label, "aria-valuemin": 0, "aria-valuemax": of, "aria-valuenow": done },
-    h("i", { style: `width:${((100 * done) / of).toFixed(1)}%` }));
+  // The kit reads a missing max as 100; for a count a missing total is unknown, so it is passed on as NaN.
+  return kitMeter({ value: n, max: of ?? NaN, label, kind: "gauge" });
 }
 
 // The initiative's own status as a lamp: Active is running and fine; Proposed and Retired are neither (hollow).

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { install, text } from './helpers/fake_dom.mjs';
+import './helpers/kit.mjs';
 import * as ql from '../hub/static/js/quick-layers.js';
 
 const LAYERS = [
@@ -98,12 +99,26 @@ test('inspector: a ready slice enables the controls and shows the first layer\'s
   } finally { insp.destroy(); dom.restore?.(); }
 });
 
+test('inspector: building with no readable fraction says so in words and draws no meter', async () => {
+  const { dom, into, insp } = await mountInspector({ '/api/quick/jobs/job1/layers': { ...READY, state: 'building', progress: null, built: 3, layers: [LAYERS[0]] }, '/api/quick/jobs/job1/layers/0': GEO });
+  try {
+    await tick();
+    assert.match(text(into), /Reading the layers from the sliced file\. 3 read so far/);
+    assert.equal(into.querySelector('.ui-meter'), null);
+    assert.doesNotMatch(text(into), /NaN|null/);
+  } finally { insp.destroy(); dom.restore?.(); }
+});
+
 test('inspector: building shows a real fraction and what is read so far; unavailable says why', async () => {
   const { dom, into, insp } = await mountInspector({ '/api/quick/jobs/job1/layers': { ...READY, state: 'building', progress: 0.4, built: 1, layers: [LAYERS[0]] }, '/api/quick/jobs/job1/layers/0': GEO });
   try {
     await tick();
     assert.match(text(into), /40%/);
-    assert.equal(into.querySelectorAll('[role="meter"]').length, 1);
+    assert.equal(into.querySelectorAll('[role="progressbar"]').length, 1, 'a task moving to its end is a progress bar');
+    const bar = into.querySelector('.ui-meter');
+    assert.equal(bar.getAttribute('aria-label'), 'Layers read');
+    assert.equal(bar.getAttribute('aria-valuenow'), '40');
+    assert.match(bar.querySelector('i').style.width, /^40%$/);
   } finally { insp.destroy(); dom.restore?.(); }
   const b = await mountInspector({ '/api/quick/jobs/job1/layers': { state: 'unavailable', reason: 'The file uses absolute extrusion.', layers: [], bounds: null } });
   try {

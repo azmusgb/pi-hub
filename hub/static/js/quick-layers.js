@@ -2,7 +2,7 @@
 // No library and no WebGL. What the file doesn't say is said so ("Not read from the file"), never drawn from the model:
 // the seam isn't in the G-code, an arc is drawn as its chord, and retractions and wipes are travel. The summary of every
 // layer arrives at once (and grows while the Mac's slice is still being read); a layer's geometry is fetched when asked for.
-import { api, h } from "./core.js";
+import { api, h, kitMeter } from "./core.js";
 import { lampRows } from "./page-parts.js";
 
 export const HUES = [192, 38, 142, 285, 62, 332, 12, 222];
@@ -192,7 +192,8 @@ export function layerInspector(into, jobId, { poll = 1500, get = api } = {}) {
     if (s.state === "building") {
       const pct = Number.isFinite(s.progress) ? Math.round(100 * s.progress) : null;
       kids.push(h("span", {}, `Reading the layers from the sliced file${pct === null ? "" : `: ${pct}%`}. ${s.built} read so far.`));
-      if (pct !== null) kids.push(h("span", { class: "ui-meter", role: "meter", "aria-label": "Layers read", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": pct }, h("i", { style: `width:${pct}%` })));
+      const bar = pct === null ? null : kitMeter({ value: pct, max: 100, label: "Layers read", kind: "progress" });
+      if (bar) kids.push(bar);
     } else if (s.state === "unavailable" || s.state === "failed" || s.state === "none") {
       kids.push(h("p", { class: "ui-notice ui-notice--warn" }, `Layers unavailable. ${s.reason || ""}`.trim()));
     }

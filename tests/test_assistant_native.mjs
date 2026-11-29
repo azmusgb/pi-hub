@@ -777,3 +777,19 @@ test('the "Your current task" link is a 44 px target, like the disclosure summar
   const css = readFileSync(new URL('../hub/static/pages.css', import.meta.url), 'utf8');
   assert.match(css, /\.assistant-task__current a \{[^}]*display: inline-flex;[^}]*min-height: calc\(var\(--ui-s-6\) \+ var\(--ui-s-3\)\)/);
 });
+
+test('a step count the page could not read draws no meter, and the words stay', async () => {
+  const { body } = await import('../hub/static/js/assistant-run.js');
+  const dom = install();
+  try {
+    const m = (steps) => ({ phase: 'running', runId: RUN, goal: 'Go', steps, run: {}, workers: [] });
+    const ctl = { focus: () => {}, act: () => {} };
+    const at = (steps) => body(m(steps), ctl, {})[0];
+    assert.equal(at({ done: 1, total: 5 }).querySelector('.ui-meter').getAttribute('role'), 'meter');
+    for (const bad of [{ done: NaN, total: 5 }, { done: 1, total: NaN }, { done: undefined, total: 5 }]) {
+      const plate = at(bad);
+      assert.equal(plate.querySelector('.ui-meter'), null);
+      assert.match(text(plate), /Running/);
+    }
+  } finally { dom.uninstall(); }
+});
