@@ -1792,7 +1792,7 @@ export function workshopView(d, { role = "none", last = null, records, needs: ne
   for (const n of labNeeds.slice(0, 3)) {
     const judge = n.action === "Judge the print";
     needs.push({ kind: "lab", id: n.id, title: `${n.id}: ${n.action}`,
-      detail: n.judge_on ? `Look at: ${n.judge_on}` : n.question_text || "",
+      detail: judge && n.judge_on ? `Look at: ${n.judge_on}` : n.why || n.question_text || "",
       href: owner ? printLabUrl(n.id, n.project, judge ? "judge" : "") : null, label: judge ? `Judge ${n.id}` : n.action,
       verb: LAB_VERBS[n.action] || "" });
   }
