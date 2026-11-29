@@ -61,7 +61,7 @@ test('a percent that is not a number draws no meter (the kit refuses it) and the
   const dom = install();
   try {
     const { printerPlate } = await import('../hub/static/js/workshop.js');
-    for (const percent of [NaN, undefined, 'x']) {
+    for (const percent of [null, NaN, undefined, 'x', '45']) {
       const p = printerPlate(printing({ percent, progress: 0 }), null);
       assert.equal(p.querySelector('.ui-meter'), null);
       assert.match(text(p), /Clip/);

@@ -418,7 +418,7 @@ export function drawUpload(state) {
   if (u) {
     parts.push(h("div", { class: "quick-progress", role: "status" },
       h("span", {}, `${u.name}: ${bytes(u.sent)} of ${bytes(u.size)}`),
-      kitMeter({ value: u.sent, max: u.size, label: "Upload progress", kind: "progress" }),
+      kitMeter({ value: Math.round(100 * u.sent / u.size), max: 100, label: "Upload progress", kind: "progress" }),
       h("button", { type: "button", class: "ui-btn", onclick: () => cancelUpload(state) }, "Cancel the upload")));
   }
   const err = u?.error || state.uploadError;

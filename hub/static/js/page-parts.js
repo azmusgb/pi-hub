@@ -94,7 +94,7 @@ export function printerPlate(p, { lastPrint = null, actions = null, aside = null
       ["Material", p.filament_type || null]],
     extra: [
       detail ? h("p", { class: "meta ws-detail" }, detail) : null,
-      busy && pct !== null && !stale ? kitMeter({ value: pct, max: 100, label: "Print progress", kind: "progress" }) : null,
+      busy && !stale ? kitMeter({ value: pct, max: 100, label: "Print progress", kind: "progress" }) : null,
       lastPrint ? h("p", { class: "meta ws-last-print" }, lastPrint) : null,
     ],
     actions: [].concat(actions || []).filter(Boolean),

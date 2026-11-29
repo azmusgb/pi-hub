@@ -100,13 +100,15 @@ test('inspector: a ready slice enables the controls and shows the first layer\'s
 });
 
 test('inspector: building with no readable fraction says so in words and draws no meter', async () => {
-  const { dom, into, insp } = await mountInspector({ '/api/quick/jobs/job1/layers': { ...READY, state: 'building', progress: null, built: 3, layers: [LAYERS[0]] }, '/api/quick/jobs/job1/layers/0': GEO });
-  try {
-    await tick();
-    assert.match(text(into), /Reading the layers from the sliced file\. 3 read so far/);
-    assert.equal(into.querySelector('.ui-meter'), null);
-    assert.doesNotMatch(text(into), /NaN|null/);
-  } finally { insp.destroy(); dom.restore?.(); }
+  for (const progress of [null, undefined, NaN, '0.4']) {
+    const { dom, into, insp } = await mountInspector({ '/api/quick/jobs/job1/layers': { ...READY, state: 'building', progress, built: 3, layers: [LAYERS[0]] }, '/api/quick/jobs/job1/layers/0': GEO });
+    try {
+      await tick();
+      assert.match(text(into), /Reading the layers from the sliced file\. 3 read so far/, String(progress));
+      assert.equal(into.querySelector('.ui-meter'), null, String(progress));
+      assert.doesNotMatch(text(into), /NaN|null|undefined/);
+    } finally { insp.destroy(); dom.restore?.(); }
+  }
 });
 
 test('inspector: building shows a real fraction and what is read so far; unavailable says why', async () => {

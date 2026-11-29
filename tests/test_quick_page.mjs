@@ -139,10 +139,13 @@ test('upload: a known size draws a progress bar; a size of 0 or unknown draws no
     const bar = ok.querySelector('.ui-meter');
     assert.equal(bar.getAttribute('role'), 'progressbar');
     assert.equal(bar.getAttribute('aria-label'), 'Upload progress');
-    assert.equal(bar.getAttribute('aria-valuenow'), '512');
-    assert.equal(bar.getAttribute('aria-valuemax'), '2048');
+    assert.equal(bar.getAttribute('aria-valuenow'), '25');
+    assert.equal(bar.getAttribute('aria-valuemax'), '100');
     assert.equal(bar.querySelector('i').style.width, '25%');
-    for (const u of [{ name: 'a.stl', sent: 0, size: 0 }, { name: 'a.stl', sent: 5, size: NaN }, { name: 'a.stl', sent: NaN, size: 100 }]) {
+    const half = draw({ name: 'big.3mf', sent: 1572864, size: 3145728 }).querySelector('.ui-meter');
+    assert.equal(half.getAttribute('aria-valuenow'), '50', 'a screen reader hears a percentage, not bytes');
+    assert.equal(half.getAttribute('aria-valuemax'), '100');
+    for (const u of [{ name: 'a.stl', sent: 0, size: 0 }, { name: 'a.stl', sent: 5, size: 0 }, { name: 'a.stl', sent: 5, size: NaN }, { name: 'a.stl', sent: NaN, size: 100 }]) {
       const box = draw(u);
       assert.equal(box.querySelector('.ui-meter'), null);
       assert.match(text(box), /a\.stl: .* of /);

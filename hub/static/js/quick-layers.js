@@ -192,7 +192,7 @@ export function layerInspector(into, jobId, { poll = 1500, get = api } = {}) {
     if (s.state === "building") {
       const pct = Number.isFinite(s.progress) ? Math.round(100 * s.progress) : null;
       kids.push(h("span", {}, `Reading the layers from the sliced file${pct === null ? "" : `: ${pct}%`}. ${s.built} read so far.`));
-      const bar = pct === null ? null : kitMeter({ value: pct, max: 100, label: "Layers read", kind: "progress" });
+      const bar = kitMeter({ value: pct, max: 100, label: "Layers read", kind: "progress" });
       if (bar) kids.push(bar);
     } else if (s.state === "unavailable" || s.state === "failed" || s.state === "none") {
       kids.push(h("p", { class: "ui-notice ui-notice--warn" }, `Layers unavailable. ${s.reason || ""}`.trim()));
