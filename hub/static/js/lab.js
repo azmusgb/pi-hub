@@ -355,7 +355,9 @@ export function holdLine(hold) {
   return `Waiting for the bed to cool${bed}. ${hold.experiment} starts by itself, and gives up after ${hold.minutes || 45} minutes.`;
 }
 
-// The button(s) for a Needs you item, or "" when it needs the Mac (Fix the plan, Run the check or build).
+// The button(s) for a Needs you item, or "" when only the Mac can act (Run the check or build). Drop is one request
+// for any open experiment, so Fix the plan gets it too: the owner can close out a plan that cannot be fixed.
+const dropButton = (id, off) => `<button type="button" class="btn-danger lab-drop" data-exp="${id}"${off}>Drop</button>`;
 function actButtons(x, exp, busy) {
   const id = esc(x.id), off = busy ? " disabled" : "";
   if (x.action === "Judge the print") {
@@ -367,7 +369,8 @@ function actButtons(x, exp, busy) {
       `<button type="button" class="btn-outline lab-start" data-exp="${id}"${off}>It's printing now</button>`;
   }
   if (x.action === "Send it to the printer") return `<button type="button" class="btn-primary lab-start" data-exp="${id}"${off}>It's printing now</button>`;
-  if (x.action === "Approve or drop") return `<button type="button" class="btn-primary lab-approve" data-exp="${id}"${off}>Approve</button><button type="button" class="btn-danger lab-drop" data-exp="${id}"${off}>Drop</button>`;
+  if (x.action === "Approve or drop") return `<button type="button" class="btn-primary lab-approve" data-exp="${id}"${off}>Approve</button>${dropButton(id, off)}`;
+  if (x.action === "Fix the plan") return dropButton(id, off);
   return "";
 }
 
