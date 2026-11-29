@@ -332,6 +332,15 @@ test('Fix the plan has the same Drop button as Approve or drop, and nothing else
   for (const action of ['Run the check', 'Run the build']) assert.equal(dropBtn(needsPart(needsPage(action))), undefined, action);
 });
 
+// On Fix the plan the Mac command is the fix and Drop is the way out, so "instead" would read backwards.
+test('Fix the plan keeps its command under "Command"; other actions with a button say "Run it on the Mac instead"', () => {
+  const cmd = (ix) => { ix.needs[0].command = 'uv run lab exp fix E-102'; };
+  const fix = needsPart(needsPage('Fix the plan', [], cmd));
+  assert.match(fix, /<details class="lab-mac" id="lab-mac-E-102"><summary>Command<\/summary>/);
+  assert.ok(dropBtn(fix));
+  assert.match(needsPart(needsPage('Approve or drop', [], cmd)), /<summary>Run it on the Mac instead<\/summary>/);
+});
+
 test('the Fix the plan Drop is disabled while a request for that experiment is pending, and only then', () => {
   const pend = [{ id: 'rq-1', kind: 'abandon', experiment: 'E-102', status: 'pending', at: new Date(NOW - 5000).toISOString() }];
   assert.match(needsPart(needsPage('Fix the plan', pend)), /lab-drop" data-exp="E-102" disabled>Drop</);
