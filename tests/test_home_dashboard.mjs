@@ -632,7 +632,7 @@ test("Needs you names a source the hub couldn't read, and never says nothing nee
 });
 
 // A36 D6 & D7: Home draws asks under Needs you (with the count and badge counting asks only) and collapses
-// heads-up conditions to one summary line ("2 heads up: Wind advisory, Raspberry Pi") that opens on tap.
+// heads-up conditions to one summary line ("2 heads up: Wind advisory, Pi 72 °C") that opens on tap.
 test("A36 D6/D7: Home counts asks only, collapses Heads up by default, and shows Nothing needs you when only heads up exist", async () => {
   const k = kitInstall();
   try {
@@ -655,7 +655,7 @@ test("A36 D6/D7: Home counts asks only, collapses Heads up by default, and shows
     const box = state.hd.needs.querySelector("details.hd-heads-up");
     assert.ok(box, "Heads up disclosure is drawn");
     assert.equal(box.open, false, "collapsed by default (A36 Call 1)");
-    assert.equal(text(box.querySelector("summary")), "2 heads up: Weather, Raspberry Pi");
+    assert.equal(text(box.querySelector("summary")), "2 heads up: Wind advisory, Pi 72 °C");
     assert.equal(box.querySelectorAll('.ui-need[data-kind="heads_up"]').length, 2);
     // The ask row carries its Details disclosure for `more` (A37 R5)
     assert.equal(text(state.hd.needs.querySelector(".ui-need__more")), "outer_wall_mm: required");
