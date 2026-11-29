@@ -140,3 +140,15 @@ test('the band, the Needs list and the strip are what Tab reaches; reduced motio
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[^}]*\.ws-skeleton/);
   assert.match(read('hub/static/app.css'), /@media \(prefers-reduced-motion: reduce\) \{\s*\.printer-source__dot,\s*\.line-bead,\s*\.line-nozzle/);
 });
+
+test('a lab need row says why it is blocked; only Judge the print says what to look at', () => {
+  const fix = { project: 'hex-tile', id: 'E-028', action: 'Fix the plan', judge_on: "the display face's top 20 mm",
+    question_text: 'Does the anchor hold?', why: 'geometry mesh differs (E-026-A vs E-028-ANCHOR)' };
+  const detail = (n) => workshopView(base({ lab: { needs: [n], active: [], questions: [] } }), owner).needs.find((x) => x.kind === 'lab').detail;
+  assert.equal(detail(fix), 'geometry mesh differs (E-026-A vs E-028-ANCHOR)');
+  assert.equal(detail({ ...fix, action: 'Judge the print' }), "Look at: the display face's top 20 mm");
+  assert.equal(detail({ ...fix, why: undefined }), 'Does the anchor hold?');
+  assert.equal(detail({ ...fix, why: '' }), 'Does the anchor hold?');
+  assert.equal(detail({ ...fix, why: undefined, question_text: undefined }), '');
+  assert.equal(detail({ ...fix, why: null, question_text: null }), '');
+});
