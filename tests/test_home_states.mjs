@@ -60,20 +60,43 @@ test("the hub unreachable on first load: every section says its source is down, 
   } finally { k.done(); }
 });
 
-test("the hub unreachable after a good load: each section goes to source down, as it does when its own read fails", () => {
+// One missed refresh must not wipe a drawn page: the page's notice says "Earlier information is still shown", and it is.
+test("the hub unreachable after a good load: the sections stay as drawn, the decisions are marked not current", () => {
   const k = home();
   try {
-    const needs = { count: 1, unread: [], items: [{ id: "x", title: "E-026: Send it", tone: "warn", kind: "ask", source: "Print lab" }] };
+    const needs = { count: 1, unread: [], items: [{ id: "x", title: "E-026: Send it", tone: "warn", kind: "ask", source: "Print lab" }],
+      decisions: { open: [{ id: "d1", kind: "yesno", question: "Ship it?", options: [], recommended: null, link: null, answered_at: null, answer: null }], answered: [] } };
     renderDashboard(k.state, { today: DAY, records: [PRINTER_REC, { id: "plex", state: "idle", severity: "ok", headline: "Nothing playing" }],
       needs, now: { printer: PRINTING }, pi: { storage: [] }, backups: { available: true, repos: [] }, workshop: { week: { finished: 4, hours: 9 } } }, () => {});
-    assert.ok(k.hd.root.querySelector(".hd-plate"), "the plate was drawn");
-    assert.match(text(k.hd.needs), /E-026: Send it/);
-    assert.equal(k.hd.others.querySelectorAll("li").length, 1);
     k.state.outside.append(k.env.document.createElement("p"));  // the weather line from the good load
+    k.state.summary.textContent = "All quiet at home.";
+    k.state.summary.hidden = false;
+    const before = { rack: text(k.hd.rack), needs: text(k.hd.needs), counts: text(k.hd.counts), others: text(k.hd.others) };
+    assert.match(before.rack, /Clip/);
+    assert.match(before.needs, /E-026: Send it/);
+    assert.equal(text(k.hd.decisions.querySelector(".ui-decisions__status")), "");
     failed(k.state);
-    assertAllDown(k, "after a good load");
-    assert.doesNotMatch(text(k.hd.root), /E-026|Clip|45%|4 finished/, "no earlier reading is left looking current");
+    assert.deepEqual({ rack: text(k.hd.rack), needs: text(k.hd.needs), counts: text(k.hd.counts), others: text(k.hd.others) }, before,
+      "Systems, Needs you, the counts and the other-things list are the earlier reading");
+    assert.ok(k.hd.root.querySelector(".hd-plate"), "the plate stays");
+    assert.equal(k.hd.plot.querySelector(".hd-band__down"), null, "Today is not replaced");
+    assert.doesNotMatch(text(k.hd.root), /isn't answering/, "nothing is redrawn as down");
+    assert.equal(k.hd.decisions.querySelectorAll(".ui-decision").length, 1, "the decision stays");
+    assert.equal(k.hd.decisions.querySelector(".ui-decisions__status").dataset.kind, "stale", "marked not current");
+    assert.equal(k.state.summary.hidden, true, "the closing line is hidden");
+    assert.equal(text(k.state.summary), "", "and holds no second failure message, nor the earlier all-quiet line");
     assert.equal(k.state.hero.hidden, false, "the weather line keeps its block");
+    failed(k.state);  // a second miss changes nothing more
+    assert.equal(text(k.hd.rack), before.rack);
+  } finally { k.done(); }
+});
+
+test("the hub unreachable twice before any good load: still source down everywhere, never a skeleton", () => {
+  const k = home();
+  try {
+    failed(k.state);
+    failed(k.state);
+    assertAllDown(k, "second failure");
   } finally { k.done(); }
 });
 

@@ -1233,7 +1233,7 @@ export async function load(state) {
 export function failed(state) {
   if (!isWallMode()) {
     // Home: the page's notice (main.js, with Retry) is the one failure message, so the closing line adds no second
-    // one, and each section says in place that its source didn't answer (A8 D6).
+    // one. The dashboard says in place that nothing answered, or keeps the load it has drawn (dashboardUnread).
     state.summary.textContent = "";
     state.summary.hidden = true;
     if (state.hero) state.hero.hidden = !state.outside?.children.length;

@@ -691,12 +691,21 @@ function rescueFocus(hd) {
   hd.decisionsHadFocus = false;
 }
 
-// Home couldn't read the hub at all (now.js failed()): no source answered, so every section is drawn as it is when its
-// own read fails (A8 D6), its source's words in place and never a skeleton or an earlier reading left looking current.
-// The decisions shown stay, marked not current (A33).
+// Home couldn't read the hub at all (now.js failed()). With nothing read yet, every section is drawn as it is when its
+// own read fails (A8 D6): its source's words in place, never a skeleton left waiting. After a good load the sections
+// stay as drawn (one missed refresh doesn't wipe the page, and the page's notice says the information is earlier); the
+// head stops stating a current reading and the decisions shown stay, marked not current (A33).
 export function dashboardUnread(state, onReload) {
-  renderDashboard(state, { today: null, records: null, needs: null, now: null, pi: null, backups: null, workshop: null },
-    onReload || state.hd?.reload);
+  const hd = state.hd;
+  if (!hd) return;
+  if (!hd.drawn) {
+    renderDashboard(state, { today: null, records: null, needs: null, now: null, pi: null, backups: null, workshop: null }, onReload);
+    hd.drawn = false;  // source-down words are not a reading to keep: the next failure draws them again
+    return;
+  }
+  sayHome({ page: "home", label: "Home", asks: null });
+  showDecisions(hd, null, hd.reload);
+  rescueFocus(hd);
 }
 
 // One render of everything Home read. `src` holds each route's answer, null for one that didn't answer.
@@ -769,5 +778,6 @@ export function renderDashboard(state, src, onReload) {
       h("a", { href: recordPath(r.id), "data-link": true }, RECORD_LABELS[r.id] || r.id), h("span", {}, r.headline || r.state)))))] : []));
   refocus(hd, spot);
   rescueFocus(hd);
+  hd.drawn = true;  // a load has been drawn (dashboardUnread)
   return rows;
 }
