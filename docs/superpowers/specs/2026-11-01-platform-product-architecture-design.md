@@ -1213,3 +1213,9 @@ Changes to this baseline after it was frozen. Each one is reviewed on its own an
   before the frame and never inside it; Pi Hub's pages refuse to be framed. Four new origin-checked messages
   (`assistant-go`, `-size`, `-viewport`, `-scroll`); Pi Hub draws its navigation only once Local AI says it dropped its own. Steps 1-4, D1-D3 as recommended; A34 is unchanged. Proposed 25 Nov 2026; approved when merged. Amends A4
   sections 5.2 and 5.6 and requirements 3, 7 and 8.
+- **A39. Each reading and each ask has one page that draws it in full; the others show a line and a link**
+  (`2026-11-29-amendment-a39-one-place-per-fact.md`): Home and Workshop both drew the X2D's faceplate with the same
+  readings and the same Pause button, Home drew the printer a third time in Systems, and the E-028 ask read differently on
+  the two pages. Workshop owns the printer's faceplate, camera and Pause; Home keeps the headline, the Systems row and
+  Needs you; an ask shows the source's own reason on every page (a lab ask shows its judging note only for "Judge the
+  print"). D1-D3 as recommended. Proposed 29 Nov 2026; approved when merged. Amends A7's page anatomy, A8 and A36.
