@@ -696,6 +696,14 @@ export function decisionsUnread(state) {
   rescueFocus(state.hd);
 }
 
+// Home couldn't read the hub at all (now.js failed()): no source answered, so every section is drawn as it is when its
+// own read fails (A8 D6), its source's words in place and never a skeleton or an earlier reading left looking current.
+// The decisions shown stay, marked not current (A33).
+export function dashboardUnread(state, onReload) {
+  renderDashboard(state, { today: null, records: null, needs: null, now: null, pi: null, backups: null, workshop: null },
+    onReload || state.hd?.reload);
+}
+
 // One render of everything Home read. `src` holds each route's answer, null for one that didn't answer.
 export function renderDashboard(state, src, onReload) {
   const hd = state.hd;
