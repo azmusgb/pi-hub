@@ -132,10 +132,13 @@ p.hd-band__down { padding: var(--ui-s-3) 0; }
 .hd-needs__list { display: grid; gap: var(--ui-s-2); min-width: 0; }
 .hd-needs__decisions { margin-top: var(--ui-s-4); }  /* a group of its own, apart from the condition rows (A33) */
 .hd-needs__down { color: var(--ui-muted); font-size: var(--ui-fs-2); }
-.hd-heads-up__summary {
-  display: flex;
-  align-items: center;
+/* A closed list's line: "2 heads up: …" under Needs you and "N other things are fine" under Systems. A list item, so
+   the browser draws its disclosure mark, closed and open (the kit's own summaries hide theirs, and its ui-disclosure is
+   a panel, which a ruled list is not). The padding centres one line in a touch target; a second line grows it. */
+.hd-summary {
+  display: list-item;
   min-height: var(--ui-target);
+  padding-block: calc((var(--ui-target) - 1lh) / 2);
   color: var(--ui-muted);
   font-size: var(--ui-fs-2);
   cursor: pointer;
@@ -145,14 +148,6 @@ p.hd-band__down { padding: var(--ui-s-3) 0; }
 .hd-rack { grid-area: rack; display: grid; gap: var(--ui-s-3); min-width: 0; }
 
 /* Everything else that is fine */
-.hd-others__summary {
-  display: flex;
-  align-items: center;
-  min-height: var(--ui-target);
-  color: var(--ui-muted);
-  font-size: var(--ui-fs-2);
-  cursor: pointer;
-}
 .hd-others__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .hd-others__list li { display: flex; flex-wrap: wrap; gap: var(--ui-s-1) var(--ui-s-3); align-items: baseline; padding: .375rem 0; border-top: 1px solid var(--ui-line); }
 .hd-others__list a { display: inline-flex; align-items: center; min-height: var(--ui-target); color: var(--ui-text); font-weight: 600; }

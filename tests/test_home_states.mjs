@@ -2,6 +2,7 @@
 // the collapsed lists' summaries (A36 D6).
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { install, text } from "./helpers/fake_dom.mjs";
 import "./helpers/kit.mjs";
 import { mountDashboard, rackRows, renderDashboard } from "../hub/static/js/home-dashboard.js";
@@ -112,4 +113,45 @@ test("drawn: with the plate up, the X2D row shows the job and none of the plate'
     assert.equal(text(row.querySelector(".ui-row__detail")), "Clip");
     assert.doesNotMatch(text(row), /Layer|Nozzle|Bed|PLA|AMS|45%/);
   } finally { k.done(); }
+});
+
+// A36 D6: "2 heads up: Wind advisory, Pi warm". The line names each condition, in the words Home's sentence uses for
+// it, never only the device it is about.
+test("the Heads up line names the conditions, not the devices", () => {
+  const k = home();
+  try {
+    const hub = (title, detail, record) => ({ id: `pi:${title}`, source: "Pi Hub", tone: "warn", kind: "heads_up", title, detail, record });
+    const items = [hub("Weather", "Wind advisory", "weather"), hub("Raspberry Pi", "Pi 72 °C. Slowed by heat earlier.", "pi"),
+      { id: "localai:watch", source: "Local AI", tone: "warn", kind: "heads_up", title: "Nightly check ran late", detail: "It started at 03:40." }];
+    const summary = () => text(k.hd.needs.querySelector("details.hd-heads-up > summary"));
+    const draw = (list) => renderDashboard(k.state, { today: null, records: [], needs: { count: 0, heads_up_count: list.length, unread: [], items: list } }, () => {});
+    draw(items.slice(1, 2));
+    assert.equal(summary(), "1 heads up: Pi 72 °C");
+    draw(items);
+    assert.equal(summary(), "3 heads up: Wind advisory, Pi 72 °C, Nightly check ran late", "another source's item keeps its title");
+    draw([...items, hub("Backups", "Mac backup is 2 days old.", "backups")]);
+    assert.equal(summary(), "4 heads up: Wind advisory, Pi 72 °C, Nightly check ran late…", "three are named, then an ellipsis");
+    draw([hub("Camera", "", "camera")]);
+    assert.equal(summary(), "1 heads up: Camera", "an item with no condition wording falls back to its title");
+  } finally { k.done(); }
+});
+
+// A8 finding 5, A36 D6: a closed list has to look openable. Both lists share one summary rule, and it keeps the
+// browser's own disclosure mark (the kit's two summaries, ui-disclosure__summary and ui-need__summary, hide theirs).
+test("Heads up and the other-things list share one summary that keeps its disclosure mark", () => {
+  const k = home();
+  try {
+    renderDashboard(k.state, { today: null, records: [{ id: "plex", state: "idle", severity: "ok", headline: "Nothing playing" }],
+      needs: { count: 0, heads_up_count: 1, unread: [], items: [{ id: "pi:Weather", source: "Pi Hub", tone: "warn", kind: "heads_up", title: "Weather", detail: "Wind advisory" }] } }, () => {});
+    const summaries = [k.hd.needs.querySelector("details.hd-heads-up > summary"), k.hd.others.querySelector("details > summary")];
+    assert.deepEqual(summaries.map((s) => s.className), ["hd-summary", "hd-summary"]);
+    assert.equal(text(summaries[1]), "1 other thing is fine");
+  } finally { k.done(); }
+  const css = readFileSync(new URL("../hub/static/home-dashboard.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /\.hd-heads-up__summary|\.hd-others__summary/, "the two copies are gone");
+  const rule = css.match(/\.hd-summary \{([^}]*)\}/)?.[1] || "";
+  assert.match(rule, /display: list-item/, "a summary's mark is drawn only while it is a list item");
+  assert.doesNotMatch(rule, /list-style|display: (inline-)?flex/, "nothing hides the mark");
+  assert.match(rule, /min-height: var\(--ui-target\)/);
+  assert.doesNotMatch(css, /\.hd-summary::(-webkit-details-)?marker[^{]*\{[^}]*(display: none|content: (""|none))/, "nor a marker rule");
 });

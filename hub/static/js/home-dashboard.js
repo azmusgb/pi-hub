@@ -8,7 +8,7 @@ import { printerButtons } from "./printer-actions.js";
 import { jobTitle } from "./printer-reading.js";
 import { phrase, printLabUrl, resolveLink, sourceDown } from "./sections.js";
 import { couldntCheck } from "./wording.js";
-import { RECORDS, homePlateShown, homePrinterCard, homeReading, printerNote, sayHome } from "./home-reading.js";
+import { RECORDS, conditionTitle, homePlateShown, homePrinterCard, homeReading, printerNote, sayHome } from "./home-reading.js";
 export { homePlateShown, homePrinterCard, homeReading, sayHome };
 import { decisionsState, drawDecisions } from "./home-decisions.js";
 import { RECORD_LABELS, actionNames, mergeProblems, printerNow, recordPath, recordTone, renderProblems,
@@ -737,12 +737,13 @@ export function renderDashboard(state, src, onReload) {
       ? (Array.isArray(src.needs.decisions?.open) ? (hd.asked.last?.length ?? 0) : null)
       : (!src.needs && hd.asked.owner ? null : undefined);
     sayHome(homeReading(src, { asks, headsUp, probs, decisions: ownerDecisions }));
+    // The line names the conditions (A36 D6: "2 heads up: Wind advisory, Pi warm"), in the words the sentence uses.
     const headsOpen = !!hd.needs.querySelector(".hd-heads-up")?.open;  // a refresh keeps Heads up as the owner left it
-    const headsSummary = `${headsUp.length} heads up: ${headsUp.map((p) => p.title).slice(0, 3).join(", ")}${headsUp.length > 3 ? "…" : ""}`;
+    const headsSummary = `${headsUp.length} heads up: ${headsUp.map(conditionTitle).slice(0, 3).join(", ")}${headsUp.length > 3 ? "…" : ""}`;
     hd.needs.replaceChildren(...[
       asks?.length ? renderProblems(asks, onReload) : null,
       note || (asks?.length || asked ? null : globalThis.ApplianceNeeds.renderList([])),
-      headsUp.length ? h("details", { class: "hd-heads-up", open: headsOpen || null }, h("summary", { class: "hd-heads-up__summary" }, headsSummary), renderProblems(headsUp, onReload)) : null,
+      headsUp.length ? h("details", { class: "hd-heads-up", open: headsOpen || null }, h("summary", { class: "hd-summary" }, headsSummary), renderProblems(headsUp, onReload)) : null,
     ].filter(Boolean));
     const lis = new Map([...hd.needs.querySelectorAll(".ui-need")].map((el) => [el.dataset?.key, el]));
     (probs || []).forEach((p) => {
@@ -762,7 +763,7 @@ export function renderDashboard(state, src, onReload) {
   const fine = src.records ? otherFine(src.records) : [];
   const open = !!hd.others.querySelector("details")?.open;  // a refresh keeps the list as the owner left it
   hd.others.replaceChildren(...(fine.length ? [h("details", { class: "hd-others__box", open: open || null },
-    h("summary", { class: "hd-others__summary" }, `${fine.length} other thing${fine.length === 1 ? " is" : "s are"} fine`),
+    h("summary", { class: "hd-summary" }, `${fine.length} other thing${fine.length === 1 ? " is" : "s are"} fine`),
     h("ul", { class: "hd-others__list" }, ...fine.map((r) => h("li", {},
       h("a", { href: recordPath(r.id), "data-link": true }, RECORD_LABELS[r.id] || r.id), h("span", {}, r.headline || r.state)))))] : []));
   refocus(hd, spot);
