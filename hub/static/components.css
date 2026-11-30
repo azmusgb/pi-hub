@@ -266,7 +266,7 @@ a.card:hover {
   display: inline-flex;
   align-items: center;
   gap: var(--ui-s-1);
-  padding: var(--ui-s-1) var(--ui-s-2);
+  padding: calc(var(--ui-s-1) / 2) var(--ui-s-2);
   border-radius: var(--ui-r-pill);
   background: var(--ui-surface-2);
   color: var(--ui-muted);
