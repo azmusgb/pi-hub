@@ -104,6 +104,33 @@ test("after a failed refresh a list with asks keeps them, and one with only head
   } finally { h.done(); }
 });
 
+// UI review: a failed refresh keeps the ask rows, and the head already says the read failed, so a kept row with no mark
+// looked current. The Needs you column says "As last read." under its heading, only while a failed read keeps asks.
+test("kept ask rows are marked as last read after a failed refresh, and only then", async () => {
+  const { dashboardUnread } = await import("../hub/static/js/home-dashboard.js");
+  const h = withHead();
+  const marks = () => h.hd.needsSection.querySelectorAll(".hd-needs__earlier");
+  try {
+    const ask = { id: "a", kind: "ask", tone: "warn", title: "First ask", link: "/workshop" };
+    const heads = { id: "pi:Weather", source: "Pi Hub", tone: "warn", kind: "heads_up", title: "Weather", detail: "Wind advisory", record: "weather" };
+    dashboardUnread(h.state, () => {});  // nothing was ever read: no rows are kept, the source's own words stand
+    assert.equal(marks().length, 0, "a first read that failed keeps no rows");
+    renderDashboard(h.state, { today: null, records: [], needs: { count: 1, items: [ask], unread: [] }, now: {} }, () => {});
+    assert.equal(marks().length, 0, "a good read is current");
+    dashboardUnread(h.state, () => {});
+    assert.equal(marks().length, 1, "the failed read keeps the ask, and says so");
+    assert.equal(text(marks()[0]), "As last read.");
+    assert.equal(h.hd.needsSection.children.indexOf(marks()[0]), h.hd.needsSection.children.indexOf(h.hd.needsHeading) + 1, "under the heading, above the rows");
+    dashboardUnread(h.state, () => {});
+    assert.equal(marks().length, 1, "a second failed read does not stack another");
+    renderDashboard(h.state, { today: null, records: [], needs: { count: 1, items: [ask], unread: [] }, now: {} }, () => {});
+    assert.equal(marks().length, 0, "the next good read takes it away");
+    renderDashboard(h.state, { today: null, records: [], needs: { count: 0, heads_up_count: 1, unread: [], items: [heads] }, now: {} }, () => {});
+    dashboardUnread(h.state, () => {});
+    assert.equal(marks().length, 0, "only heads up kept: its own earlier-information line says it");
+  } finally { h.done(); }
+});
+
 // A print that finishes on another day (UI review finding 3): the sentence never says "done about 1:20 AM" as if it were
 // tonight. The kit's clock hook is used; its 60-character limit then drops the finish time from the sentence (a kit gap:
 // no phrase for another day), so the ruler's words carry it.

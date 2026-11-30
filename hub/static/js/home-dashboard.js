@@ -15,6 +15,7 @@ import { tint } from "./home-motion.js";
 
 const EARLIER_NEEDS = "Nothing needed you when last read.";
 const EARLIER_DAY = "This is the day as last read.";
+const EARLIER_ASKS = "As last read.";
 const HEADS_NAMED = 3;  // the Heads up line names this many conditions, then an ellipsis
 const PROMPT = "Select a mark to see what it was.";
 
@@ -172,6 +173,8 @@ export function dashboardUnread(state, onReload) {
   // The empty list was a calm claim about the last read; it can't be one about now. Asks and heads-up rows stay as drawn.
   if (!hd.hasAsks && !hd.needs.querySelector(".hd-needs__down") && hd.decisions.hidden) hd.needs.prepend(h("p", { class: "hd-needs__down" }, EARLIER_NEEDS));
   showNeeds(hd);
+  // Kept ask rows are not a reading of now, and the head says the read failed: the column says they are as last read.
+  if (hd.hasAsks && !hd.needsSection.querySelector(".hd-needs__earlier")) hd.needsSection.insertBefore(h("p", { class: "hd-needs__down hd-needs__earlier" }, EARLIER_ASKS), hd.needs);
   if (hd.day) { hd.note.textContent = EARLIER_DAY; hd.note.hidden = false; }  // the ruler is the earlier day, and its Now line is not now
   drawRest(hd.rest, ...hd.restArgs.slice(0, 2), { stale: true, skip: hd.restArgs[2] });
   refocus(hd, spot);
@@ -186,6 +189,7 @@ export function renderDashboard(state, src, onReload) {
   const spot = focusSpot(hd);
   hd.decisionsHadFocus ||= hd.needsSection.contains(document.activeElement);  // an ask row or the kit's closing line had it: it must land somewhere
   delete hd.root.dataset.read;
+  hd.needsSection.querySelector(".hd-needs__earlier")?.remove();  // this read is current
 
   drawToday(hd, src.today, src.outside);
 

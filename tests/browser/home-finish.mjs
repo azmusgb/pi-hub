@@ -227,6 +227,9 @@ for (const [name, width] of [['printing', 390], ['printing', 1366], ['calm', 390
     await page.waitForTimeout(400);
     const after = await page.evaluate(() => ({ y: window.scrollY, top: document.activeElement?.getBoundingClientRect().top, tag: document.activeElement?.tagName, text: document.activeElement?.textContent.trim().slice(0, 30) }));
     if (after.tag !== spot.tag || after.text !== spot.text) bad(`focus moved from ${spot.tag} "${spot.text}" to ${after.tag} "${after.text}"`);
+    const kept = await page.evaluate(() => ({ asks: document.querySelectorAll('.hd-needs__list > .ui-needs > .ui-need').length, mark: document.querySelector('.hd-needs__earlier')?.textContent }));
+    if (kept.asks && kept.mark !== 'As last read.') bad(`kept ask rows are not marked as last read (${JSON.stringify(kept)})`);
+    if (!kept.asks && kept.mark) bad('the "As last read." line is there with no ask row kept');
     if (!(Math.abs(after.top - spot.top) <= 1)) bad(`the focused control moved: its top went from ${spot.top} to ${after.top} (scrollY 200 to ${after.y})`);
     await ctx.close();
   }
