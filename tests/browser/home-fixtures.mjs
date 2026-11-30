@@ -158,6 +158,23 @@ export const CASES = {
     askShown: false,
     badges: { home: null, workshop: null, system: null },
   }),
+  // A busy day and long content (A41 D4): many prints and releases on the ruler, a long ask, a long lane name, a record with no line.
+  busy_long: () => {
+    const now = nowSec(), marks = [], dep = [];
+    for (let i = 0; i < 6; i++) marks.push({ start: now - (20 - i * 3) * 3600, end: now - (18 - i * 3) * 3600, kind: i % 3 === 2 ? 'bad' : 'ok', title: `Print number ${i + 1}: Finished` });
+    marks.push({ start: now - 1800, end: now, until: now + 5 * 3600, kind: 'run', title: 'Rift10_pair70_with_a_very_long_file_name_that_keeps_going.gcode.3mf: Printing, 45%' });
+    for (let i = 0; i < 14; i++) dep.push({ at: now - (i + 1) * 1500, kind: 'deployed', title: `Release ${i + 1}` });
+    const long = { ...ASK, title: 'E-028: Fix the plan for the hexagonal tile test because the wall thickness is missing and the guard refuses', detail: 'Missing wall thickness in the plan, and the guard text is long enough to wrap onto a third line on a phone.' };
+    return {
+      printer: printingPrinter(),
+      records: BASE_RECORDS('printing').concat([{ id: 'plex', state: 'idle', severity: 'ok' }]),
+      needs: { count: 2, heads_up_count: 2, unread: [], items: [long, { ...ASK, id: 'pi:lab:hex:E-029', title: 'E-029: Judge it' }, ...HEADS_UP] },
+      today: TODAY([lane('printer', 'X2D with a long name', 'Bambuddy', true, marks), lane('updates', 'Updates', 'Pi Hub', true, dep)]),
+      want: [/^Two things need you\.$/, /^The X2D is 45% through its print/],
+      askShown: true,
+      badges: { home: '2', workshop: '2', system: null },
+    };
+  },
   nothing_dated: () => ({
     printer: idlePrinter(),
     records: BASE_RECORDS('idle').map((r) => (r.id === 'pi' ? { ...r, state: 'ok', severity: 'ok' } : r)),
