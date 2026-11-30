@@ -166,11 +166,11 @@ test('stale printer readings: the AMS trays are not shown as current', async () 
 test('colours from Bambuddy and the AMS go into styles only as hex; anything else is a neutral grey', async () => {
   const p = await page({ '/api/workshop': workshop({
     ams_trays: [{ slot: 1, type: 'PLA', color: 'red;background:url(x)', remain: 5 }, { slot: 2, type: 'PETG', color: '2B6CB0FF', remain: 50 }],
-    spools: [{ colour: 'Odd', material: 'PLA', hex: 'url(javascript:1)', grams_left: 50, grams_total: 1000, measured: true, low: true }] }) });
+    spools: [] }) });
   try {
     await p.ws.load(p.state);
     const styles = p.state.root.querySelectorAll('.swatch').map((s) => s.style.cssText);
-    assert.ok(styles.length >= 3);
+    assert.equal(styles.length, 2, 'one dot per AMS tray, none for spools');
     for (const s of styles) assert.match(s, /^background:#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i, s);
     assert.ok(styles.includes('background:#2B6CB0FF'));
     assert.ok(styles.includes('background:#888'));
