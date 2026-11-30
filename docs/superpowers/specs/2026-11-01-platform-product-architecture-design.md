@@ -1219,3 +1219,9 @@ Changes to this baseline after it was frozen. Each one is reviewed on its own an
   the two pages. Workshop owns the printer's faceplate, camera and Pause; Home keeps the headline, the Systems row and
   Needs you; an ask shows the source's own reason on every page (a lab ask shows its judging note only for "Judge the
   print"). D1-D3 as recommended. Proposed 29 Nov 2026; approved when merged. Amends A7's page anatomy, A8 and A36.
+- **A40. Home opens with one sentence, then what needs you, then the day; healthy systems fold into one line**
+  (`2026-11-29-amendment-a40-home-sentence-first.md`): Home drew a plate, a five-lane band, a Needs you list and a
+  five-row Systems rack at similar weight, so nothing was first. The sentence is the one large element; Needs you follows as
+  plain rows in the source's own words; Today draws only what the hub can date; Systems that are fine fold into one line
+  and a disclosure, and one that is not fine is a Need. Builds A39 D1-D3 on Home; no new token. D1-D4 as recommended.
+  Proposed 29 Nov 2026; approved when merged. Amends A8 D2-D3 and A37.
