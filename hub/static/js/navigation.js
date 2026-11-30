@@ -154,6 +154,7 @@ export function mountNav(shell) {
   const kit = globalThis.ApplianceShell;
   nav = kit.build(document, { areas: SITE.areas, pages: SITE.rows, current: area, icon, label: "Primary navigation" });
   for (const link of nav.querySelectorAll("a[data-area]")) link.setAttribute("data-link", "");
+  shell.querySelector("[data-rail-hold]")?.remove();  // the held width, now the rail's own
   shell.prepend(nav);
   kit.watch(window);
   render();

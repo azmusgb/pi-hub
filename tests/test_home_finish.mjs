@@ -47,3 +47,46 @@ test("D1: one left edge, and the lamp is centred on the title's first line", () 
   assert.match(lamp, /top: calc\(var\(--ui-s-4\) \+ var\(--ui-fs-4\) \* 0\.7 - var\(--ui-s-1\)\)/, "row padding plus half the title's line, less half the lamp");
   assert.match(lamp, /width: var\(--ui-s-2\);\s*height: var\(--ui-s-2\)/);
 });
+
+// ---- D3 no layout shift, D4 the font before first paint ----
+import { install } from "./helpers/fake_dom.mjs";
+import "./helpers/kit.mjs";
+import { mountDashboard, renderDashboard } from "../hub/static/js/home-dashboard.js";
+
+test("D3: the page under the head is not painted until the first read is drawn, and the footer with it", () => {
+  assert.match(CSS, /\.ui-shell-main:has\(\.hd:not\(\[data-loaded\]\)\) \{ visibility: hidden; \}/);
+  assert.match(CSS, /\.ui-shell-stage:has\(\.hd:not\(\[data-loaded\]\)\) \.foot \{ visibility: hidden; \}/);
+  const env = install();
+  try {
+    const state = {};
+    mountDashboard(state, env.root());
+    assert.equal(state.hd.root.dataset.loaded, undefined, "loading: not yet");
+    renderDashboard(state, { today: null, records: [], needs: { count: 0, unread: [], items: [] }, now: {} }, () => {});
+    assert.equal(state.hd.root.dataset.loaded, "", "the first read is drawn (no font API here: at once)");
+    const failed = {};
+    mountDashboard(failed, env.root());
+    renderDashboard(failed, { today: null, records: null, needs: null, now: null }, () => {});
+    assert.equal(failed.hd.root.dataset.loaded, "", "a read that failed is drawn too: the page is never left hidden");
+  } finally { env.uninstall(); }
+});
+
+test("D3: the rail's width is held in the markup until navigation.js draws the rail", () => {
+  const index = read("index.html"), nav = read("js/navigation.js");
+  assert.match(index, /<div class="ui-rail rail-hold" data-rail-hold aria-hidden="true">/);
+  assert.ok(index.indexOf("data-rail-hold") < index.indexOf('class="ui-shell-stage'), "before the stage, where the rail goes");
+  assert.match(read("app.css"), /\.rail-hold \{ visibility: hidden; pointer-events: none; \}/);
+  assert.match(nav, /querySelector\("\[data-rail-hold\]"\)\?\.remove\(\);[^\n]*\n\s*shell\.prepend\(nav\)/, "the hold goes when the rail arrives");
+});
+
+test("D4: the vendored Archivo is fetched with the page, before the stylesheets that name it", () => {
+  const index = read("index.html");
+  const preload = index.indexOf('<link rel="preload" href="/static/ui/archivo-latin-ui.woff2" as="font" type="font/woff2" crossorigin>');
+  assert.ok(preload > 0, "a font preload (crossorigin, as fonts always are)");
+  assert.ok(preload < index.indexOf('href="/static/ui/tokens.css"'));
+  assert.match(read("sw.js"), /"\/static\/ui\/archivo-latin-ui\.woff2"/, "and it is cached with the shell");
+});
+
+// ---- D2 the closed list of motion ----
+test("D2: Home has no entrance: the staggered reveal skips its page", () => {
+  assert.match(read("js/enhance.js"), /if \(el\.classList\.contains\("page-now"\)\) return;/);
+});

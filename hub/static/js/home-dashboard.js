@@ -46,6 +46,17 @@ export function leaveDashboard(state) {
   state.hd = null;  // a read still in flight renders nothing
 }
 
+// The page is first painted once the first read is drawn and Archivo is ready, so neither the data nor the font moves text
+// the reader has begun to read (A41 D3, D4). The wait for the font is short; with no font API it is none.
+const FONT_WAIT_MS = 1500;
+function revealPage(hd) {
+  if (hd.root.dataset.loaded !== undefined) return;
+  const show = () => { hd.root.dataset.loaded = ""; };
+  const ready = globalThis.document?.fonts?.ready;
+  if (!ready) return show();
+  Promise.race([ready, new Promise((r) => setTimeout(r, FONT_WAIT_MS))]).then(show, show);
+}
+
 // Whether Needs you has anything to say: the section is drawn then and only then, and a calm Home gives Today its width.
 function showNeeds(hd) {
   const empty = !hd.needs.children.length && hd.decisions.hidden;
@@ -209,4 +220,5 @@ export function renderDashboard(state, src, onReload) {
   refocus(hd, spot);
   rescueFocus(hd);
   hd.drawn = true;  // a load has been drawn (dashboardUnread)
+  revealPage(hd);
 }

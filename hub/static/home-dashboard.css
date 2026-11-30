@@ -20,6 +20,11 @@
 .hd [hidden] { display: none; }
 .hd-printer-note { grid-column: 1 / -1; }
 .hd--calm .hd-day { grid-column: 1 / -1; }
+/* No layout shift (A41 D3): the head's height is the sentence's, which the data decides, and the page sits under it. Until the
+   first read is drawn the page and the footer are not painted (the head holds the loading cue: the kit's two skeleton lines,
+   aria-busy), so nothing visible moves when the sentence lands; a part that appears is not a shift. */
+.ui-shell-main:has(.hd:not([data-loaded])) { visibility: hidden; }
+.ui-shell-stage:has(.hd:not([data-loaded])) .foot { visibility: hidden; }
 /* Needs you about 22 rem and Today the rest, side by side (A40 D5); on a narrow screen Today follows the asks. */
 @container home (min-width: 46rem) {
   .hd { grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: var(--ui-s-6) var(--ui-s-7); }
