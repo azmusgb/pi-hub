@@ -449,7 +449,7 @@
 .lab-sheet__field input,
 .lab-sheet__field select {
   font: inherit;
-  padding: var(--ui-s-2) var(--ui-s-2);
+  padding: var(--ui-s-2);
   border-radius: var(--ui-r-1);
   background: var(--ui-surface-2);
   color: var(--ui-text);
@@ -801,7 +801,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--ui-s-4);
-  padding: var(--ui-s-4) var(--ui-s-4);
+  padding: var(--ui-s-4);
 }
 
 .lab-evidence__side-head h3 {
@@ -917,7 +917,7 @@
 
 .lab-evidence__table th,
 .lab-evidence__table td {
-  padding: var(--ui-s-3) var(--ui-s-3);
+  padding: var(--ui-s-3);
   border-bottom: 1px solid var(--ui-line);
   text-align: left;
   vertical-align: top;
