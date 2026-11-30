@@ -104,6 +104,8 @@
    colour), still: the dashed bar after Now says it isn't done, and this says it is running. */
 .hd-ruler__bar.hd-k-run { outline: 3px solid color-mix(in srgb, currentColor 28%, transparent); }
 .hd-ruler__ghost { box-sizing: border-box; border: 2px dashed currentColor; border-left: 0; border-radius: 0 var(--ui-r-2) var(--ui-r-2) 0; }
+/* A print that finishes after midnight runs off the ruler: no right cap, and the dashes fade toward the edge. */
+.hd-ruler__ghost--open { border-right: 0; border-radius: 0; mask-image: linear-gradient(to right, var(--ui-text) 55%, transparent); }
 .hd-ruler__dot { box-sizing: border-box; width: var(--ui-s-4); margin-inline-start: calc(var(--ui-s-2) * -1); border: 2px solid currentColor; border-radius: 50%; background: var(--ui-bg); }
 /* The mark's target is a full 44 px whatever it draws; its edge shows when pointed at, lit by an ask, or focused. */
 .hd-ruler__hit { position: absolute; top: 0; height: 100%; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; pointer-events: auto; }

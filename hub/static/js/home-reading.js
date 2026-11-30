@@ -75,11 +75,20 @@ export function homeReading(src = {}, { asks = null, headsUp = [], probs = null,
     conditions: [...bad, ...warn], printer, ...(held ? { held } : {}), ...(quiet?.count ? { quiet } : {}) };
 }
 
+// A time of day, with its day when it isn't today: the kit says "done about 2:00 AM" for any later moment, which reads as
+// tonight. Said as "tomorrow 2:00 AM" it no longer fits the kit's 60 characters, so the sentence drops the time rather than
+// misplace it (the ruler's words give it): a gap in the kit's phrases, which have no form for another day.
+function clockOn(ms, now) {
+  const at = new Date(ms), time = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400000);
+  return days <= 0 ? time : `${days === 1 ? "tomorrow" : at.toLocaleDateString([], { weekday: "long" })} ${time}`;
+}
+
 // Home's sentences from the kit, or null when the kit isn't loaded. The kit has the words; Home hands it the reading.
 export function composeHome(input, now = Date.now()) {
   const kit = globalThis.ApplianceSay;
   if (!kit) return null;
-  const opts = { now, ago: globalThis.ApplianceNeeds?.ago };
+  const opts = { now, ago: globalThis.ApplianceNeeds?.ago, clock: (ms) => clockOn(ms, now) };
   const { held, quiet, ...kitInput } = input;
   const line = held ? kit.compose({ page: "printer", label: "Printer", reading: held }, opts).sentences[0] : "";
   if (line) {

@@ -7,11 +7,18 @@ import { sourceDown } from "./sections.js";
 
 const t = (ts) => clockTime(ts);
 
+// A clock time on a day other than the ruler's own says which: "tomorrow 1:20 AM", or the weekday after that.
+export function clockOn(ts, day) {
+  if (!Number.isFinite(ts) || !Number.isFinite(day?.end) || ts < day.end) return t(ts);
+  const word = ts < day.end + 86400 ? "tomorrow" : new Date(ts * 1000).toLocaleDateString([], { weekday: "long" });
+  return `${word} ${t(ts)}`;
+}
+
 // When a mark happened, in words: a point is its time; a span its range; one that began before midnight says "until";
 // one still going says "since"; the running print adds its finish.
 export function markWhen(m, day) {
   if (Number.isFinite(m.at)) return t(m.at);
-  if (Number.isFinite(m.until)) return m.start < m.end ? `since ${t(m.start)}, done ${t(m.until)}` : `done ${t(m.until)}`;
+  if (Number.isFinite(m.until)) return m.start < m.end ? `since ${t(m.start)}, done ${clockOn(m.until, day)}` : `done ${clockOn(m.until, day)}`;
   const open = m.end >= day.now;
   if (m.start <= day.start) return open ? "since before midnight" : `until ${t(m.end)}`;
   return open ? `since ${t(m.start)}` : `${t(m.start)} to ${t(m.end)}`;
@@ -39,7 +46,7 @@ export function dayRuler(day) {
       if (Number.isFinite(m?.at)) marks.push({ index, kind: m.kind, from: pct(m.at), solid: 0, ghost: null, src: m });
       else if (Number.isFinite(m?.start) && Number.isFinite(m?.end)) {
         marks.push({ index, kind: m.kind, from: pct(m.start), solid: Math.max(0, pct(m.end) - pct(m.start)),
-          ghost: Number.isFinite(m.until) && m.until > m.end ? { from: pct(m.end), width: pct(m.until) - pct(m.end) } : null, src: m });
+          ghost: Number.isFinite(m.until) && m.until > m.end ? { from: pct(m.end), width: pct(m.until) - pct(m.end), open: m.until > day.end } : null, src: m });
       }
     });
     if (marks.length) lanes.push({ id, label: lane.label, marks });
@@ -75,7 +82,7 @@ export function drawRuler(host, model, day, onMark) {
         const el = h("span", { class: "hd-ruler__mark" },
           m.solid > 0 || m.ghost ? h("span", { class: `hd-ruler__bar hd-k-${m.kind}`, style: { left: `${m.from}%`, width: `${m.solid}%` } })
             : h("span", { class: `hd-ruler__dot hd-k-${m.kind}`, style: { left: `${m.from}%` } }),
-          m.ghost ? h("span", { class: `hd-ruler__ghost hd-k-${m.kind}`, style: { left: `${m.ghost.from}%`, width: `${m.ghost.width}%` } }) : null,
+          m.ghost ? h("span", { class: `hd-ruler__ghost hd-k-${m.kind}${m.ghost.open ? " hd-ruler__ghost--open" : ""}`, style: { left: `${m.ghost.from}%`, width: `${m.ghost.width}%` } }) : null,
           hit);
         els[m.index] = el;
         return el;

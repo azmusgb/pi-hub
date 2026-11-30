@@ -124,3 +124,20 @@ test("after a failed refresh a list with asks keeps them, and one with only head
     assert.equal(h.hd.needs.querySelectorAll(".ui-need").length, 1);
   } finally { h.done(); }
 });
+
+// A print that finishes on another day (UI review finding 3): the sentence never says "done about 1:20 AM" as if it were
+// tonight. The kit's clock hook is used; its 60-character limit then drops the finish time from the sentence (a kit gap:
+// no phrase for another day), so the ruler's words carry it.
+test("the sentence never gives another day's finish time as a bare clock time", async () => {
+  const { composeHome, homeReading } = await import("../hub/static/js/home-reading.js");
+  const h = withHead();
+  try {
+    const at = new Date(2026, 10, 25, 22, 0, 0), ms = at.getTime();
+    const card = (minutes) => ({ state: "printing", progress: 45, percent: 45, minutes_left: minutes, job_name: "Clip.gcode.3mf", as_of: ms / 1000,
+      actions: [], telemetry: { status: "live", source: "Bambuddy", observed_at: at.toISOString() } });
+    const said = (minutes) => composeHome(homeReading({ needs: NEEDS0, now: { printer: card(minutes) }, records: [] }, { asks: [], headsUp: [], probs: [] }), ms).sentences[1];
+    assert.match(said(60), /^The X2D is 45% through its print, done about 11:00 PM\.$/, "tonight stays as it was");
+    assert.doesNotMatch(said(240), /done about \d/, "2:00 AM tomorrow is not a bare time");
+    assert.match(said(240), /^The X2D is 45% through its print\.$|tomorrow/);
+  } finally { h.done(); }
+});

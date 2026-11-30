@@ -65,6 +65,8 @@ test("the print is a bar from its start, solid to Now, dashed past it and runnin
   // finishing tomorrow: the dashed part runs off the ruler's end and stops at it
   const off = dayRuler(withMarks([{ ...RUN, until: START + 40 * H }])).lanes[0].marks[0];
   near(off.ghost.from + off.ghost.width, 100, "stops at the end");
+  assert.equal(off.ghost.open, true, "and says it did not stop there: the print runs on past the ruler");
+  assert.equal(dayRuler(withMarks([RUN])).lanes[0].marks[0].ghost.open, false, "a finish inside the day is a closed end");
   // a held print projects no finish
   assert.equal(dayRuler(withMarks([{ ...RUN, kind: "other", until: undefined }])).lanes[0].marks[0].ghost, null);
 });
@@ -254,4 +256,30 @@ test("an ask lights the print it is about, and gives the mark back when left", (
     li.dispatchEvent({ type: "mouseleave" });
     assert.equal(mark().classList.contains("is-lit"), false);
   } finally { k.done(); }
+});
+
+// A print that finishes after the day's end (UI review finding 3): the bar runs off the ruler's right end, and the
+// words say another day.
+test("a finish on another day is said as tomorrow, or the weekday after that", () => {
+  const d = withMarks([{ ...RUN, until: START + 26.25 * H }]);
+  const when = markWhen(d.lanes[0].marks[0], d);
+  assert.match(when, /^since .*, done tomorrow \d/, when);
+  assert.doesNotMatch(markWhen(withMarks([RUN]).lanes[0].marks[0], withMarks([RUN])), /tomorrow/);
+  const later = withMarks([{ ...RUN, until: START + 52 * H }]);
+  assert.match(markWhen(later.lanes[0].marks[0], later), /done (Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]* \d/);
+  const k = drawn(d);
+  try { assert.match(k.host.querySelector(".hd-ruler__hit").getAttribute("aria-label"), /done tomorrow/); } finally { k.env.uninstall(); }
+});
+
+test("the dashed part of a print that runs past midnight has no right cap and a fading end", () => {
+  const k = drawn(withMarks([{ ...RUN, until: START + 30 * H }]));
+  try {
+    assert.equal(k.host.querySelectorAll(".hd-ruler__ghost--open").length, 1);
+  } finally { k.env.uninstall(); }
+  const closed = drawn(withMarks([RUN]));
+  try { assert.equal(closed.host.querySelectorAll(".hd-ruler__ghost--open").length, 0); } finally { closed.env.uninstall(); }
+  const css = readFileSync(new URL("../hub/static/home-dashboard.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const open = css.match(/\.hd-ruler__ghost--open \{([^}]*)\}/)?.[1] || "";
+  assert.match(open, /border-right: 0/, "no closed right cap");
+  assert.match(open, /mask-image: linear-gradient\(to right/, "an open-end cue");
 });
