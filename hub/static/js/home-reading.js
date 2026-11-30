@@ -5,6 +5,7 @@ import { sayHead } from "./page-parts.js";
 import { jobTitle, printerReading } from "./printer-reading.js";
 import { sourceDown } from "./sections.js";
 import { actionNames } from "./control-room.js";
+import { saidTitle } from "./home-needs.js";
 
 // The source Home names when /api/records didn't answer. Singular, so the kit's "{name} wasn't read" and the source-down
 // phrase both read as English.
@@ -49,22 +50,34 @@ export function printerNote(card, nowTs) {
   return h("p", { class: "hd-printer-note ui-notice ui-notice--warn", role: "status" }, [`X2D: ${sourceDown(source)}.`, lastReading(card, nowTs)].filter(Boolean).join(" "));
 }
 
-// A condition in a few words: the hub's own items are titled by the thing ("Raspberry Pi") and say the condition first
-// in their detail ("Pi 72 °C. …"); any other item's title is the condition. Home's sentence and its Heads up line.
-export const conditionTitle = (p) => (p?.source === "Pi Hub" && typeof p.detail === "string" && p.detail.trim()
-  ? p.detail.split(". ")[0].trim() : typeof p?.title === "string" ? p.title.trim() : "");
+// A condition in a few words: a current record in a state the table words is said as a person would ("The Pi is running
+// hot"); otherwise the hub's own items are titled by the thing ("Raspberry Pi") and say the condition first in their detail
+// ("Pi 72 °C. …"), and any other item's title is the condition. A record's own "Label: state" is said as "Label state"
+// (the line that names it adds a colon of its own). Home's sentence and its Heads up line.
+export function conditionTitle(p, records) {
+  const said = saidTitle(p, records);
+  if (said) return said;
+  if (p?.source === "Pi Hub" && typeof p.detail === "string" && p.detail.trim()) return p.detail.split(". ")[0].trim();
+  const title = typeof p?.title === "string" ? p.title.trim() : "";
+  const m = p?.kind === "record" ? /^([^:]+): (\S.*)$/.exec(title) : null;
+  return m ? `${m[1]} ${m[2].charAt(0).toLowerCase()}${m[2].slice(1)}` : title;
+}
 
 // What Home hands ApplianceSay.compose (A37 R2, R3): the asks count equals the ask rows Home drew; part unread names
 // the source that wasn't read; no asks with open decisions says how many decisions wait; bad conditions beat the
 // running print, which beats warn heads-up.
 // `quiet` is how many systems weren't read lately (unknown or stale) and whether none was: the kit has no sentence for
 // them, so composeHome says it (a gap in the kit's phrase table).
-export function homeReading(src = {}, { asks = null, headsUp = [], probs = null, decisions = undefined, weather = "", quiet = null } = {}) {
+// The second line says only what the Heads up line under Needs you does not (that line names the first `named` of them),
+// so a condition it names is not said twice: bad ones it doesn't name come first, then warn ones.
+export function homeReading(src = {}, { asks = null, headsUp = [], probs = null, decisions = undefined, weather = "", quiet = null, named = 0 } = {}) {
   const unread = [...(Array.isArray(src.needs?.unread) ? src.needs.unread : []),
     ...(!src.needs && asks?.length ? ["Needs you"] : []), ...(src.needs && !src.records ? [RECORDS] : [])];
   const count = !src.needs && !asks?.length ? null : Array.isArray(asks) ? asks.length : null;
-  const bad = (probs || []).filter((p) => p?.tone === "bad").map((p) => ({ tone: "bad", title: conditionTitle(p) }));
-  const warn = (headsUp || []).filter((p) => p?.tone !== "bad").map((p) => ({ tone: "warn", title: conditionTitle(p) }));
+  const said = new Set((headsUp || []).slice(0, named));
+  const title = (p) => conditionTitle(p, src.records);
+  const bad = (probs || []).filter((p) => p?.tone === "bad" && !said.has(p)).map((p) => ({ tone: "bad", title: title(p) }));
+  const warn = (headsUp || []).filter((p) => p?.tone !== "bad" && !said.has(p)).map((p) => ({ tone: "warn", title: title(p) }));
   if (weather) warn.push({ tone: "warn", title: weather });  // last: the print and every other condition come first
   const card = homePrinterCard(src.now, src.records);
   const printer = card?.state ? printerReading(card, { title: jobTitle }) : undefined;

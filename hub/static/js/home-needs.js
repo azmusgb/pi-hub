@@ -45,9 +45,11 @@ const SAID = {
     finished: "The X2D finished its print" },
 };
 
-export function needTitle(p, records) {
+// The title in a person's words for a record that is current and in a state the table has, or "".
+export function saidTitle(p, records) {
   const id = p?.kind === "record" ? p.recordId : p?.source === "Pi Hub" ? p.record : "";
   const rec = id && Array.isArray(records) ? records.find((r) => r?.id === id) : null;
-  const said = rec && !rec.stale ? SAID[id]?.[rec.state] : "";
-  return said || p?.title || "";
+  return (rec && !rec.stale && SAID[id]?.[rec.state]) || "";
 }
+
+export const needTitle = (p, records) => saidTitle(p, records) || p?.title || "";

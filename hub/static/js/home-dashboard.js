@@ -14,6 +14,7 @@ import { mergeProblems, renderProblems } from "./control-room.js";
 
 const EARLIER_NEEDS = "Couldn't refresh. Nothing needed you when last read.";
 const EARLIER_DAY = "Couldn't refresh. This is the day as last read.";
+const HEADS_NAMED = 3;  // the Heads up line names this many conditions, then an ellipsis
 const PROMPT = "Tap, point at or tab to a mark to see what it was.";
 
 export function mountDashboard(state, parent) {
@@ -174,10 +175,10 @@ export function renderDashboard(state, src, onReload) {
   const clause = weatherClause(src.outside?.weather);
   const rows = systemRows(src.records, coveredIds(probs));
   const unseen = rows ? { count: unreported(rows).length, all: rows.length > 0 && rows.every((r) => r.tone === "unknown") } : null;
-  const said = sayHome(homeReading(src, { asks, headsUp, probs, decisions: ownerDecisions, weather: clause, quiet: unseen }));
+  const said = sayHome(homeReading(src, { asks, headsUp, probs, decisions: ownerDecisions, weather: clause, quiet: unseen, named: HEADS_NAMED }));
   // The line names the conditions (A36 D6: "2 heads up: Wind advisory, Pi warm"), in the words the sentence uses.
   const headsOpen = !!hd.needs.querySelector(".hd-heads-up")?.open;  // a refresh keeps Heads up as the owner left it
-  const headsSummary = `${headsUp.length} heads up: ${headsUp.map(conditionTitle).slice(0, 3).join(", ")}${headsUp.length > 3 ? "…" : ""}`;
+  const headsSummary = `${headsUp.length} heads up: ${headsUp.slice(0, HEADS_NAMED).map((p) => conditionTitle(p, src.records)).join(", ")}${headsUp.length > HEADS_NAMED ? "…" : ""}`;
   const worded = (list) => list.map((p) => ({ ...p, title: needTitle(p, src.records) }));
   hd.needs.replaceChildren(...[
     asks?.length ? renderProblems(worded(asks), onReload) : null,
