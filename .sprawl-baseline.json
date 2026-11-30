@@ -7,10 +7,10 @@
   "py_complex_functions": 6,
   "py_dead_code_high": 0,
   "py_dead_code_maybe": 1,
-  "test_lint_findings": 27,
+  "test_lint_findings": 25,
   "dup_blocks": 5,
   "dup_lines": 55,
-  "big_files": 10,
+  "big_files": 9,
   "js_unused_files": 0,
   "js_unused_exports": 0,
   "js_unused_deps": 0
