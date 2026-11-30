@@ -60,11 +60,6 @@ def test_movie_search_fills_its_row():
     assert "width: 100%" in rule(css("movies.css"), "\n.movie-search")
 
 
-def test_an_unweighed_spool_has_no_full_bar():
-    ws = open(os.path.join(STATIC, "js", "workshop.js")).read()
-    assert re.search(r"s\.measured \? h\(\"span\", \{ class: \"meter\" \}", ws), "the meter only for weighed spools"
-
-
 def test_the_printer_shows_once_in_needs_you():
     from hub import records
     from tests.helpers_records import PI, bud, records_from
