@@ -297,7 +297,7 @@ body.wall .link-btn { display: none; }
 .new-key p { margin: 0; }
 .key { display: block; padding: var(--ui-s-2) var(--ui-s-3); border-radius: 10px; background: var(--ui-surface); overflow-wrap: anywhere; user-select: all; font-size: 0.95rem; }
 .how summary { cursor: pointer; font-weight: 700; color: var(--ui-accent); }
-.how code { overflow-wrap: anywhere; background: var(--ui-surface-2); padding: var(--ui-s-1); border-radius: var(--ui-r-2); font-size: 0.88em; }
+.how code { overflow-wrap: anywhere; background: var(--ui-surface-2); padding: 0 var(--ui-s-1); border-radius: var(--ui-r-2); font-size: 0.88em; }
 
 /* Movies: watching over the month */
 .watching { display: grid; gap: var(--ui-s-3); margin-bottom: var(--ui-s-2); }
