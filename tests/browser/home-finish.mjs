@@ -197,6 +197,37 @@ for (const [width, height] of SIZES) {
     }
   }
 }
+// A refresh never moves focus or scroll (D3), a failed one included: the page keeps the sentence's rows, and the banner that
+// says the refresh failed goes in above the page without moving what is on screen (the scroll moves by the banner's height).
+for (const [label, pick] of [['the All systems summary', '.hd-rest__all > summary'], ['a link in Needs you', '.hd-needs a[href]']]) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 500 }, colorScheme: 'light', serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const bad = (m) => problems.push(`failed refresh (${label}): ${m}`);
+  const down = { on: false };
+  await routeHome(page, CASES.printing());
+  await page.route('**/api/now', (route) => (down.on ? route.fulfill({ status: 503, contentType: 'application/json', body: '{"detail":"fixture: down"}' }) : route.fallback()));
+  await page.goto(`${BASE}/`, { waitUntil: 'load' });
+  await page.waitForSelector('.hd-rest__all > summary', { state: 'attached', timeout: 20000 });
+  await page.waitForTimeout(1500);
+  const spot = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    el.focus({ preventScroll: true });
+    window.scrollTo(0, 200);
+    return { y: window.scrollY, top: document.querySelector('#hd-needs-h').getBoundingClientRect().top, max: document.documentElement.scrollHeight - innerHeight, tag: el.tagName, text: el.textContent.trim().slice(0, 30) };
+  }, pick);
+  if (!spot) { bad(`no ${pick} to focus`); await ctx.close(); continue; }
+  if (spot.y !== 200) { bad(`the page can't be scrolled to 200 (scrollY ${spot.y}, room ${spot.max})`); await ctx.close(); continue; }
+  down.on = true;
+  await page.waitForFunction(() => document.querySelector('.hd')?.dataset.read === 'failed', null, { timeout: 25000 }).catch(() => bad('Home never marked the failed refresh'));
+  await page.waitForFunction(() => !document.querySelector('.page-notice')?.hidden, null, { timeout: 5000 }).catch(() => bad('the notice never showed'));
+  await page.waitForTimeout(400);
+  const after = await page.evaluate(() => ({ y: window.scrollY, top: document.querySelector('#hd-needs-h')?.getBoundingClientRect().top, tag: document.activeElement?.tagName, text: document.activeElement?.textContent.trim().slice(0, 30) }));
+  if (after.tag !== spot.tag || after.text !== spot.text) bad(`focus moved from ${spot.tag} "${spot.text}" to ${after.tag} "${after.text}"`);
+  // The banner goes in above the page, so the scroll moves by its height and what the reader is looking at (the Needs you heading) stays where it was.
+  if (!(Math.abs(after.top - spot.top) <= 1)) bad(`what was on screen moved: the Needs you heading's top went from ${spot.top} to ${after.top} (scrollY 200 to ${after.y})`);
+  await ctx.close();
+}
 await browser.close();
 if (kitOwned.size) console.log(`the kit's own parts off Home's scale (appliance-ui's, listed not failed): ${[...kitOwned].sort().join('; ')}`);
 if (problems.length) { console.error(problems.join('\n')); console.error(`\n${problems.length} problem(s)`); process.exit(1); }

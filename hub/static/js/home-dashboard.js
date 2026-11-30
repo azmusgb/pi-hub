@@ -160,6 +160,7 @@ export function dashboardUnread(state, onReload) {
     hd.drawn = false;  // source-down words are not a reading to keep: the next failure draws them again
     return;
   }
+  const spot = focusSpot(hd);  // drawRest below rebuilds the Details summary; a refresh never moves focus (A41 D3)
   sayHome({ page: "home", label: "Home", asks: null });
   showDecisions(hd, null, hd.reload);
   hd.root.dataset.read = "failed";
@@ -168,6 +169,7 @@ export function dashboardUnread(state, onReload) {
   showNeeds(hd);
   if (hd.day) { hd.note.textContent = EARLIER_DAY; hd.note.hidden = false; }  // the ruler is the earlier day, and its Now line is not now
   drawRest(hd.rest, ...hd.restArgs.slice(0, 2), { stale: true, skip: hd.restArgs[2] });
+  refocus(hd, spot);
   rescueFocus(hd);
 }
 

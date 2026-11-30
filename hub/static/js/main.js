@@ -217,6 +217,21 @@ function tick() {
 // load is still running). A page with a known slow source sets its own `loadDeadline` (Storage).
 const LOAD_DEADLINE_MS = 45_000;
 
+// The notice sits above the page: showing or clearing it must not move what is on screen (A41 D3). The page's own top is
+// the mark; whatever the change moved it by, the scroll moves by too, and the browser's own anchoring (which would add
+// its own move) is held off for the one layout.
+function holdScroll(page, change) {
+  const top = () => page.state.root.getBoundingClientRect().top;
+  const root = document.documentElement;
+  root.style.overflowAnchor = "none";
+  try {
+    const before = top();
+    change();
+    const moved = top() - before;
+    if (moved && window.scrollY > 0) window.scrollBy({ top: moved, behavior: "instant" });
+  } finally { root.style.overflowAnchor = ""; }
+}
+
 async function refresh() {
   const page = current;
   if (!page?.mod.load || page.loading) return;
@@ -229,20 +244,21 @@ async function refresh() {
     if (page !== current || skipped) return;
     page.lastOk = Date.now();
     page.error = false;
-    page.notice.hidden = true;
-    page.state.root.classList.remove("offline");
+    holdScroll(page, () => { page.notice.hidden = true; page.state.root.classList.remove("offline"); });
   } catch (e) {
     if (page !== current) return;
     console.error("Unable to refresh page", e);
     page.error = true;
     page.state.facts = "";  // never hand the Assistant facts the page couldn't confirm
-    page.state.root.classList.add("offline");
-    page.mod.failed?.(page.state, e);
-    page.notice.hidden = false;
-    page.notice.replaceChildren(
-      h("h2", {}, page.lastOk ? "This page couldn’t refresh" : `Couldn’t load ${page.title.toLowerCase()}`),
-      h("p", {}, page.lastOk ? "Earlier information is still shown. We’ll keep trying." : "The hub or one of its services didn’t answer. Check your home network or Tailscale connection, then retry."),
-      h("button", { class: "ghost", type: "button", onclick: () => refresh() }, "Retry now"));
+    holdScroll(page, () => {
+      page.state.root.classList.add("offline");
+      page.mod.failed?.(page.state, e);
+      page.notice.hidden = false;
+      page.notice.replaceChildren(
+        h("h2", {}, page.lastOk ? "This page couldn’t refresh" : `Couldn’t load ${page.title.toLowerCase()}`),
+        h("p", {}, page.lastOk ? "Earlier information is still shown. We’ll keep trying." : "The hub or one of its services didn’t answer. Check your home network or Tailscale connection, then retry."),
+        h("button", { class: "ghost", type: "button", onclick: () => refresh() }, "Retry now"));
+    });
   } finally {
     page.loading = false;
     page.state.root.setAttribute("aria-busy", "false");
