@@ -75,7 +75,7 @@ test('the Bambuddy notice: said once when it goes down, recovery said once, then
   assert.deepEqual(s, { state: 'up', text: '', changed: false });
   s = nextSourceNotice(s.state, true);
   assert.equal(s.changed, true);
-  assert.equal(s.text, "Bambuddy isn't answering. Print history and spools show again when it answers.");
+  assert.equal(s.text, "Bambuddy isn't answering. Print history and filament show again when it answers.");
   s = nextSourceNotice(s.state, true);
   assert.equal(s.changed, false, 'a refresh while still down announces nothing');
   s = nextSourceNotice(s.state, false);
@@ -88,7 +88,7 @@ test('the Bambuddy notice: said once when it goes down, recovery said once, then
 
 test("while Bambuddy is down its cards carry no pill of their own: the one notice says it", async () => {
   const { cardPills } = await import('../hub/static/js/workshop.js');
-  assert.deepEqual(cardPills({ prints_available: false, spools: null, week: null }), { history: null, filament: null });
+  assert.deepEqual(cardPills({ prints_available: false, spools: null, week: null }), { history: null });
   assert.equal(cardPills({ prints_available: true, spools: [], week: { finished: 2 } }).history.pill, '2 finished this week');
 });
 

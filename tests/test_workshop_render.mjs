@@ -58,8 +58,44 @@ test('the page in the plan order: notice, Now, Needs you here, Materials, This w
     assert.deepEqual(kids.slice(1), ['ws-now', 'ws-needs', 'ws-materials', 'ws-week', 'ws-more', 'open-in']);
     assert.equal(p.state.root.children[0].getAttribute('role'), 'status');
     const summaries = p.state.root.querySelectorAll('.ws-more-item > summary').map(text);
-    assert.deepEqual(summaries.map((s) => s.replace(/\d.*$/, '').trim()), ['Filament', 'Print history', 'Bambuddy\'s queue', 'Projects', 'Print lab & queue']);
+    assert.deepEqual(summaries.map((s) => s.replace(/\d.*$/, '').trim()), ['Print history', 'Bambuddy\'s queue', 'Projects', 'Print lab & queue']);
     assert.ok(p.state.root.querySelectorAll('.ws-more-item').every((d) => !d.open), 'closed by default');
+  } finally { p.done(); }
+});
+
+test('More in the workshop has no Filament row or All spools button; Filament loaded and its low-spool warning stay', async () => {
+  const p = await page({ '/api/workshop': workshop() });
+  try {
+    await p.ws.load(p.state);
+    const titles = p.state.root.querySelectorAll('.ws-more-item > summary').map((s) => text(s).replace(/\d.*$/, '').trim());
+    assert.ok(!titles.includes('Filament'), `no Filament row, got: ${JSON.stringify(titles)}`);
+    assert.equal(p.state.root.querySelector('#ws-filament'), null);
+    assert.equal(p.state.root.querySelectorAll('.spool').length, 0, 'no spool shelf');
+    assert.equal(p.state.root.querySelectorAll('button').filter((b) => text(b) === 'All spools').length, 0);
+    const line = text(p.state.root.querySelector('.ws-materials'));
+    assert.match(line, /^Filament loaded/);
+    assert.match(line, /AMS 1: PLA \(64%\)/);
+    assert.match(line, /White PETG: 90 g left/, 'the low-spool warning');
+  } finally { p.done(); }
+});
+
+test('Bambuddy not answering: Filament loaded is not drawn as "No spool running low"; the one notice says filament is unread', async () => {
+  const p = await page({ '/api/workshop': workshop({ spools: null }) });
+  try {
+    await p.ws.load(p.state);
+    const mat = p.state.root.querySelector('.ws-materials');
+    assert.equal(mat.hidden, true, 'nothing current to say about the spools');
+    assert.doesNotMatch(text(p.state.root), /No spool running low/);
+    assert.match(answers(p.state.root).join(' '), /^Bambuddy isn't answering\. Print history and filament show again when it answers\./);
+  } finally { p.done(); }
+});
+
+test('Bambuddy answering with no spools low and no tray: Filament loaded says so', async () => {
+  const p = await page({ '/api/workshop': workshop({ spools: [], ams_trays: [] }) });
+  try {
+    await p.ws.load(p.state);
+    assert.equal(p.state.root.querySelector('.ws-materials').hidden, false);
+    assert.match(text(p.state.root.querySelector('.ws-materials')), /No spool running low\./);
   } finally { p.done(); }
 });
 
@@ -141,7 +177,7 @@ test('Bambuddy down: one notice (with when it was last seen), lab items still th
   } finally { p.done(); }
 });
 
-test('Bambuddy down after it answered: history and spools show the last known, marked with its time', async () => {
+test('Bambuddy down after it answered: history shows the last known, marked with its time', async () => {
   let answer = workshop();
   const p = await page({ '/api/workshop': () => answer });
   try {
@@ -151,7 +187,6 @@ test('Bambuddy down after it answered: history and spools show the last known, m
     const hist = p.state.root.querySelector('#ws-history');
     assert.equal(hist.hidden, false);
     assert.match(text(hist), /Last known, from .*Cable clip x4/);
-    assert.match(text(p.state.root.querySelector('#ws-filament')), /Last known, from .*White/);
     assert.equal(answers(p.state.root).length, 1);
   } finally { p.done(); }
 });
@@ -167,11 +202,11 @@ test('stale printer readings: the AMS trays are not shown as current', async () 
 test('colours from Bambuddy and the AMS go into styles only as hex; anything else is a neutral grey', async () => {
   const p = await page({ '/api/workshop': workshop({
     ams_trays: [{ slot: 1, type: 'PLA', color: 'red;background:url(x)', remain: 5 }, { slot: 2, type: 'PETG', color: '2B6CB0FF', remain: 50 }],
-    spools: [{ colour: 'Odd', material: 'PLA', hex: 'url(javascript:1)', grams_left: 50, grams_total: 1000, measured: true, low: true }] }) });
+    spools: [] }) });
   try {
     await p.ws.load(p.state);
     const styles = p.state.root.querySelectorAll('.swatch').map((s) => s.style.cssText);
-    assert.ok(styles.length >= 3);
+    assert.equal(styles.length, 2, 'one dot per AMS tray, none for spools');
     for (const s of styles) assert.match(s, /^background:#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i, s);
     assert.ok(styles.includes('background:#2B6CB0FF'));
     assert.ok(styles.includes('background:#888'));
