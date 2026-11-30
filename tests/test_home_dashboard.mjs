@@ -358,8 +358,8 @@ test("a neutral print mark is drawn in the neutral kind, and the pulse belongs t
     assert.match(host.querySelector(".hd-band__mark").getAttribute("aria-label"), /reading out of date/);
   } finally { env.uninstall(); }
   const css = readFileSync(new URL("../hub/static/home-dashboard.css", import.meta.url), "utf8");
-  const pulsing = [...css.matchAll(/([^{}]+)\{[^{}]*animation:\s*hd-pulse/g)].map((m) => m[1].trim());
-  assert.deepEqual(pulsing, [".hd-band__fill.hd-k-run"]);
+  const pulsing = [...css.matchAll(/([^{}]+)\{[^{}]*animation:\s*hd-pulse/g)].flatMap((m) => m[1].trim().split(/,\s*/));
+  assert.deepEqual(pulsing, [".hd-band__fill.hd-k-run", ".hd-dial__fill.hd-k-run"]);  // the band's and the dial's running fill
 });
 
 test("the tally says — for a count whose source didn't answer, and 0 for a quiet day", () => {
@@ -369,7 +369,7 @@ test("the tally says — for a count whose source didn't answer, and 0 for a qui
 
 test("a zero or unknown count is plain text, never a red or amber zero; one reads singular", () => {
   assert.deepEqual(countItems({ finished: 0, failed: 0, power: null, updates: 0 }).map((c) => c.kind), ["none", "none", "none", "none"]);
-  assert.deepEqual(countItems({ finished: 2, failed: 1, power: 3, updates: 1 }).map((c) => c.kind), ["ok", "bad", "warn", "run"]);
+  assert.deepEqual(countItems({ finished: 2, failed: 1, power: 3, updates: 1 }).map((c) => c.kind), ["ok", "bad", "warn", "deployed"]);
   assert.deepEqual(countItems({ finished: 1, failed: 1, power: 1, updates: 1 }).map((c) => c.label),
     ["print finished", "failed", "power dip", "update shipped"]);
 });
@@ -526,7 +526,8 @@ test("a stale printer record says when it was last seen and offers no buttons", 
 });
 
 test("the printer row keeps its buttons and the Print lab link (no regression from the control room)", () => {
-  const rows = rackRows({ now: { printer: { nozzle_temp: 220, bed_temp: 65, minutes_left: 30 } }, nowTs: START + 3600,
+  // plateShown: false, the row on its own. Beside the plate it carries no readings (A37 R4; test_home_states.mjs).
+  const rows = rackRows({ now: { printer: { nozzle_temp: 220, bed_temp: 65, minutes_left: 30 } }, nowTs: START + 3600, plateShown: false,
     records: [{ id: "printer", state: "printing", severity: "ok", headline: "Printing",
       detail: { progress: 42, lab: "E-026", lab_project: "hex-tile" }, actions: [{ name: "pause" }, { name: "stop" }] }] });
   const pr = rows.find((r) => r.id === "printer");
@@ -631,7 +632,7 @@ test("Needs you names a source the hub couldn't read, and never says nothing nee
 });
 
 // A36 D6 & D7: Home draws asks under Needs you (with the count and badge counting asks only) and collapses
-// heads-up conditions to one summary line ("2 heads up: Wind advisory, Raspberry Pi") that opens on tap.
+// heads-up conditions to one summary line ("2 heads up: Wind advisory, Pi 72 °C") that opens on tap.
 test("A36 D6/D7: Home counts asks only, collapses Heads up by default, and shows Nothing needs you when only heads up exist", async () => {
   const k = kitInstall();
   try {
@@ -654,7 +655,7 @@ test("A36 D6/D7: Home counts asks only, collapses Heads up by default, and shows
     const box = state.hd.needs.querySelector("details.hd-heads-up");
     assert.ok(box, "Heads up disclosure is drawn");
     assert.equal(box.open, false, "collapsed by default (A36 Call 1)");
-    assert.equal(text(box.querySelector("summary")), "2 heads up: Weather, Raspberry Pi");
+    assert.equal(text(box.querySelector("summary")), "2 heads up: Wind advisory, Pi 72 °C");
     assert.equal(box.querySelectorAll('.ui-need[data-kind="heads_up"]').length, 2);
     // The ask row carries its Details disclosure for `more` (A37 R5)
     assert.equal(text(state.hd.needs.querySelector(".ui-need__more")), "outer_wall_mm: required");

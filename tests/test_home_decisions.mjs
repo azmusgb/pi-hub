@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { install, text } from "./helpers/fake_dom.mjs";
 import "./helpers/kit.mjs";
-import { mountDashboard, renderDashboard, decisionsUnread } from "../hub/static/js/home-dashboard.js";
+import { mountDashboard, renderDashboard, dashboardUnread } from "../hub/static/js/home-dashboard.js";
 import { LINK_ORIGINS, answerDecision, decisionsState, decisionsView } from "../hub/static/js/home-decisions.js";
 
 const D1 = { id: "a27-activity", kind: "choice", question: "Where does Activity live?", options: ["System", "Home"],
@@ -123,7 +123,7 @@ test("Home failing to reach the hub at all marks the decisions shown not current
     failed({ ...k.state, summary });
     assert.equal(k.rows().length, 2);
     assert.equal(k.group().querySelector(".ui-decisions__status").dataset.kind, "stale");
-    decisionsUnread({});  // no Home mounted: nothing to do, nothing thrown
+    dashboardUnread({});  // no Home mounted: nothing to do, nothing thrown
   } finally { k.done(); }
 });
 

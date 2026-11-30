@@ -7,7 +7,7 @@ import { plainInternet, tileState, workshopDisplayLabel } from "./wording.js";
 import { resolveLink, toolUrl } from "./sections.js";
 import { setNeeds } from "./navigation.js";
 import { problemsBadge } from "./control-room.js";
-import { decisionsUnread, leaveDashboard, mountDashboard, renderDashboard, sayHome } from "./home-dashboard.js";
+import { dashboardUnread, leaveDashboard, mountDashboard, renderDashboard } from "./home-dashboard.js";
 import { jobTitle, telemetryAge, telemetryLabel, tempText } from "./printer-reading.js";
 import { PRINTER_ACTIONS, kioskBadge, printerBusy, runPrinterAction } from "./printer-actions.js";
 import { clockParts, deskLab, nextHours, printing, shopLight, upcoming, wallFitSteps, wallLayout, wallNeeds,
@@ -1231,12 +1231,19 @@ export async function load(state) {
 }
 
 export function failed(state) {
+  if (!isWallMode()) {
+    // Home: the page's notice (main.js, with Retry) is the one failure message, so the closing line adds no second
+    // one. The dashboard says in place that nothing answered, or keeps the load it has drawn (dashboardUnread).
+    state.summary.textContent = "";
+    state.summary.hidden = true;
+    if (state.hero) state.hero.hidden = !state.outside?.children.length;
+    dashboardUnread(state, () => load(state));
+    return;
+  }
   state.summary.textContent = "Can't reach the Pi Hub right now. It will keep trying.";
   state.summary.dataset.tone = "bad";
-  state.summary.hidden = false;  // Home may have hidden an empty line
+  state.summary.hidden = false;
   if (state.hero) state.hero.hidden = false;
-  if (!isWallMode()) sayHome({ page: "home", label: "Home", asks: null });
-  decisionsUnread(state);  // the owner's decisions shown stay, marked not current (A33)
 }
 
 // The wall: Needs you is fetched with the rest (it decides the first tile), then each tile is drawn in place.
