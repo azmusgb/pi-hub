@@ -1232,3 +1232,11 @@ Changes to this baseline after it was frozen. Each one is reviewed on its own an
   sentence's fade, the Now sweep), all on the kit's two durations and instant under reduced motion; and a test that fails
   when anything else moves. No scroll effects, no new token. D1-D5 as recommended. Proposed 30 Nov 2026; approved when
   merged. Amends A40 (adds the finish standard) and A8 D1.
+- **A42. Research intake may fetch the page a feed entry links to, when the entry has too little text to read**
+  (`2026-11-30-amendment-a42-research-page-text.md`): the reader passed all 282 stored documents and kept nothing,
+  because feeds mostly carry a title and a line. One more fetch kind: an entry's own link on the source's own host,
+  only for entries under the reader's 200-character floor, under A31 D3's network rules, the existing daily cap and a
+  per-source cap; robots.txt honoured, and one that cannot be read means no. Page text is a new revision marked
+  `page`; the reader, budgets and findings rules are unchanged. A dry run measures the gain before the rest is built;
+  no silent backfill. D1-D7 as recommended. Proposed 30 Nov 2026; approved when merged. Amends A31 (D3 and its "Not
+  decided here").
