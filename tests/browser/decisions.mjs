@@ -73,8 +73,11 @@ for (const [width, height] of [[390, 844], [1366, 900]]) {
     const [said, conditions] = await page.evaluate(() => [document.getElementById('page-title').textContent,
       document.querySelectorAll('.hd-needs__list .ui-need').length]);
     const asks = await page.evaluate(() => document.querySelectorAll('.hd-needs__list .ui-need:not([data-kind="heads_up"])').length);
-    const want = { 0: /^Home: (Two decisions are waiting|Nothing needs you)/, 1: /^Home: One thing needs you/, 2: /^Home: Two things need you/ }[asks];
-    if (want && !want.test(said)) bad(`the head says "${said}" for ${asks} asks (${conditions} condition rows)`);
+    // Total: the kit's words for any count (One to Twelve, then digits), so no number of asks goes unchecked.
+    const NUMBER = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+    const want = asks === 0 ? /^Home: (Two decisions are waiting|Nothing needs you)/
+      : asks === 1 ? /^Home: One thing needs you/ : new RegExp(`^Home: ${asks <= 12 ? NUMBER[asks - 1] : asks} things need you`);
+    if (!want.test(said)) bad(`the head says "${said}" for ${asks} asks (${conditions} condition rows)`);
     await axe('two open');
     await shot('open');
 
