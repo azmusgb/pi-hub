@@ -196,6 +196,23 @@ test("the Now line sweeps once per page load, and not with reduced motion", () =
   } finally { delete globalThis.matchMedia; env.uninstall(); }
 });
 
+test("the Now line sweep moves by transform, never by left: a layout property would shift the page's boxes (D3)", () => {
+  const env = install();
+  try {
+    resetSweep();
+    globalThis.matchMedia = (q) => ({ matches: /no-preference/.test(q) });
+    let frames = null;
+    const el = env.document.createElement("span");
+    el.parentElement = { offsetWidth: 1000 };
+    el.animate = (f) => { frames = f; return {}; };
+    sweepOnce(el, 60);
+    assert.ok(frames, "it animates");
+    for (const f of frames) assert.deepEqual(Object.keys(f), ["transform"], "only a transform: no left, no width");
+    assert.equal(frames.at(-1).transform, "translateX(-50%)", "it ends where the stylesheet puts the line");
+    assert.match(frames[0].transform, /^translateX\(calc\(-50% - 600px\)\)$/, "it starts at the day's left edge");
+  } finally { delete globalThis.matchMedia; env.uninstall(); }
+});
+
 function home() {
   const env = install();
   const state = {};

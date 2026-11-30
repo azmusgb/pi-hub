@@ -107,6 +107,9 @@ export function sweepOnce(el, to) {
   swept = true;
   if (!globalThis.matchMedia?.("(prefers-reduced-motion: no-preference)")?.matches) return;
   el.classList.add("is-sweeping");
-  const run = el.animate?.([{ left: "0%" }, { left: `${to}%` }], { duration: 1100, easing: "cubic-bezier(.2, .7, .2, 1)" });
+  // By transform from the left edge to where the stylesheet puts the line: a moved `left` would shift boxes (A41 D3).
+  const from = ((el.parentElement?.offsetWidth || 0) * to) / 100;
+  const run = el.animate?.([{ transform: `translateX(calc(-50% - ${from}px))` }, { transform: "translateX(-50%)" }],
+    { duration: 1100, easing: "cubic-bezier(.2, .7, .2, 1)" });
   if (run) run.onfinish = () => el.classList.remove("is-sweeping");
 }
