@@ -1,5 +1,5 @@
 // Workshop › Printer (workshop flow W.2), top to bottom: Now (the band and the camera), Needs you here, Filament loaded,
-// This week, More in the workshop (filament, history, projects, the lab queue) and one "Open in" row. The touchscreen's
+// This week, More in the workshop (history, projects, the lab queue) and one "Open in" row. The touchscreen's
 // pairing is in Settings and its state, with the assistant's, on Health (W.1).
 import { api, askFirst, clockTime, duration, empty, ensure, h, settle, when, whoami } from "./core.js";
 import { jobTitle, telemetryAge, telemetryLabel, tempText } from "./now.js";
@@ -17,7 +17,6 @@ export const says = true;
 
 // The sections under "More in the workshop": native <details>, closed until this viewer opens one.
 export const MORE = [
-  ["filament", "Filament"],
   ["history", "Print history"],
   ["queue", "Bambuddy's queue"],
   ["projects", "Projects"],
@@ -1724,7 +1723,7 @@ function printRow(p) {
 // the hub only shows them and links there to change anything.
 export const bambuddyUrl = (path) => toolPath("bambuddy", path);
 
-// Bambuddy didn't answer the hub: its print log or its spools are missing from /api/workshop.
+// Bambuddy didn't answer the hub: its print log or its spools (the low-spool warning) are missing from /api/workshop.
 export const bambuddyDown = (d) => d?.prints_available === false || d?.spools === null;
 const WAITING = "Shown again when Bambuddy answers.";
 
@@ -1733,7 +1732,7 @@ const WAITING = "Shown again when Bambuddy answers.";
 // when the printer's record was last read, when the page knows it.
 export function nextSourceNotice(prev, down, seen = null) {
   const since = Number.isFinite(seen) ? ` · last seen ${clockTime(seen)}` : "";
-  if (down) return { state: "down", text: `${sourceDown("Bambuddy")}${since}. Print history and spools show again when it answers.`, changed: prev !== "down" };
+  if (down) return { state: "down", text: `${sourceDown("Bambuddy")}${since}. Print history and filament show again when it answers.`, changed: prev !== "down" };
   if (prev === "down") return { state: "recovered", text: "Bambuddy is answering again.", changed: true };
   return { state: "up", text: "", changed: prev === "recovered" };
 }
@@ -1741,7 +1740,7 @@ export function nextSourceNotice(prev, down, seen = null) {
 // While Bambuddy is down the notice says so once; its sections carry no pill of their own.
 export function cardPills(d) {
   const down = bambuddyDown(d);
-  return { history: down ? null : weekPill(d.week), filament: down ? null : undefined };
+  return { history: down ? null : weekPill(d.week) };
 }
 
 // The records this page redraws on, and the ones whose Needs you rows it lists: the printer's own alerts (hms) and
@@ -1815,7 +1814,6 @@ export function workshopView(d, { role = "none", last = null, records, needs: ne
     week: down || !d.week ? null : weekLine(d.week),
     seen: down && p.stale && known(p.as_of) ? p.as_of : null,
     history: { prints: d.prints_available === false ? last?.prints ?? null : prints, asOf: d.prints_available === false ? age : null },
-    spools: { list: spools ?? last?.spools ?? null, asOf: spools ? null : age },
   };
 }
 
@@ -1902,29 +1900,6 @@ function trayPill(t) {
   return h("span", { class: "pill ws-tray" },
     h("span", { class: "swatch", style: `background:${safeColour(t.color)}`, "aria-hidden": "true" }),
     `AMS ${t.slot}: ${t.type || "Unknown"}${known(t.remain) && t.remain >= 0 ? ` (${t.remain}%)` : ""}`);
-}
-
-function shelf(spools, printer = null) {
-  if (spools === null) return [h("p", { class: "meta" }, WAITING)];
-  const low = spools.filter((s) => s.low);
-  const activePrint = printer && ["printing", "paused"].includes(printer.state);
-  const shortfallBanner = low.length && activePrint
-    ? h("div", { class: "callout callout--warn", style: "margin-bottom: .75rem;" },
-      h("span", {}, `Spool shortfall check: ${low.map((s) => (known(s.grams_left) ? `${s.colour || "A spool"} (${s.grams_left} g)` : s.colour || "A spool")).join(", ")} running low while the X2D is active.`))
-    : null;
-  const rows = spools.map((s) => {
-    const pct = known(s.grams_left) && s.grams_total ? Math.round((s.grams_left / s.grams_total) * 100) : 0;
-    return h("li", { class: "spool", dataset: { low: String(s.low) } },
-      h("span", { class: "swatch", style: `background:${safeColour(s.hex)}`, "aria-hidden": "true" }),
-      h("span", { class: "spool-main" }, h("strong", {}, s.colour || "Unnamed spool"), h("span", { class: "meta" }, [s.material, s.brand].filter(Boolean).join(", "))),
-      // An unweighed spool's amount is unknown: no bar rather than a full green one.
-      h("span", { class: "spool-left" }, s.measured ? h("span", { class: "meter" }, h("i", { style: `width:${pct}%`, dataset: { tone: s.low ? "bad" : pct < 35 ? "warn" : "ok" } })) : null,
-        h("span", { class: "grams" }, s.measured && known(s.grams_left) ? `${s.grams_left} g` : "not weighed")));
-  });
-  return [shortfallBanner,
-    rows.length ? h("ul", { class: "spools" }, rows) : empty("No spools in Bambuddy yet."),
-    h("p", { class: "meta" }, "From Bambuddy, which takes each print's filament off its spool. You get a phone alert when one runs low."),
-    h("a", { class: "action", href: bambuddyUrl("/inventory"), target: "_blank", rel: "noopener" }, "Add or change spools in Bambuddy ↗")];
 }
 
 // The lab queue: what is running and the open questions. Anything waiting on you is already in Needs you here.
@@ -2151,7 +2126,7 @@ export async function load(state) {
     needs: needsRead, lastAlerts: state.lastAlerts });
   if (!v) throw new Error("The workshop status came back empty.");
   if (!v.alertsUnread) state.lastAlerts = v.needs.filter((n) => n.kind === "alert");
-  if (!v.down) state.last = { prints: d.prints, spools: d.spools, week: d.week, at: Date.now() / 1000 };
+  if (!v.down) state.last = { prints: d.prints, week: d.week, at: Date.now() / 1000 };
   const busy = printerBusy();
 
   // Now: the faceplate (with pause or resume for the owner, under the readings they act on) and the camera beside it.
@@ -2204,8 +2179,7 @@ export async function load(state) {
       state.materials.replaceChildren(heading(state.materials), h("div", { class: "ws-line" },
         ...v.materials.trays.map(trayPill),
         ...v.materials.low.map((s) => h("span", { class: "pill", dataset: { tone: "bad" } }, lowSpoolText(s))),
-        v.materials.trays.length || v.materials.low.length ? null : h("span", { class: "meta" }, "No spool running low."),
-        h("button", { type: "button", class: "ghost small", dataset: { key: "all-spools" }, onclick: () => openMore(state, "filament") }, "All spools"))));
+        v.materials.trays.length || v.materials.low.length ? null : h("span", { class: "meta" }, "No spool running low."))));
     redraw(state, "week", state.week, JSON.stringify(v.week), () =>
       state.week.replaceChildren(heading(state.week), h("div", { class: "ws-line" },
         h("span", {}, v.week || "No prints logged this week."),
@@ -2214,11 +2188,7 @@ export async function load(state) {
 
   // More in the workshop. A section with nothing known while Bambuddy is down is hidden rather than repeating the notice.
   const m = d.filament_month || {};
-  const { filament, history, queue, projects, lab } = state.more;
-  filament.el.hidden = v.down && v.spools.list === null;
-  setPill(filament, v.down ? null : v.materials.low.length ? `${v.materials.low.length} running low` : null, "bad");
-  redraw(state, "filament", filament.body, JSON.stringify([v.spools, d.printer.state, filament.el.hidden]), () =>
-    filament.body.replaceChildren(...(filament.el.hidden ? [] : [lastKnown(v.spools.asOf), ...shelf(v.spools.list, d.printer)].filter(Boolean))));
+  const { history, queue, projects, lab } = state.more;
   history.el.hidden = v.down && v.history.prints === null;
   const pills = cardPills(d);
   setPill(history, pills.history?.pill, pills.history?.tone);

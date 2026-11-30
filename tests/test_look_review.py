@@ -1,5 +1,5 @@
 """Fresh look review, 25 Oct (after the colour triples started to render): readable notes and poster titles, no warm
-leftovers, link-buttons that look like buttons, a full-width search, honest spool bars, one printer row in Needs you."""
+leftovers, link-buttons that look like buttons, a full-width search, one printer row in Needs you."""
 import glob
 import os
 import re
@@ -58,11 +58,6 @@ def test_link_buttons_are_not_underlined():
 
 def test_movie_search_fills_its_row():
     assert "width: 100%" in rule(css("movies.css"), "\n.movie-search")
-
-
-def test_an_unweighed_spool_has_no_full_bar():
-    ws = open(os.path.join(STATIC, "js", "workshop.js")).read()
-    assert re.search(r"s\.measured \? h\(\"span\", \{ class: \"meter\" \}", ws), "the meter only for weighed spools"
 
 
 def test_the_printer_shows_once_in_needs_you():

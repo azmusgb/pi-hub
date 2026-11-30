@@ -207,21 +207,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .cam-img { display: block; width: 100%; max-width: 760px; aspect-ratio: 16 / 9; height: auto; border-radius: var(--ui-r-4); background: #000; object-fit: cover; }
 
-/* Filament shelf and print log */
-.spools { list-style: none; margin: var(--ui-s-1) 0 0; padding: 0; display: grid; gap: var(--ui-s-2); grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
-.spool { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "sw main btn" "sw left left"; gap: var(--ui-s-1) var(--ui-s-3);
-  align-items: center; padding: var(--ui-s-3); border-radius: var(--ui-r-4); background: var(--ui-surface-2); }
-.spool[data-low="true"] { background: color-mix(in srgb, var(--ui-bad) 10%, transparent); }
-.swatch { grid-area: sw; width: 38px; height: 38px; border-radius: var(--ui-r-pill); border: 3px solid rgba(255, 255, 255, 0.18); box-shadow: inset 0 0 0 7px color-mix(in srgb, var(--ui-backdrop) 50%, transparent); }
-.spool-main { grid-area: main; display: grid; min-width: 0; }
-.spool > .ghost { grid-area: btn; }
-.spool-left { grid-area: left; display: grid; grid-template-columns: 1fr auto; gap: var(--ui-s-2); align-items: center; }
-.grams { display: flex; align-items: center; gap: var(--ui-s-1); color: var(--ui-muted); }
-.grams input { width: 5.2rem; min-height: 36px; padding: var(--ui-s-1) var(--ui-s-2); }
-.add-spool summary { cursor: pointer; font-weight: 700; color: var(--ui-accent); margin-top: var(--ui-s-2); }
-.spool-form { display: grid; gap: var(--ui-s-3); grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin-top: var(--ui-s-3); align-items: end; }
-.spool-form .primary { justify-self: start; }
-.colour-pick input { padding: var(--ui-s-1); min-height: var(--ui-target); width: 100%; }
+/* Print log, and the colour dot on an AMS tray */
+.swatch { width: 38px; height: 38px; border-radius: var(--ui-r-pill); border: 3px solid rgba(255, 255, 255, 0.18); box-shadow: inset 0 0 0 7px color-mix(in srgb, var(--ui-backdrop) 50%, transparent); }
 .print-row { grid-template-columns: 0.7rem minmax(0, 1fr) auto; }
 .print-row .use-btn { grid-column: 2 / 4; justify-self: start; margin-top: var(--ui-s-1); }
 .use-form { grid-column: 2 / 4; display: grid; grid-template-columns: minmax(0, 1fr) 6rem auto; gap: var(--ui-s-2); margin-top: var(--ui-s-1); }
