@@ -1,5 +1,5 @@
 """Fresh look review, 25 Oct (after the colour triples started to render): readable notes and poster titles, no warm
-leftovers, link-buttons that look like buttons, a full-width search, honest spool bars, one printer row in Needs you."""
+leftovers, link-buttons that look like buttons, a full-width search, one printer row in Needs you."""
 import glob
 import os
 import re

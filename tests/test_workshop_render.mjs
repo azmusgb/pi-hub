@@ -63,6 +63,42 @@ test('the page in the plan order: notice, Now, Needs you here, Materials, This w
   } finally { p.done(); }
 });
 
+test('More in the workshop has no Filament row or All spools button; Filament loaded and its low-spool warning stay', async () => {
+  const p = await page({ '/api/workshop': workshop() });
+  try {
+    await p.ws.load(p.state);
+    const titles = p.state.root.querySelectorAll('.ws-more-item > summary').map((s) => text(s).replace(/\d.*$/, '').trim());
+    assert.ok(!titles.includes('Filament'), `no Filament row, got: ${JSON.stringify(titles)}`);
+    assert.equal(p.state.root.querySelector('#ws-filament'), null);
+    assert.equal(p.state.root.querySelectorAll('.spool').length, 0, 'no spool shelf');
+    assert.equal(p.state.root.querySelectorAll('button').filter((b) => text(b) === 'All spools').length, 0);
+    const line = text(p.state.root.querySelector('.ws-materials'));
+    assert.match(line, /^Filament loaded/);
+    assert.match(line, /AMS 1: PLA \(64%\)/);
+    assert.match(line, /White PETG: 90 g left/, 'the low-spool warning');
+  } finally { p.done(); }
+});
+
+test('Bambuddy not answering: Filament loaded is not drawn as "No spool running low"; the one notice says filament is unread', async () => {
+  const p = await page({ '/api/workshop': workshop({ spools: null }) });
+  try {
+    await p.ws.load(p.state);
+    const mat = p.state.root.querySelector('.ws-materials');
+    assert.equal(mat.hidden, true, 'nothing current to say about the spools');
+    assert.doesNotMatch(text(p.state.root), /No spool running low/);
+    assert.match(answers(p.state.root).join(' '), /^Bambuddy isn't answering\. Print history and filament show again when it answers\./);
+  } finally { p.done(); }
+});
+
+test('Bambuddy answering with no spools low and no tray: Filament loaded says so', async () => {
+  const p = await page({ '/api/workshop': workshop({ spools: [], ams_trays: [] }) });
+  try {
+    await p.ws.load(p.state);
+    assert.equal(p.state.root.querySelector('.ws-materials').hidden, false);
+    assert.match(text(p.state.root.querySelector('.ws-materials')), /No spool running low\./);
+  } finally { p.done(); }
+});
+
 test('camera off: says the camera is unavailable and why, and never that the printer is off', async () => {
   const p = await page({ '/api/workshop': workshop(), '/api/camera': { ok: false, reason: 'liveview_off', sources: { Pi: { up: false } } } });
   try {
