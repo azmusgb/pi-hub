@@ -101,8 +101,10 @@ for (const look of LOOKS) {
           } else {
             // A count or "?" is read: its text against whatever is under it (the badge's own fill, or the tab's).
             const under = behind(badge), ratio = contrast(over(rgba(cs.color), under), under);
-            if (!badge.textContent.trim() && !badge.dataset.short) out.push(`${name} can't be seen (no text)`);
-            else if (parseFloat(cs.fontSize) < 11.95 && !badge.dataset.short) out.push(`${name} can't be seen (text is ${parseFloat(cs.fontSize).toFixed(1)} px, under 12)`);
+            // A long count on a narrow bar is drawn short by ::after (the badge's own text is then 0 px).
+            const size = parseFloat(cs.fontSize) || parseFloat(getComputedStyle(badge, '::after').fontSize);
+            if (!badge.textContent.trim()) out.push(`${name} can't be seen (no text)`);
+            else if (size < 11.95) out.push(`${name} can't be seen (text is ${size.toFixed(1)} px, under 12)`);
             else if (ratio < 4.5) out.push(`${name} can't be seen (text is ${ratio.toFixed(2)}:1 on what is behind it, under 4.5)`);
           }
           if (badge.scrollWidth > badge.clientWidth + 1 && badge.dataset.dot === undefined) out.push(`${name} is cut off`);
