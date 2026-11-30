@@ -217,17 +217,24 @@ function tick() {
 // load is still running). A page with a known slow source sets its own `loadDeadline` (Storage).
 const LOAD_DEADLINE_MS = 45_000;
 
-// The notice sits above the page: showing or clearing it must not move what is on screen (A41 D3). The page's own top is
-// the mark; whatever the change moved it by, the scroll moves by too, and the browser's own anchoring (which would add
-// its own move) is held off for the one layout.
+// The notice sits above the page: showing or clearing it must not move what is on screen (A41 D3). The mark is what the
+// reader is on: the focused control when it is inside the page (text between the page's top and that control can change
+// height in the same layout, such as a note that wraps), else the page's own top. Whatever the change moved the mark by, the
+// scroll moves by too, and the browser's own anchoring (which would add its own move) is held off for the one layout.
 function holdScroll(page, change) {
-  const top = () => page.state.root.getBoundingClientRect().top;
+  const pageRoot = page.state.root;
+  const active = document.activeElement;
+  const control = active && active !== pageRoot && pageRoot.contains(active) ? active : null;
+  const top = (el) => el.getBoundingClientRect().top;
   const root = document.documentElement;
   root.style.overflowAnchor = "none";
   try {
-    const before = top();
+    const before = { page: top(pageRoot), control: control ? top(control) : 0 };
     change();
-    const moved = top() - before;
+    // A page that redraws the control puts focus back on its new copy; with no focus left inside, the page's top is the mark.
+    const now = document.activeElement;
+    const kept = control && (control.isConnected ? control : pageRoot.contains(now) && now !== pageRoot ? now : null);
+    const moved = kept ? top(kept) - before.control : top(pageRoot) - before.page;
     if (moved && window.scrollY > 0) window.scrollBy({ top: moved, behavior: "instant" });
   } finally { root.style.overflowAnchor = ""; }
 }
