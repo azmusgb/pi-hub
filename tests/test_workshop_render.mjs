@@ -58,7 +58,7 @@ test('the page in the plan order: notice, Now, Needs you here, Materials, This w
     assert.deepEqual(kids.slice(1), ['ws-now', 'ws-needs', 'ws-materials', 'ws-week', 'ws-more', 'open-in']);
     assert.equal(p.state.root.children[0].getAttribute('role'), 'status');
     const summaries = p.state.root.querySelectorAll('.ws-more-item > summary').map(text);
-    assert.deepEqual(summaries.map((s) => s.replace(/\d.*$/, '').trim()), ['Filament', 'Print history', 'Bambuddy\'s queue', 'Projects', 'Print lab & queue']);
+    assert.deepEqual(summaries.map((s) => s.replace(/\d.*$/, '').trim()), ['Print history', 'Bambuddy\'s queue', 'Projects', 'Print lab & queue']);
     assert.ok(p.state.root.querySelectorAll('.ws-more-item').every((d) => !d.open), 'closed by default');
   } finally { p.done(); }
 });
@@ -141,7 +141,7 @@ test('Bambuddy down: one notice (with when it was last seen), lab items still th
   } finally { p.done(); }
 });
 
-test('Bambuddy down after it answered: history and spools show the last known, marked with its time', async () => {
+test('Bambuddy down after it answered: history shows the last known, marked with its time', async () => {
   let answer = workshop();
   const p = await page({ '/api/workshop': () => answer });
   try {
@@ -151,7 +151,6 @@ test('Bambuddy down after it answered: history and spools show the last known, m
     const hist = p.state.root.querySelector('#ws-history');
     assert.equal(hist.hidden, false);
     assert.match(text(hist), /Last known, from .*Cable clip x4/);
-    assert.match(text(p.state.root.querySelector('#ws-filament')), /Last known, from .*White/);
     assert.equal(answers(p.state.root).length, 1);
   } finally { p.done(); }
 });
