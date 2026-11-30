@@ -75,6 +75,7 @@ test("D3: the rail's width is held in the markup until navigation.js draws the r
   assert.match(index, /<div class="ui-rail rail-hold" data-rail-hold aria-hidden="true">/);
   assert.ok(index.indexOf("data-rail-hold") < index.indexOf('class="ui-shell-stage'), "before the stage, where the rail goes");
   assert.match(read("app.css"), /\.rail-hold \{ visibility: hidden; pointer-events: none; \}/);
+  assert.match(read("app.css"), /\[data-wall\] \.ui-rail,\n\[data-wall\] \.foot,\n\[data-wall\] \.skip \{ display: none !important; \}/, "the wall's hide list stays whole: the hold is a .ui-rail and goes with it");
   assert.match(nav, /querySelector\("\[data-rail-hold\]"\)\?\.remove\(\);[^\n]*\n\s*shell\.prepend\(nav\)/, "the hold goes when the rail arrives");
 });
 

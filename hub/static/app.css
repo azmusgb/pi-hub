@@ -165,10 +165,11 @@ html { scroll-padding-top: calc(var(--ui-shell-head-h, var(--ui-header-h)) + var
   .toast { bottom: calc(var(--ui-tabbar-h, calc(var(--ui-space) * 14)) + var(--ui-s-4) + env(safe-area-inset-bottom, 0px) + var(--ui-kb-inset, 0px)); }
 }
 
-[data-wall] .ui-rail,
-[data-wall] .foot,
 /* The rail's width held in index.html until navigation.js draws the rail: invisible, out of the tab order. */
 .rail-hold { visibility: hidden; pointer-events: none; }
+
+[data-wall] .ui-rail,
+[data-wall] .foot,
 [data-wall] .skip { display: none !important; }
 [data-wall] .shell { grid-template-columns: minmax(0, 1fr); }
 [data-wall] #view { max-width: none; }
