@@ -5,7 +5,7 @@ import { sayHead } from "./page-parts.js";
 import { jobTitle, printerReading } from "./printer-reading.js";
 import { sourceDown } from "./sections.js";
 import { actionNames } from "./control-room.js";
-import { saidTitle } from "./home-needs.js";
+import { needTitle, saidTitle } from "./home-needs.js";
 import { fade } from "./home-motion.js";
 
 // The source Home names when /api/records didn't answer. Singular, so the kit's "{name} wasn't read" and the source-down
@@ -70,14 +70,16 @@ export function conditionTitle(p, records) {
 // `quiet` is how many systems weren't read lately (unknown or stale) and whether none was: the kit has no sentence for
 // them, so composeHome says it (a gap in the kit's phrase table).
 // The second line says only what the Heads up line under Needs you does not (that line names the first `named` of them),
-// so a condition it names is not said twice: bad ones it doesn't name come first, then warn ones.
+// so a condition it names is not said twice: bad ones it doesn't name come first, then warn ones. A bad ask whose row says
+// the same words ("The X2D stopped the print") is not said a second time either: the row is on the page.
 export function homeReading(src = {}, { asks = null, headsUp = [], probs = null, decisions = undefined, weather = "", quiet = null, named = 0 } = {}) {
   const unread = [...(Array.isArray(src.needs?.unread) ? src.needs.unread : []),
     ...(!src.needs && asks?.length ? ["Needs you"] : []), ...(src.needs && !src.records ? [RECORDS] : [])];
   const count = !src.needs && !asks?.length ? null : Array.isArray(asks) ? asks.length : null;
   const said = new Set((headsUp || []).slice(0, named));
   const title = (p) => conditionTitle(p, src.records);
-  const bad = (probs || []).filter((p) => p?.tone === "bad" && !said.has(p)).map((p) => ({ tone: "bad", title: title(p) }));
+  const onRow = (p) => !!asks?.includes(p) && title(p) === needTitle(p, src.records);
+  const bad = (probs || []).filter((p) => p?.tone === "bad" && !said.has(p) && !onRow(p)).map((p) => ({ tone: "bad", title: title(p) }));
   const warn = (headsUp || []).filter((p) => p?.tone !== "bad" && !said.has(p)).map((p) => ({ tone: "warn", title: title(p) }));
   if (weather) warn.push({ tone: "warn", title: weather });  // last: the print and every other condition come first
   const card = homePrinterCard(src.now, src.records);

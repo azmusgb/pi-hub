@@ -139,7 +139,7 @@ test("a bad heads-up condition is named in the Heads up line alone, with no doub
   } finally { h.done(); }
 });
 
-test("conditions the Heads up line cuts off are still said, and a bad ask is said once in the second line", () => {
+test("conditions the Heads up line cuts off are still said, and a bad ask is not repeated in the second line", () => {
   const h = withHead();
   try {
     const heads = (n, tone = "warn") => ({ id: `h${n}`, source: "Other", tone, kind: "heads_up", title: `Condition ${n}`, detail: "" });
@@ -149,7 +149,9 @@ test("conditions the Heads up line cuts off are still said, and a bad ask is sai
     assert.deepEqual(h.said(), ["Nothing needs you.", "Condition 3."], "the one the line cut off");
     const ask = { id: "a", source: "Print lab", tone: "bad", kind: "ask", title: "The X2D stopped the print", link: "/workshop" };
     renderDashboard(h.state, { today: null, records: [], needs: { count: 1, heads_up_count: 0, unread: [], items: [ask] }, now: {} }, () => {});
-    assert.deepEqual(h.said(), ["One thing needs you.", "The X2D stopped the print."]);
+    assert.equal(h.said()[0], "One thing needs you.");
+    assert.doesNotMatch(h.said().join(" "), /stopped the print/, "the ask row says it; the second line does not restate it");
+    assert.equal(text(h.hd.needs.querySelector(".ui-need")).includes("The X2D stopped the print"), true, "the row still does");
   } finally { h.done(); }
 });
 
