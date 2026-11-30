@@ -1,7 +1,11 @@
 /* Home (amendment A40; home-dashboard.js): the head says one sentence, then Needs you as plain rows beside Today as one
    ruler of what the hub can date, then what is fine folded into a line. Kit tokens only (plan decision 9), Archivo only,
    sentence case, hairlines and no panels. A10 D4: Home flows by its own width (container queries) and grows with the
-   fluid root, with no window switch and no zoom. */
+   fluid root, with no window switch and no zoom.
+   A41 D1, one rhythm: sections --ui-s-6 apart, rows --ui-s-4 inside hairlines (--ui-line), tight lines --ui-s-1/-2 inside
+   a row, and nothing between the steps. One type scale: the sentence --ui-fs-7 (the kit's), its second line and the
+   headings --ui-fs-5 (headings at --ui-stretch-heading), body --ui-fs-4, notes --ui-fs-3. A figure that is the point of a
+   row is in the readout face with tabular figures. One left edge: the lamp hangs in the page's gutter, not in the text. */
 
 .home-dash { container: home / inline-size; }
 .hd {
@@ -12,6 +16,7 @@
 }
 .hd h2 { margin: 0; font: 700 var(--ui-fs-5)/1.25 var(--ui-font); font-stretch: var(--ui-stretch-heading); }
 .hd p, .hd ul { margin: 0; }
+.hd :is(.hd-rest__line, .hd-sys__name) { font-size: var(--ui-fs-4); }
 .hd [hidden] { display: none; }
 .hd-printer-note { grid-column: 1 / -1; }
 .hd--calm .hd-day { grid-column: 1 / -1; }
@@ -26,6 +31,7 @@
 #page-title[data-page="now"] .ui-say__s + .ui-say__s {
   font: 400 var(--ui-fs-5)/1.35 var(--ui-font);
   font-stretch: var(--ui-stretch-readout);
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0;
   color: var(--ui-muted);
   text-wrap: pretty;
@@ -40,55 +46,57 @@
 .hd-k-deployed { color: var(--ui-text); fill: var(--ui-text); }
 .hd-k-other { color: var(--ui-unknown); fill: var(--ui-unknown); }
 
-/* Needs you: the kit's list (ui-needs), as plain rows. The kit's tone edge becomes a lamp, the row runs to the heading's
-   edge, and the hairlines between rows stay (A40 D2). */
-.hd-needs { display: grid; gap: var(--ui-s-3); min-width: 0; }
-.hd-needs__list { display: grid; gap: var(--ui-s-2); min-width: 0; }
-.hd-needs__decisions { margin-top: var(--ui-s-4); }  /* a group of its own, apart from the condition rows (A33) */
-.hd-needs__down { color: var(--ui-muted); font-size: var(--ui-fs-2); }
-.hd-needs .ui-need { position: relative; border-left: 0; padding-inline-start: calc(var(--ui-space) * 5); }
+/* Needs you: the kit's list (ui-needs), as plain rows. The kit's tone edge becomes a lamp hung in the page's gutter, so the
+   text keeps the heading's left edge; the hairlines between rows stay (A40 D2). A row is --ui-s-4 above and below its
+   text, its title is body and its reason a note (A41 D1). The lamp is optically centred on the title's first line. */
+.hd-needs { display: grid; gap: var(--ui-s-4); min-width: 0; }
+.hd-needs__list { display: grid; gap: var(--ui-s-4); min-width: 0; }
+.hd-needs__down { color: var(--ui-muted); font-size: var(--ui-fs-3); }
+.hd-needs .ui-need { position: relative; border-left: 0; font-size: var(--ui-fs-3); }
 .hd-needs .ui-need::before {
   content: "";
   position: absolute;
-  inset-inline-start: 0;
-  top: calc(var(--ui-space) * 3 + 0.5lh - var(--ui-space));
-  width: calc(var(--ui-space) * 2);
-  height: calc(var(--ui-space) * 2);
+  inset-inline-start: calc(var(--ui-s-3) * -1);
+  top: calc(var(--ui-s-4) + var(--ui-fs-4) * 0.7 - var(--ui-s-1));
+  width: var(--ui-s-2);
+  height: var(--ui-s-2);
   border-radius: 50%;
   background: var(--ui-warn);
 }
 .hd-needs .ui-need[data-tone="bad"]::before { background: var(--ui-bad); }
 .hd-needs .ui-need[data-kind="heads_up"]::before { background: var(--ui-muted); }
-.hd-needs .ui-need__link { padding-inline: 0; }
-.hd-needs :is(.ui-need__details, .ui-need__note) { margin-inline: 0; }
-.hd-needs .ui-need__buttons { padding-inline: 0; }
-.hd-needs .ui-need__ack { margin-inline: 0; }
-.hd-needs__skeleton { height: calc(var(--ui-space) * 16); }
+.hd-needs .ui-need__link { padding: var(--ui-s-4) 0; }
+.hd-needs .ui-need__title { font-size: var(--ui-fs-4); }
+.hd-needs :is(.ui-need__detail, .ui-need__meta, .ui-need__action) { font-size: var(--ui-fs-3); }
+.hd-needs :is(.ui-need__details, .ui-need__note) { margin: 0 0 var(--ui-s-4); }
+.hd-needs .ui-need__buttons { padding: 0 0 var(--ui-s-4); }
+.hd-needs .ui-need__ack { margin: 0 0 var(--ui-s-4); }
+.hd-needs__skeleton { height: calc(var(--ui-s-4) * 4); }
 /* A closed list's line: "2 heads up: …" under Needs you and "All systems" under the fine line. A list item, so the
    browser draws its disclosure mark, closed and open (the kit's own summaries hide theirs, and its ui-disclosure is
    a panel, which a ruled list is not). The padding centres one line in a touch target; a second line grows it. */
 .hd-summary {
   display: list-item;
   min-height: var(--ui-target);
-  padding-block: calc((var(--ui-target) - 1lh) / 2);
+  padding-block: var(--ui-s-3);
   color: var(--ui-muted);
-  font-size: var(--ui-fs-2);
+  font-size: var(--ui-fs-3);
   cursor: pointer;
 }
 
 /* Today: a ruler, a name and a track a lane, the hours to come hatched, Now across them. */
-.hd-day { display: grid; gap: var(--ui-s-3); min-width: 0; }
+.hd-day { display: grid; gap: var(--ui-s-4); min-width: 0; }
 .hd-day__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--ui-s-1) var(--ui-s-4); }
-.hd-day__detail { min-height: 1.45em; color: var(--ui-muted); font-size: var(--ui-fs-3); }
+.hd-day__detail { min-height: 1lh; color: var(--ui-muted); font-size: var(--ui-fs-3); }
 .hd-day__detail b { color: var(--ui-text); font-weight: 600; }
 .hd-day__note, .hd-day__down, .hd-day__next { color: var(--ui-muted); font-size: var(--ui-fs-3); }
-.hd-day__skeleton { height: calc(var(--ui-space) * 28); }
+.hd-day__skeleton { height: calc(var(--ui-s-4) * 7); }
 .hd-ruler {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr);
   column-gap: var(--ui-s-3);
-  row-gap: var(--ui-s-2);
+  row-gap: var(--ui-s-4);
   align-items: center;
   padding-top: var(--ui-s-5);
 }
@@ -96,7 +104,7 @@
 .hd-ruler__track {
   grid-column: 2;
   position: relative;
-  height: var(--ui-target);
+  height: calc(var(--ui-s-4) * 3);  /* three steps: a full target, and the ruler's rows are whole steps */
   background: linear-gradient(var(--ui-line), var(--ui-line)) center / 100% 1px no-repeat;
 }
 .hd-ruler__mark { position: absolute; inset: 0; pointer-events: none; }
@@ -133,13 +141,13 @@
 }
 .hd-ruler__now--start em { left: 0; transform: none; }
 .hd-ruler__now--end em { left: auto; right: 0; transform: none; }
-.hd-ruler__hours { grid-column: 2; position: relative; height: calc(var(--ui-space) * 5); color: var(--ui-muted); font-size: var(--ui-fs-1); font-variant-numeric: tabular-nums; }
+.hd-ruler__hours { grid-column: 2; position: relative; height: var(--ui-s-5); color: var(--ui-muted); font-size: var(--ui-fs-2); font-stretch: var(--ui-stretch-readout); font-variant-numeric: tabular-nums; }
 .hd-ruler__hours span { position: absolute; transform: translateX(-50%); }
 .hd-ruler__hours .is-first { transform: none; }
 .hd-ruler__hours .is-last { transform: translateX(-100%); }
 
 /* Everything else: one line for what is fine, and the list of every system behind "All systems". */
-.hd-rest { display: grid; gap: var(--ui-s-2); min-width: 0; padding-top: var(--ui-s-4); border-top: 1px solid var(--ui-line); }
+.hd-rest { display: grid; gap: var(--ui-s-4); min-width: 0; padding-top: var(--ui-s-4); border-top: 1px solid var(--ui-line); }
 .hd-rest__line { max-width: 46rem; color: var(--ui-muted); text-wrap: pretty; }
 .hd-sys { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0 var(--ui-s-5); padding: 0; list-style: none; }
 .hd-sys li { border-bottom: 1px solid var(--ui-line); }
@@ -147,14 +155,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0 var(--ui-s-3);
+  gap: var(--ui-s-1) var(--ui-s-3);
   min-height: var(--ui-target);
-  padding-block: var(--ui-s-1);
+  padding-block: var(--ui-s-3);
   color: var(--ui-text);
-  font-size: var(--ui-fs-3);
   text-decoration: none;
 }
 .hd-sys__row:is(:hover, :focus-visible) .hd-sys__name { text-decoration: underline; }
 .hd-sys__row:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: -2px; }
 .hd-sys__name { font-weight: 600; overflow-wrap: anywhere; }
-.hd-sys__detail { grid-column: 1 / -1; color: var(--ui-muted); font-size: var(--ui-fs-2); overflow-wrap: anywhere; }
+.hd-sys__detail { grid-column: 1 / -1; color: var(--ui-muted); font-size: var(--ui-fs-3); font-stretch: var(--ui-stretch-readout); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
