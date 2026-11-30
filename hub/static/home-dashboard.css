@@ -12,7 +12,9 @@
 }
 .hd h2 { margin: 0; font: 700 var(--ui-fs-5)/1.25 var(--ui-font); font-stretch: var(--ui-stretch-heading); }
 .hd p, .hd ul { margin: 0; }
+.hd [hidden] { display: none; }
 .hd-printer-note { grid-column: 1 / -1; }
+.hd--calm .hd-day { grid-column: 1 / -1; }
 /* Needs you about 22 rem and Today the rest, side by side (A40 D5); on a narrow screen Today follows the asks. */
 @container home (min-width: 46rem) {
   .hd { grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: var(--ui-s-6) var(--ui-s-7); }

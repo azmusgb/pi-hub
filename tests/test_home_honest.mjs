@@ -173,3 +173,53 @@ test("conditions the Heads up line cuts off are still said, and a bad ask is sai
     assert.deepEqual(h.said(), ["One thing needs you.", "The X2D stopped the print."]);
   } finally { h.done(); }
 });
+
+// Calm Home (UI review finding 5): an empty Needs you column draws nothing; the sentence already says it.
+test("calm: the Needs you section is not drawn, Today takes the width, and it returns the moment something is there", async () => {
+  const { dashboardUnread } = await import("../hub/static/js/home-dashboard.js");
+  const h = withHead();
+  try {
+    const records = [{ id: "internet", state: "ok", severity: "ok" }];
+    renderDashboard(h.state, { today: DAY, records, needs: NEEDS0, now: {} }, () => {});
+    assert.equal(h.hd.needsSection.hidden, true, "no heading and no line that repeats the sentence");
+    assert.ok(h.hd.root.classList.contains("hd--calm"));
+    assert.equal(text(h.hd.needs), "");
+    assert.ok(h.hd.root.querySelector(".hd-ruler"));
+
+    const ask = { id: "a", kind: "ask", tone: "warn", title: "First ask", link: "/workshop" };
+    renderDashboard(h.state, { today: DAY, records, needs: { count: 1, items: [ask], unread: [] }, now: {} }, () => {});
+    assert.equal(h.hd.needsSection.hidden, false);
+    assert.equal(h.hd.root.classList.contains("hd--calm"), false);
+
+    const heads = { id: "pi:Weather", source: "Pi Hub", tone: "warn", kind: "heads_up", title: "Weather", detail: "Wind advisory", record: "weather" };
+    renderDashboard(h.state, { today: DAY, records, needs: { count: 0, heads_up_count: 1, unread: [], items: [heads] }, now: {} }, () => {});
+    assert.equal(h.hd.needsSection.hidden, false, "a heads-up line is something");
+    assert.equal(h.hd.needs.querySelector(".ui-needs__empty"), null, "and the kit's calm line is not drawn above it");
+
+    renderDashboard(h.state, { today: DAY, records, needs: NEEDS0, now: {} }, () => {});
+    assert.equal(h.hd.needsSection.hidden, true);
+    dashboardUnread(h.state, () => {});
+    assert.equal(h.hd.needsSection.hidden, false, "a failed refresh says so where Needs you was");
+    assert.match(text(h.hd.needs), /^Couldn't refresh\. Nothing needed you when last read\.$/);
+    assert.equal(h.hd.root.classList.contains("hd--calm"), false);
+  } finally { h.done(); }
+});
+
+test("a source that is down is not calm: the section says so", () => {
+  const h = withHead();
+  try {
+    renderDashboard(h.state, { today: null, records: [{ id: "internet", state: "ok", severity: "ok" }], needs: null, now: {} }, () => {});
+    assert.equal(h.hd.needsSection.hidden, false);
+    assert.match(text(h.hd.needs), /Needs you isn't answering/);
+  } finally { h.done(); }
+});
+
+test("the Today prompt is one short line, not instruction text that wraps on a phone", async () => {
+  const h = withHead();
+  try {
+    const hint = text(h.hd.detail);
+    assert.ok(hint.length <= 34, `"${hint}" is ${hint.length} characters`);
+    assert.doesNotMatch(hint, /point at|tab to/, "no list of input methods");
+    assert.match(hint, /mark/);
+  } finally { h.done(); }
+});

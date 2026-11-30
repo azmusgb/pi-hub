@@ -15,7 +15,7 @@ import { mergeProblems, renderProblems } from "./control-room.js";
 const EARLIER_NEEDS = "Couldn't refresh. Nothing needed you when last read.";
 const EARLIER_DAY = "Couldn't refresh. This is the day as last read.";
 const HEADS_NAMED = 3;  // the Heads up line names this many conditions, then an ellipsis
-const PROMPT = "Tap, point at or tab to a mark to see what it was.";
+const PROMPT = "Select a mark to see what it was.";
 
 export function mountDashboard(state, parent) {
   state.hd = {};
@@ -28,10 +28,12 @@ export function mountDashboard(state, parent) {
   hd.decisions = h("div", { class: "hd-needs__decisions", hidden: true });  // A33: the owner's open questions
   hd.asked = decisionsState();
   hd.needsHeading = h("h2", { id: "hd-needs-h", tabindex: "-1" }, "Needs you");  // where focus goes when a group it was in goes
+  // Drawn only when it holds something: a calm Home has no column that repeats the sentence (showNeeds).
+  hd.needsSection = h("section", { class: "hd-needs", "aria-labelledby": "hd-needs-h" }, hd.needsHeading, hd.needs, hd.decisions);
   hd.rest = h("section", { class: "hd-rest", "aria-label": "Everything else" });
   // What needs the owner first, then the day; what is fine closes the page. The Assistant is the head's button.
   hd.root = h("div", { class: "hd" },
-    h("section", { class: "hd-needs", "aria-labelledby": "hd-needs-h" }, hd.needsHeading, hd.needs, hd.decisions),
+    hd.needsSection,
     h("section", { class: "hd-day", "aria-labelledby": "hd-day-h" },
       h("div", { class: "hd-day__head" }, h("h2", { id: "hd-day-h" }, "Today"), hd.detail), hd.plot, hd.note, hd.next),
     hd.rest);
@@ -42,6 +44,13 @@ export function mountDashboard(state, parent) {
 
 export function leaveDashboard(state) {
   state.hd = null;  // a read still in flight renders nothing
+}
+
+// Whether Needs you has anything to say: the section is drawn then and only then, and a calm Home gives Today its width.
+function showNeeds(hd) {
+  const empty = !hd.needs.children.length && hd.decisions.hidden;
+  hd.needsSection.hidden = empty;
+  hd.root.classList.toggle("hd--calm", empty);
 }
 
 function light(hd, target) {
@@ -135,10 +144,8 @@ export function dashboardUnread(state, onReload) {
   showDecisions(hd, null, hd.reload);
   hd.root.dataset.read = "failed";
   // The empty list was a calm claim about the last read; it can't be one about now. Asks and heads-up rows stay as drawn.
-  if (!hd.hasAsks && !hd.needs.querySelector(".hd-needs__down") && hd.decisions.hidden) {
-    hd.needs.querySelector(".ui-needs__empty")?.remove();
-    hd.needs.prepend(h("p", { class: "hd-needs__down" }, EARLIER_NEEDS));
-  }
+  if (!hd.hasAsks && !hd.needs.querySelector(".hd-needs__down") && hd.decisions.hidden) hd.needs.prepend(h("p", { class: "hd-needs__down" }, EARLIER_NEEDS));
+  showNeeds(hd);
   if (hd.day) { hd.note.textContent = EARLIER_DAY; hd.note.hidden = false; }  // the ruler is the earlier day, and its Now line is not now
   drawRest(hd.rest, ...hd.restArgs.slice(0, 2), { stale: true, skip: hd.restArgs[2] });
   rescueFocus(hd);
@@ -182,9 +189,10 @@ export function renderDashboard(state, src, onReload) {
   const worded = (list) => list.map((p) => ({ ...p, title: needTitle(p, src.records) }));
   hd.needs.replaceChildren(...[
     asks?.length ? renderProblems(worded(asks), onReload) : null,
-    note || (asks?.length || asked ? null : globalThis.ApplianceNeeds.renderList([])),
+    note,
     headsUp.length ? h("details", { class: "hd-heads-up", open: headsOpen || null }, h("summary", { class: "hd-summary" }, headsSummary), renderProblems(worded(headsUp), onReload)) : null,
   ].filter(Boolean));
+  showNeeds(hd);
   const lis = new Map([...hd.needs.querySelectorAll(".ui-need")].map((el) => [el.dataset?.key, el]));
   (probs || []).forEach((p) => {
     const li = lis.get(p.id), target = hd.day ? needMark(p, hd.day) : null;
