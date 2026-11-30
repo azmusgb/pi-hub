@@ -1225,3 +1225,10 @@ Changes to this baseline after it was frozen. Each one is reviewed on its own an
   plain rows in the source's own words; Today draws only what the hub can date; Systems that are fine fold into one line
   and a disclosure, and one that is not fine is a Need. Builds A39 D1-D3 on Home; no new token. D1-D7 as recommended.
   Proposed 29 Nov 2026; approved when merged. Amends A8 D2-D3 and A37 (and A34 where it places Today on Home).
+- **A41. Home is finished to one standard (rhythm, type, states) and moves only to explain a change**
+  (`2026-11-30-amendment-a41-home-finish-and-motion.md`): A40 fixed what Home says and in what order; this fixes how
+  finished it is. One vertical rhythm and one type scale on the kit's steps; every state designed; no layout shift; a
+  closed list of what may move on Home (press and hover tints, disclosures, an ask clearing, a changed value's tint, the
+  sentence's fade, the Now sweep), all on the kit's two durations and instant under reduced motion; and a test that fails
+  when anything else moves. No scroll effects, no new token. D1-D5 as recommended. Proposed 30 Nov 2026; approved when
+  merged. Amends A40 (adds the finish standard) and A8 D1.
