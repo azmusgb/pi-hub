@@ -12,6 +12,8 @@ import { needMark, needTitle, needsOrder } from "./home-needs.js";
 import { coveredIds, drawRest, systemRows, unreported } from "./home-rest.js";
 import { mergeProblems, renderProblems } from "./control-room.js";
 
+const EARLIER_NEEDS = "Couldn't refresh. Nothing needed you when last read.";
+const EARLIER_DAY = "Couldn't refresh. This is the day as last read.";
 const PROMPT = "Tap, point at or tab to a mark to see what it was.";
 
 export function mountDashboard(state, parent) {
@@ -131,6 +133,12 @@ export function dashboardUnread(state, onReload) {
   sayHome({ page: "home", label: "Home", asks: null });
   showDecisions(hd, null, hd.reload);
   hd.root.dataset.read = "failed";
+  // The empty list was a calm claim about the last read; it can't be one about now. Asks and heads-up rows stay as drawn.
+  if (!hd.hasAsks && !hd.needs.querySelector(".hd-needs__down") && hd.decisions.hidden) {
+    hd.needs.querySelector(".ui-needs__empty")?.remove();
+    hd.needs.prepend(h("p", { class: "hd-needs__down" }, EARLIER_NEEDS));
+  }
+  if (hd.day) { hd.note.textContent = EARLIER_DAY; hd.note.hidden = false; }  // the ruler is the earlier day, and its Now line is not now
   drawRest(hd.rest, ...hd.restArgs.slice(0, 2), { stale: true, skip: hd.restArgs[2] });
   rescueFocus(hd);
 }
@@ -158,6 +166,7 @@ export function renderDashboard(state, src, onReload) {
   const asks = probs ? probs.filter((p) => p.itemKind !== "heads_up") : null;
   const headsUp = probs ? probs.filter((p) => p.itemKind === "heads_up") : [];
   const note = down.length ? h("p", { class: "hd-needs__down" }, `${down.join(". ")}. It will keep trying.`) : null;
+  hd.hasAsks = !!asks?.length;  // dashboardUnread: whether the list holds asks, or only the calm claim
   const asked = showDecisions(hd, src.needs, onReload);  // under the condition rows; never counted (A33)
   const ownerDecisions = Object.hasOwn(src.needs || {}, "decisions")
     ? (Array.isArray(src.needs.decisions?.open) ? (hd.asked.last?.length ?? 0) : null)

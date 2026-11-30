@@ -81,3 +81,46 @@ test("a record already under Needs you is not counted again as unreported", () =
     assert.deepEqual(h.said(), ["One thing needs you."]);
   } finally { h.done(); }
 });
+
+// A failed refresh after a good load (UI review finding 2): what was drawn stays, but nothing on it claims to be now.
+const START = 1_793_854_800;
+const DAY = { day: "2026-11-05", start: START, end: START + 86_400, now: START + 15.5 * 3600,
+  lanes: [{ id: "printer", label: "X2D", source: "Bambuddy", available: true,
+    marks: [{ start: START + 3600, end: START + 7200, kind: "ok", title: "Clip: Finished" }] }],
+  counts: { finished: 1, failed: 0, power: 0, updates: 0 } };
+
+test("after a failed refresh the empty Needs you list says it is earlier information, and Today says it is not current", async () => {
+  const { dashboardUnread } = await import("../hub/static/js/home-dashboard.js");
+  const h = withHead();
+  try {
+    const records = [{ id: "internet", state: "ok", severity: "ok" }];
+    renderDashboard(h.state, { today: DAY, records, needs: NEEDS0, now: {} }, () => {});
+    assert.equal(h.hd.note.hidden, true, "a current day carries no note");
+    dashboardUnread(h.state, () => {});
+    assert.doesNotMatch(text(h.hd.needs), /Nothing needs you/, "no calm claim after a miss");
+    assert.match(text(h.hd.needs), /^Couldn't refresh\. Nothing needed you when last read\.$/);
+    assert.equal(h.hd.note.hidden, false);
+    assert.match(text(h.hd.note), /^Couldn't refresh\. This is the day as last read\.$/);
+    assert.ok(h.hd.root.querySelector(".hd-ruler"), "the ruler stays");
+    renderDashboard(h.state, { today: DAY, records, needs: NEEDS0, now: {} }, () => {});
+    assert.equal(h.hd.note.hidden, true, "a good read clears the note");
+    assert.doesNotMatch(text(h.hd.needs), /Couldn't refresh/);
+  } finally { h.done(); }
+});
+
+test("after a failed refresh a list with asks keeps them, and one with only heads up says earlier information too", async () => {
+  const { dashboardUnread } = await import("../hub/static/js/home-dashboard.js");
+  const h = withHead();
+  try {
+    const heads = { id: "pi:Weather", source: "Pi Hub", tone: "warn", kind: "heads_up", title: "Weather", detail: "Wind advisory", record: "weather" };
+    renderDashboard(h.state, { today: null, records: [], needs: { count: 0, heads_up_count: 1, unread: [], items: [heads] }, now: {} }, () => {});
+    dashboardUnread(h.state, () => {});
+    assert.match(text(h.hd.needs), /Couldn't refresh\. Nothing needed you when last read\./);
+    assert.ok(h.hd.needs.querySelector("details.hd-heads-up"), "the heads-up line is kept");
+    const ask = { id: "a", kind: "ask", tone: "warn", title: "First ask", link: "/workshop" };
+    renderDashboard(h.state, { today: null, records: [], needs: { count: 1, items: [ask], unread: [] }, now: {} }, () => {});
+    dashboardUnread(h.state, () => {});
+    assert.doesNotMatch(text(h.hd.needs), /Nothing needed you/);
+    assert.equal(h.hd.needs.querySelectorAll(".ui-need").length, 1);
+  } finally { h.done(); }
+});
