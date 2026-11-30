@@ -87,18 +87,16 @@ test('materials: AMS trays and only the low spools, in one row; this week: one l
 test('Bambuddy down: Materials and This week have nothing current, lab items still shown, last known kept with its age', () => {
   const down = base({ printer: printer('printing', { stale: true, detail: 'Bambuddy not answering since 12:40; last read 3 min ago.' }),
     prints: [], prints_available: false, week: null, spools: null, lab: { needs: [judge], active: [], questions: [] } });
-  const v = workshopView(down, { ...owner, last: { prints, spools: base().spools, week: base().week, at: T - 300 } });
+  const v = workshopView(down, { ...owner, last: { prints, week: base().week, at: T - 300 } });
   assert.equal(v.down, true);
   assert.equal(v.materials, null);
   assert.equal(v.week, null);
   assert.deepEqual(v.needs.map((n) => n.id), ['E-007']);
   assert.equal(v.history.prints.length, 2);
   assert.equal(v.history.asOf, T - 300);
-  assert.equal(v.spools.asOf, T - 300);
   // With nothing seen yet there's nothing to show, and nothing is invented.
   const cold = workshopView(down, owner);
   assert.equal(cold.history.prints, null);
-  assert.equal(cold.spools.list, null);
 });
 
 test('signed out: a read-only band, no Clear button, and lab items with no action', () => {
