@@ -1223,5 +1223,5 @@ Changes to this baseline after it was frozen. Each one is reviewed on its own an
   (`2026-11-29-amendment-a40-home-sentence-first.md`): Home drew a plate, a five-lane band, a Needs you list and a
   five-row Systems rack at similar weight, so nothing was first. The sentence is the one large element; Needs you follows as
   plain rows in the source's own words; Today draws only what the hub can date; Systems that are fine fold into one line
-  and a disclosure, and one that is not fine is a Need. Builds A39 D1-D3 on Home; no new token. D1-D4 as recommended.
-  Proposed 29 Nov 2026; approved when merged. Amends A8 D2-D3 and A37.
+  and a disclosure, and one that is not fine is a Need. Builds A39 D1-D3 on Home; no new token. D1-D7 as recommended.
+  Proposed 29 Nov 2026; approved when merged. Amends A8 D2-D3 and A37 (and A34 where it places Today on Home).

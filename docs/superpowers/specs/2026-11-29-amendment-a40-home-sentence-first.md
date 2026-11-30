@@ -1,9 +1,10 @@
 # Amendment A40: Home opens with one sentence, then what needs you, then the day; healthy systems fold into one line
 
-Date: 2026-11-29 · Status: **proposed** (approved when the owner merges this PR; D1-D4 as recommended) · Amends:
+Date: 2026-11-29 · Status: **proposed** (approved when the owner merges this PR; D1-D7 as recommended) · Amends:
 - **A8** (`2026-11-05-amendment-a8-home-dashboard.md`): D2 (Needs you beside the rack) and D3 (Systems is a rack) change;
   D1 (Today is the hero) is kept but narrowed to what the hub can date; D4 (readouts) is kept.
 - **A37** (the spoken readout): the sentence stays the page's `<h1>` and becomes its one large element.
+- **A34** (only where it places Today on Home, as the Home review reports; unverified): D5.
 - **A39** (`2026-11-29-amendment-a39-one-place-per-fact.md`): D1-D3 are built here, not separately.
 
 Read on 29 Nov 2026: pi-hub at `4bd26ad`, appliance-ui 2.39.0, live hub state at 9:13 PM. Evidence: the owner asked for a
@@ -56,6 +57,22 @@ is fine: internet, ad blocking, backups, …") and an "All systems" disclosure l
 system that is not fine is a Need (D2) and is not repeated in the line. *Alternative:* keep the rack and drop only the
 printer row (A39 D1 alone).
 
+**D5. Where Today sits.** *Recommended:* beside Needs you on wide screens and directly after it on a phone (the prototype's
+order), so on a phone it starts below the asks and not two screens down. A8 and DESIGN.md put the band on top as the hero;
+the Home session's review reports that A34 puts it last, which I have not verified. This amendment makes the sentence the
+hero (D1) and the band second, and supersedes both placements for Home. *Alternative:* keep the band on top and the sentence
+above it (two heroes).
+
+**D6. The Ask the Assistant block and weather.** *Recommended:* drop the block from Home's body, because the page head
+already has the Ask button and the block leaves the left column half empty at 1440 px; draw weather once, as a clause in
+the sentence's second line when it is notable (rain, a freeze) and in the "All systems" list otherwise, not at the bottom
+and again in "other things are fine". *Alternative:* keep both where they are.
+
+**D7. Wording of a lab ask.** *Recommended:* the reason shown on Home is the source's own (A39 D3), but E-028's reason is
+print-lab's guard text passed through `hub/needs.py:123` (`n.get("why")`). Pi Hub already passes a separate `more` field.
+The plain-language reason should be written in print-lab's `why`, with the guard's detail moved to `more`; that is a change
+in the print-lab repo, ordered before this one. Until then Home shows the clipped `why` as it does now.
+
 ## Acceptance
 
 - At 390 px the first screen shows the sentence, the printer line and the first ask, with no other block above them.
@@ -69,6 +86,7 @@ printer row (A39 D1 alone).
 
 ## Not measured
 
+- The carry-over items from the Home review behind #384 that this does not decide: the "This week" row's lamp, the X2D lamp after a failed refresh, the "Isn't answering since" line not naming its source, a disclosure summary with a mark for a ruled row and an "ok on bar" contrast row (both kit gaps, appliance-ui), and `home-dashboard.js` at about 790 of 800 lines.
 - Light theme and widths above a phone: the prototype was looked at at 390 px, dark and light not both.
 - The wall, desk and iPad layouts and Local AI's Home.
 - Whether the owner reads the ruler or ignores it: the band is kept on the owner's earlier "Today is the hero" decision.
