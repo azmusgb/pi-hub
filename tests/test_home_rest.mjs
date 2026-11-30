@@ -222,3 +222,29 @@ test("sentence case: nothing in Home's stylesheet or words draws capitals or an 
     assert.equal((src.match(/toUpperCase/g) || []).length, (src.match(/charAt\(0\)\.toUpperCase/g) || []).length, `${file}: only a first letter is capitalised`);
   }
 });
+
+// UI review finding 6: a row says its state once ("Windows PC | On | The PC is on" said it twice). The record's own line
+// stays only when it carries a figure the state word doesn't.
+test("an All systems row says one state word, and the record's line only when it has a figure", () => {
+  const rows = Object.fromEntries(systemRows(FINE).map((r) => [r.id, r]));
+  assert.deepEqual([rows.pc.word, rows.pc.detail], ["On", ""], "'The PC is on' repeats 'On'");
+  assert.deepEqual([rows.local_ai.word, rows.local_ai.detail], ["Ready", ""]);
+  assert.deepEqual([rows.internet.word, rows.internet.detail], ["Fine", ""], "'Internet OK' has no figure");
+  assert.equal(rows.adguard.detail, "Blocking ads: 6383 of 20184 today", "a figure stays");
+  assert.equal(rows.backups.detail, "Backed up: Pi 18 h ago, Mac 20 h ago");
+  assert.equal(rows.weather.detail, "53° Light rain, high 62°");
+  const env = install();
+  try {
+    const host = env.document.createElement("div");
+    drawRest(host, FINE, new Set());
+    const pc = host.querySelector('[data-row="pc"]');
+    assert.equal(pc.querySelector(".hd-sys__detail"), null);
+    assert.equal(text(pc), "Windows PCOn");
+  } finally { env.uninstall(); }
+});
+
+test("a state chosen on purpose is still said in the record's own words when its line has no figure", () => {
+  const rows = systemRows([{ id: "internet", state: "ok", severity: "ok" }, { id: "adguard", state: "paused", severity: "attention", headline: "Ad blocking paused" }]);
+  assert.equal(rows[1].detail, "", "the row says Paused once");
+  assert.equal(restSentence(rows), "Fine: internet. Ad blocking paused.", "the sentence keeps the words");
+});

@@ -23,6 +23,10 @@ const PRINTER_WORD = { printing: "Printing", paused: "Paused", finished: "Finish
 // A record's own state, in words: "up_to_date" is "Up to date", "ok" is "Fine".
 const said = (state) => (state === "ok" ? "Fine" : typeof state === "string" && state ? state.charAt(0).toUpperCase() + state.slice(1).replace(/_/g, " ") : "Not reported");
 
+// The record's own line, only when it carries a figure the state word doesn't ("Backed up: Pi 18 h ago"); "The PC is on"
+// next to "On" says it twice.
+const figure = (line) => (typeof line === "string" && /\d/.test(line) ? line : "");
+
 // One row per record the list shows (the deploy records are Today's marks and the Versions page): `tone` is what was read
 // (ok, warn, bad, unknown), `word` the state in words, `detail` the record's own line (none for the printer, whose readings
 // are said once, in Home's sentence), `covered` when a Need already says it. A stale record is unknown, with its age.
@@ -31,10 +35,10 @@ export function systemRows(records, covered = new Set()) {
   return records.filter((r) => typeof r?.id === "string" && !r.id.startsWith("release:")).map((r) => {
     const tone = r.stale ? "unknown" : recordTone(r.severity);
     const old = r.stale && Number.isFinite(r.as_of) ? `Last read ${clockTime(r.as_of)}.` : "";
-    return { id: r.id, name: RECORD_LABELS[r.id] || r.id, state: r.state, tone, covered: covered.has(r.id), href: recordPath(r.id),
+    return { id: r.id, name: RECORD_LABELS[r.id] || r.id, state: r.state, line: r.id === "printer" ? "" : r.headline || "", tone, covered: covered.has(r.id), href: recordPath(r.id),
       live: r.id === "printer" && r.state === "printing" && tone === "ok",
       word: tone === "unknown" ? "Not reported" : r.id === "printer" ? (PRINTER_WORD[r.state] || said(r.state)) : said(r.state),
-      detail: covered.has(r.id) ? "Under Needs you." : r.id === "printer" ? old : tone === "unknown" ? old : (r.headline || "") };
+      detail: covered.has(r.id) ? "Under Needs you." : r.id === "printer" ? old : tone === "unknown" ? old : figure(r.headline) };
   });
 }
 
@@ -55,7 +59,7 @@ export function restSentence(rows, { stale = false } = {}) {
   const fine = open.filter((r) => r.tone === "ok" && !NOT_NAMED.has(r.id)).sort((a, b) => rank(a) - rank(b));
   const named = fine.slice(0, NAMES_MAX).map((r) => SHORT[r.id] || r.name);
   const more = fine.length - named.length;
-  const chosen = open.filter((r) => r.tone === "warn" || r.tone === "bad").map((r) => r.detail.replace(/\.$/, "") || r.name);
+  const chosen = open.filter((r) => r.tone === "warn" || r.tone === "bad").map((r) => r.line.replace(/\.$/, "") || r.name);
   const lost = unreported(open).map((r) => SHORT[r.id] || r.name);
   const unread = lost.length > NAMES_MAX ? [...lost.slice(0, NAMES_MAX), `${lost.length - NAMES_MAX} more`] : lost;
   const lead = stale ? "Couldn't refresh. Fine when last read" : chosen.length || unread.length ? "Fine" : "Everything else is fine";
