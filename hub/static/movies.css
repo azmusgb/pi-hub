@@ -6,7 +6,7 @@
 /* ---------- Poster ---------- */
 /* The artwork, then the title and year under it in the theme's colours: no words over the photo (A10 plan decision 15). */
 .poster-card {
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; align-content: start; color: inherit; text-decoration: none;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-s-2); align-content: start; color: inherit; text-decoration: none;
   border-radius: var(--ui-r-4);
 }
 .poster-card .poster-art {
@@ -21,10 +21,10 @@
   color: var(--ui-text); font-size: .9375rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.2;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
-.poster-sub { display: block; font-size: var(--ui-fs-2); margin-top: .15rem; }
+.poster-sub { display: block; font-size: var(--ui-fs-2); margin-top: var(--ui-s-1); }
 .poster-badge {
   position: absolute; top: .75rem; left: .75rem; z-index: 1;
-  padding: .2rem .55rem; border-radius: var(--ui-r-pill);
+  padding: var(--ui-s-1) var(--ui-s-2); border-radius: var(--ui-r-pill);
   background: rgba(0,0,0,.55); color: #fff;
   font-size: var(--ui-fs-1); font-weight: 700; letter-spacing: .04em;
   backdrop-filter: blur(6px);
@@ -78,7 +78,7 @@
   .poster-meta {
     position: static;
     color: #000;
-    margin-top: .35rem;
+    margin-top: var(--ui-s-1);
   }
   .poster-title {
     color: #000;
@@ -112,11 +112,11 @@
 
 /* Movies */
 .search input { font-size: 1.05rem; padding-left: var(--ui-s-4); }
-.row-section .section-title { margin-bottom: 0.7rem; }
-.shelf { list-style: none; margin: 0; padding: 0 0 0.4rem; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(118px, 148px); gap: 0.85rem; overflow-x: auto; scroll-snap-type: x proximity; }
+.row-section .section-title { margin-bottom: var(--ui-s-3); }
+.shelf { list-style: none; margin: 0; padding: 0 0 var(--ui-s-2); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(118px, 148px); gap: var(--ui-s-3); overflow-x: auto; scroll-snap-type: x proximity; }
 .results .shelf { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); overflow: visible; }
 .poster { scroll-snap-align: start; }
-.poster a { display: grid; gap: 0.3rem; color: var(--ui-text); text-decoration: none; }
+.poster a { display: grid; gap: var(--ui-s-1); color: var(--ui-text); text-decoration: none; }
 .poster-art { position: relative; aspect-ratio: 2 / 3; border-radius: 12px; overflow: hidden; background: var(--ui-surface-2); border: 1px solid var(--ui-line-2); }
 .poster-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .poster-bar { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 4px; border-radius: var(--ui-r-pill); background: var(--ui-backdrop); overflow: hidden; }
@@ -138,7 +138,7 @@
   position: absolute;
   bottom: 1rem;
   right: .5rem;
-  padding: .2rem .55rem;
+  padding: var(--ui-s-1) var(--ui-s-2);
   border-radius: var(--ui-r-pill);
   background: rgba(0,0,0,.75);
   color: #fff;
@@ -248,9 +248,9 @@
   position: relative;
   z-index: 2;
   display: grid;
-  gap: .35rem;
+  gap: var(--ui-s-1);
   justify-items: start;
-  padding: 1.75rem var(--ui-s-6);
+  padding: var(--ui-s-5) var(--ui-s-6);
   max-width: 60%;
   color: #fff;
 }
@@ -301,7 +301,7 @@
 
 .movie-hero-go {
   text-decoration: none;
-  margin-top: .3rem;
+  margin-top: var(--ui-s-1);
   display: inline-flex;
   align-items: center;
   color: var(--ui-on-accent);
@@ -311,7 +311,7 @@
 /* The hero's height and text column follow its own width (A10). */
 .movie-hero { container: hero / inline-size; min-height: clamp(240px, 26vw, 360px); }
 @container hero (max-width: 45rem) {
-  .movie-hero-body { max-width: 100%; padding: 1.25rem; }
+  .movie-hero-body { max-width: 100%; padding: var(--ui-s-4); }
 }
 
 /* Movie night */
@@ -334,7 +334,7 @@
 .mn-pick {
   display: grid;
   grid-template-columns: 160px 1fr;
-  gap: 1.25rem;
+  gap: var(--ui-s-4);
   align-items: start;
   margin-top: var(--ui-s-4);
   padding: var(--ui-s-4);
@@ -427,7 +427,7 @@
   margin: var(--ui-s-3) 0;
   display: flex;
   flex-direction: column;
-  gap: .35rem;
+  gap: var(--ui-s-1);
 }
 .people-bars > li {
   display: flex;
@@ -438,8 +438,8 @@
 
 /* ---------- Section eyebrow with fading rule ---------- */
 .eyebrow-section {
-  display: flex; align-items: center; gap: .9rem;
-  margin: 2.25rem 0 1.1rem;
+  display: flex; align-items: center; gap: var(--ui-s-4);
+  margin: var(--ui-s-6) 0 var(--ui-s-4);
 }
 .eyebrow-section > h2,
 .eyebrow-section > h3 {
@@ -461,7 +461,7 @@
   font-family: var(--ui-mono);
   font-size: var(--ui-fs-1);
   color: var(--ui-muted);
-  padding: .1rem .45rem;
+  padding: var(--ui-s-1) var(--ui-s-2);
   border: 1px solid var(--ui-line);
   border-radius: var(--ui-r-1);
 }
@@ -472,7 +472,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--ui-s-3);
-  margin: var(--ui-s-2) 0 1.25rem;
+  margin: var(--ui-s-2) 0 var(--ui-s-4);
   padding: var(--ui-s-1) 0;
 }
 
@@ -500,8 +500,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .65rem;
-  margin-bottom: 1.25rem;
+  gap: var(--ui-s-3);
+  margin-bottom: var(--ui-s-4);
   padding: var(--ui-s-3) var(--ui-s-4);
   background: var(--ui-surface);
   border: 1px solid var(--ui-line);
@@ -516,7 +516,7 @@
 .catalog-filter-input {
   width: 100%;
   font-size: var(--ui-fs-3);
-  padding: var(--ui-s-2) .85rem;
+  padding: var(--ui-s-2) var(--ui-s-3);
   border-radius: var(--ui-r-4);
   border: 1px solid var(--ui-line-2);
   background: var(--ui-surface);
@@ -526,7 +526,7 @@
 .catalog-select {
   font-size: var(--ui-fs-2);
   font-weight: 500;
-  padding: var(--ui-s-2) .85rem;
+  padding: var(--ui-s-2) var(--ui-s-3);
   border-radius: var(--ui-r-4);
   border: 1px solid var(--ui-line-2);
   background: var(--ui-surface);
@@ -545,7 +545,7 @@
 .catalog-actions {
   display: flex;
   justify-content: center;
-  margin-top: 1.75rem;
+  margin-top: var(--ui-s-5);
 }
 
 .catalog-more-btn {
@@ -555,7 +555,7 @@
 /* Movie night genre selector */
 .mn-genre-select {
   font-size: var(--ui-fs-2);
-  padding: .45rem var(--ui-s-3);
+  padding: var(--ui-s-2) var(--ui-s-3);
   border-radius: var(--ui-r-4);
   border: 1px solid var(--ui-line-2);
   background: var(--ui-surface);
@@ -571,7 +571,7 @@
   z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: .3rem;
+  gap: var(--ui-s-1);
   align-items: flex-start;
   pointer-events: none;
 }
@@ -585,7 +585,7 @@
   border: 1px solid rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  padding: .2rem var(--ui-s-2);
+  padding: var(--ui-s-1) var(--ui-s-2);
 }
 
 .poster-badge.poster-rating {
@@ -596,7 +596,7 @@
 .poster-badge.poster-cert {
   color: #f8fafc;
   font-size: var(--ui-fs-1);
-  padding: .15rem .45rem;
+  padding: var(--ui-s-1) var(--ui-s-2);
   text-transform: uppercase;
 }
 

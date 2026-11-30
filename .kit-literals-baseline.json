@@ -80,7 +80,6 @@
     "hub/static/movies.css": {
       "colour": 21,
       "type": 8,
-      "space": 28,
       "radius": 2,
       "motion": 2,
       "layer": 4
