@@ -237,7 +237,7 @@ test("the hint under Today is hidden while Today is down, and returns when Today
     k.hd.detail.textContent = "X2D: Clip, 9:00 AM";  // what a pointed mark said
     draw(null);
     assert.equal(k.hd.detail.hidden, true, "nor does an earlier mark's line stay under a ruler that is down");
-    assert.match(text(k.hd.detail), /^Tap, point at/, "and it asks again");
+    assert.match(text(k.hd.detail), /^Select a mark/, "and it asks again");
     draw(withMarks([RUN]));
     failed(k.state);  // a failed refresh keeps Today as drawn, and its line with it
     assert.equal(k.hd.detail.hidden, false);

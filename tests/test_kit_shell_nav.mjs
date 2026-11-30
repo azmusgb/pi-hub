@@ -228,7 +228,8 @@ test('Home leads with Needs you, then Today, then what is fine; the head holds t
     assert.doesNotMatch(text(state.hd.needs), /Nothing needs you/);
     // it answers with nothing: that is the only time the page says so
     renderDashboard(state, { today: null, records: [], needs: { count: 0, items: [], unread: [] } }, () => {});
-    assert.match(text(state.hd.needs), /Nothing needs you right now/);
+    assert.equal(text(state.hd.needs), "", "the sentence says so; the column draws nothing");
+    assert.equal(state.hd.needsSection.hidden, true);
   } finally { env.uninstall(); }
   const now = read('hub/static/js/now.js');
   assert.match(now, /state\.root\.append\(state\.dash\);/, 'the page: the dashboard alone');

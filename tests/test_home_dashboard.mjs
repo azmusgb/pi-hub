@@ -143,7 +143,8 @@ test("Needs you never says all clear when its sources didn't answer, and has no 
     assert.match(text(state.hd.needs), /E-026: Send it/);
     assert.match(text(state.hd.needs), /Pi Hub's record list isn't answering/);
     renderDashboard(state, { today: null, records: [], needs: { count: 0, unread: [], items: [] } }, () => {});
-    assert.match(text(state.hd.needs), /Nothing needs you right now/);
+    assert.equal(text(state.hd.needs), "", "it answers with nothing: the sentence says so, the column draws nothing");
+    assert.equal(state.hd.needsSection.hidden, true);
   } finally { k.done(); }
 });
 
@@ -169,7 +170,8 @@ test("Needs you names a source the hub couldn't read, and never says nothing nee
     assert.match(text(state.hd.needs), /Couldn't check Local AI or Print lab\. Pi Hub's record list isn't answering\. It will keep trying\./);
     for (const unread of [[], undefined, "Local AI"]) {  // nothing unread, or not a list: the hub read all it has
       renderDashboard(state, { today: null, records: [], needs: { count: 0, items: [], unread } }, () => {});
-      assert.match(text(state.hd.needs), /^Nothing needs you right now\.$/);
+      assert.equal(text(state.hd.needs), "");
+      assert.equal(state.hd.needsSection.hidden, true);
     }
   } finally { k.done(); }
 });
@@ -203,11 +205,11 @@ test("A36 D6/D7: Home counts asks only, collapses Heads up by default, and shows
     // The ask row carries its Details disclosure for `more` (A37 R5)
     assert.equal(text(state.hd.needs.querySelector(".ui-need__more")), "outer_wall_mm: required");
 
-    // No asks and 2 heads up: "Nothing needs you right now." still shows above the collapsed Heads up line (A36 D7)
+    // No asks and 2 heads up: the collapsed Heads up line stands alone; the sentence says nothing needs you (A36 D7, A40 calm)
     const onlyHeadsUp = { count: 0, heads_up_count: 2, unread: [], items: items.slice(1) };
     renderDashboard(state, { today: null, records: [], needs: onlyHeadsUp }, () => {});
     assert.equal(problemsBadge(onlyHeadsUp, state.probs).count, 0);
-    assert.match(text(state.hd.needs.querySelector(".ui-needs__empty")), /^Nothing needs you right now\.$/);
+    assert.equal(state.hd.needs.querySelector(".ui-needs__empty"), null, "no calm line above it: the sentence says it");
     assert.ok(state.hd.needs.querySelector("details.hd-heads-up"));
   } finally { k.done(); }
 });

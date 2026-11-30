@@ -49,7 +49,8 @@ test("a caller who isn't the owner gets no decisions key, and Home draws nothing
     k.draw(needs(undefined));
     assert.equal(k.group(), null);
     assert.equal(k.state.hd.decisions.hidden, true, "no empty slot either");
-    assert.match(text(k.state.hd.needs), /^Nothing needs you right now\.$/);
+    assert.equal(text(k.state.hd.needs), "", "nothing to say there");
+    assert.equal(k.state.hd.needsSection.hidden, true);
     k.draw(null);  // a failed read, never having been shown decisions: no hint that any exist
     assert.equal(k.group(), null);
   } finally { k.done(); }
@@ -78,7 +79,8 @@ test("open decisions and no conditions: Needs you doesn't also say nothing needs
     k.draw(owner([]));  // none open: nothing drawn, no empty group
     assert.equal(k.group(), null);
     assert.equal(k.state.hd.decisions.hidden, true);
-    assert.match(text(k.state.hd.needs), /Nothing needs you right now/);
+    assert.equal(text(k.state.hd.needs), "");
+    assert.equal(k.state.hd.needsSection.hidden, true);
   } finally { k.done(); }
 });
 
