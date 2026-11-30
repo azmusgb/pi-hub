@@ -63,7 +63,7 @@ export function restSentence(rows, { stale = false } = {}) {
   const chosen = open.filter((r) => r.tone === "warn" || r.tone === "bad").map((r) => r.line.replace(/\.$/, "") || r.name);
   const lost = unreported(open).map((r) => SHORT[r.id] || r.name);
   const unread = lost.length > NAMES_MAX ? [...lost.slice(0, NAMES_MAX), `${lost.length - NAMES_MAX} more`] : lost;
-  const lead = stale ? "Couldn't refresh. Fine when last read" : chosen.length || unread.length ? "Fine" : "Everything else is fine";
+  const lead = stale ? "Fine when last read" : chosen.length || unread.length ? "Fine" : "Everything else is fine";
   return [named.length ? `${lead}: ${list(more > 0 ? [...named, `${more} more`] : named)}.` : "",
     ...chosen.map((c) => `${c}.`), unread.length ? `Not reported: ${list(unread)}.` : ""].filter(Boolean).join(" ");
 }

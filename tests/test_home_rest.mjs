@@ -184,7 +184,7 @@ test("a failed refresh after a good load: no lamp keeps its live look, and none 
     assert.equal(state.hd.rest.querySelectorAll(".ui-chip--live").length, 0, "no live halo");
     assert.equal(state.hd.rest.querySelectorAll(".ui-chip--ok").length, 0, "nothing says fine");
     assert.equal(state.hd.rest.querySelectorAll(".ui-chip--unknown").length, state.hd.rest.querySelectorAll(".hd-sys li").length, "every lamp is unknown");
-    assert.match(text(state.hd.rest.querySelector(".hd-rest__line")), /^Couldn't refresh\. Fine when last read: internet/);
+    assert.match(text(state.hd.rest.querySelector(".hd-rest__line")), /^Fine when last read: internet/);
     assert.match(text(state.hd.rest.querySelector(".hd-sys li")), /Not current/);
     assert.match(text(state.hd.rest.querySelector(".hd-sys li")), /Last read: fine/);
     failed(state);  // a second miss changes nothing more
@@ -193,7 +193,7 @@ test("a failed refresh after a good load: no lamp keeps its live look, and none 
     renderDashboard(state, { today: null, records: FINE, needs: NEEDS, now: { printer } }, () => {});
     assert.equal(state.hd.root.dataset.read, undefined);
     assert.equal(state.hd.rest.querySelectorAll(".ui-chip--live").length, 1);
-    assert.doesNotMatch(text(state.hd.rest), /Couldn't refresh/);
+    assert.doesNotMatch(text(state.hd.rest), /when last read/);
   } finally { env.uninstall(); }
 });
 

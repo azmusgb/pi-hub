@@ -165,9 +165,9 @@ for (const [width, height] of [[390, 844], [1024, 1366], [1440, 900]]) {
   await page.waitForFunction(() => document.querySelector('.hd')?.dataset.read === 'failed', null, { timeout: 25000 }).catch(() => bad('Home never marked the failed refresh'));
   const after = await live();
   if (after.live || after.ok) bad(`after the failed read ${after.live} lamps are live and ${after.ok} say fine`);
-  if (!/^Couldn't refresh/.test(after.line)) bad(`the fine line says ${JSON.stringify(after.line)}`);
+  if (!/^Fine when last read/.test(after.line)) bad(`the fine line says ${JSON.stringify(after.line)}`);
   const day = await page.evaluate(() => ({ note: document.querySelector('.hd-day__note')?.textContent || '', hidden: document.querySelector('.hd-day__note')?.hidden }));
-  if (day.hidden || !/^Couldn't refresh\. This is the day as last read\.$/.test(day.note)) bad(`Today after the failed read says ${JSON.stringify(day)}`);
+  if (day.hidden || !/^This is the day as last read\.$/.test(day.note)) bad(`Today after the failed read says ${JSON.stringify(day)}`);
   await page.screenshot({ path: `${OUT}home-say-failed-refresh-390-dark.png`, fullPage: true });
   await ctx.close();
 }

@@ -77,13 +77,13 @@ test("after a failed refresh the empty Needs you list says it is earlier informa
     assert.equal(h.hd.note.hidden, true, "a current day carries no note");
     dashboardUnread(h.state, () => {});
     assert.doesNotMatch(text(h.hd.needs), /Nothing needs you/, "no calm claim after a miss");
-    assert.match(text(h.hd.needs), /^Couldn't refresh\. Nothing needed you when last read\.$/);
+    assert.match(text(h.hd.needs), /^Nothing needed you when last read\.$/);
     assert.equal(h.hd.note.hidden, false);
-    assert.match(text(h.hd.note), /^Couldn't refresh\. This is the day as last read\.$/);
+    assert.match(text(h.hd.note), /^This is the day as last read\.$/);
     assert.ok(h.hd.root.querySelector(".hd-ruler"), "the ruler stays");
     renderDashboard(h.state, { today: DAY, records, needs: NEEDS0, now: {} }, () => {});
     assert.equal(h.hd.note.hidden, true, "a good read clears the note");
-    assert.doesNotMatch(text(h.hd.needs), /Couldn't refresh/);
+    assert.doesNotMatch(text(h.hd.needs), /when last read/);
   } finally { h.done(); }
 });
 
@@ -94,7 +94,7 @@ test("after a failed refresh a list with asks keeps them, and one with only head
     const heads = { id: "pi:Weather", source: "Pi Hub", tone: "warn", kind: "heads_up", title: "Weather", detail: "Wind advisory", record: "weather" };
     renderDashboard(h.state, { today: null, records: [], needs: { count: 0, heads_up_count: 1, unread: [], items: [heads] }, now: {} }, () => {});
     dashboardUnread(h.state, () => {});
-    assert.match(text(h.hd.needs), /Couldn't refresh\. Nothing needed you when last read\./);
+    assert.match(text(h.hd.needs), /Nothing needed you when last read\./);
     assert.ok(h.hd.needs.querySelector("details.hd-heads-up"), "the heads-up line is kept");
     const ask = { id: "a", kind: "ask", tone: "warn", title: "First ask", link: "/workshop" };
     renderDashboard(h.state, { today: null, records: [], needs: { count: 1, items: [ask], unread: [] }, now: {} }, () => {});
@@ -179,7 +179,7 @@ test("calm: the Needs you section is not drawn, Today takes the width, and it re
     assert.equal(h.hd.needsSection.hidden, true);
     dashboardUnread(h.state, () => {});
     assert.equal(h.hd.needsSection.hidden, false, "a failed refresh says so where Needs you was");
-    assert.match(text(h.hd.needs), /^Couldn't refresh\. Nothing needed you when last read\.$/);
+    assert.match(text(h.hd.needs), /^Nothing needed you when last read\.$/);
     assert.equal(h.hd.root.classList.contains("hd--calm"), false);
   } finally { h.done(); }
 });

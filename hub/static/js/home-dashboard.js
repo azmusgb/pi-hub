@@ -13,8 +13,8 @@ import { coveredIds, drawRest, systemRows, unreported } from "./home-rest.js";
 import { mergeProblems, renderProblems } from "./control-room.js";
 import { tint } from "./home-motion.js";
 
-const EARLIER_NEEDS = "Couldn't refresh. Nothing needed you when last read.";
-const EARLIER_DAY = "Couldn't refresh. This is the day as last read.";
+const EARLIER_NEEDS = "Nothing needed you when last read.";
+const EARLIER_DAY = "This is the day as last read.";
 const HEADS_NAMED = 3;  // the Heads up line names this many conditions, then an ellipsis
 const PROMPT = "Select a mark to see what it was.";
 

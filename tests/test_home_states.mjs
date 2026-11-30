@@ -66,7 +66,7 @@ test("the hub unreachable after a good load: the sections stay as drawn, the dec
     assert.doesNotMatch(text(k.hd.root), /isn't answering/, "nothing is redrawn as down");
     assert.equal(k.hd.decisions.querySelectorAll(".ui-decision").length, 1, "the decision stays");
     assert.equal(k.hd.decisions.querySelector(".ui-decisions__status").dataset.kind, "stale", "marked not current");
-    assert.match(text(k.hd.rest), /Couldn't refresh/, "and the systems say they are not current (test_home_rest.mjs: no lamp keeps its look)");
+    assert.match(text(k.hd.rest), /Fine when last read.*Not current/s, "and the systems say they are not current (test_home_rest.mjs: no lamp keeps its look)");
     failed(k.state);  // a second miss changes nothing more
     assert.equal(text(k.hd.needs), before.needs);
   } finally { k.done(); }
