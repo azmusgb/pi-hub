@@ -55,7 +55,9 @@ export function printerNote(card, nowTs) {
   return h("p", { class: "hd-printer-note ui-notice ui-notice--warn", role: "status" }, [`X2D: ${sourceDown(source)}.`, lastReading(card, nowTs)].filter(Boolean).join(" "));
 }
 
-const conditionTitle = (p) => (p?.source === "Pi Hub" && typeof p.detail === "string" && p.detail.trim()
+// A condition in a few words: the hub's own items are titled by the thing ("Raspberry Pi") and say the condition first
+// in their detail ("Pi 72 °C. …"); any other item's title is the condition. Home's sentence and its Heads up line.
+export const conditionTitle = (p) => (p?.source === "Pi Hub" && typeof p.detail === "string" && p.detail.trim()
   ? p.detail.split(". ")[0].trim() : typeof p?.title === "string" ? p.title.trim() : "");
 
 // What Home hands ApplianceSay.compose (A37 R2, R3): the asks count equals the ask rows Home drew; part unread names

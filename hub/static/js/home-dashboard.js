@@ -8,7 +8,7 @@ import { printerButtons } from "./printer-actions.js";
 import { jobTitle } from "./printer-reading.js";
 import { phrase, printLabUrl, resolveLink, sourceDown } from "./sections.js";
 import { couldntCheck } from "./wording.js";
-import { RECORDS, homePlateShown, homePrinterCard, homeReading, printerNote, sayHome } from "./home-reading.js";
+import { RECORDS, conditionTitle, homePlateShown, homePrinterCard, homeReading, printerNote, sayHome } from "./home-reading.js";
 export { homePlateShown, homePrinterCard, homeReading, sayHome };
 import { decisionsState, drawDecisions } from "./home-decisions.js";
 import { RECORD_LABELS, actionNames, mergeProblems, printerNow, recordPath, recordTone, renderProblems,
@@ -58,7 +58,8 @@ export function bandLayout(day, width, fs = 16) {
   const step = [1, 2, 3, 6].find((s) => s * 3600 / span * track >= room) || 6;
   const LABEL_W = 3.75 * fs;  // the widest label, so one at either end stays inside the band
   // Now's label, and an hour label's extent, from generous character widths of the labels' 0.75em type: Now is set in
-  // 800 weight and draws about 0.74em a character, an hour label about 0.62em (Archivo, measured in Chromium).
+  // 700 weight (measured at the font's heaviest: about 0.74em a character), an hour label about 0.62em (Archivo,
+  // measured in Chromium).
   const textW = (s) => s.length * 0.5 * fs;
   const NOW_W = 3 * 0.6 * fs;
   const nowLabelEnd = nowX + 6 + NOW_W > W;
@@ -292,6 +293,8 @@ export function drawDial(host, day, width, fs = 16, onMark) {
     // a 44 px target at the mark's middle, so the mark measures as one (taps are matched by dialHit on the whole dial)
     const mid = (m.a0 + m.a1) / 2;
     svg("circle", { cx: L.c + ring.r * Math.cos(mid), cy: L.c + ring.r * Math.sin(mid), r: 22, class: "hd-dial__hit" }, g);
+    // The running print's live halo (the kit's ui-chip--live), under the lit halo: still, so it shows without motion.
+    if (m.kind === "run") svg("path", { d: arcPath(L, ring.r, m.a0, m.a1), "stroke-width": L.ring + 6, class: "hd-dial__live" }, g);
     svg("path", { d: arcPath(L, ring.r, m.a0, m.a1), "stroke-width": L.ring + 6, class: "hd-dial__halo" }, g);
     if (m.ghost && m.ghost.a1 > m.ghost.a0) svg("path", { d: arcPath(L, ring.r, m.ghost.a0, m.ghost.a1), "stroke-width": L.ring * 0.6, class: "hd-dial__ghost" }, g);
     svg("path", { d: arcPath(L, ring.r, m.a0, m.a1), "stroke-width": L.ring, class: `hd-dial__fill hd-k-${m.kind}` }, g);
@@ -325,7 +328,7 @@ export function drawDial(host, day, width, fs = 16, onMark) {
 // Each count's words: [before, the short label a phone shows (A9 D2), after], plural then singular. The words around it
 // stay for screen readers.
 const COUNTS = [["finished", ["prints ", "finished", ""], ["print ", "finished", ""], "ok"], ["failed", ["", "failed", ""], null, "bad"],
-  ["power", ["", "power dips", ""], ["", "power dip", ""], "warn"], ["updates", ["", "updates", " shipped"], ["", "update", " shipped"], "run"]];
+  ["power", ["", "power dips", ""], ["", "power dip", ""], "warn"], ["updates", ["", "updates", " shipped"], ["", "update", " shipped"], "deployed"]];
 
 // A count takes its band colour only when there is something to count: a red or amber zero reads as a fault
 // (Faceplate F3, status colours for status only). A zero or unknown count is plain text ("none").
@@ -399,7 +402,7 @@ const NET_WORD = {
 };
 
 // The rack as plain data (pure, tested): each row's lamp, name, state in words, one-line detail, optional figure and
-// link. While Home's plate shows the printer, the X2D row drops its figure (A37 R4, R6).
+// link. While Home's plate shows the printer, the X2D row drops its figure and every reading the plate shows (A37 R4, R6).
 export function rackRows(src) {
   const { now: d, records, pi, backups, workshop, nowTs } = src;
   const rec = (id) => (records || []).find((r) => r.id === id) || null;
@@ -425,13 +428,14 @@ export function rackRows(src) {
     const stale = pr?.stale;
     const state = !pr ? "No status yet" : stale ? `Last seen ${t(pr.as_of)}; ${sourceDown("Bambuddy")}` : (PRINTER_WORD[pr.state] || pr.headline || pr.state);
     const chip = !pr ? "No status yet" : stale ? "Last readings" : state;
-    const parts = [m?.running ? jobTitle(p.job_name || dt.job) : "",
+    // Beside the plate the row is the job alone: the plate holds the layer, temperatures, filament and AMS.
+    const parts = onPlate ? [jobTitle(p.job_name || dt.job)].filter(Boolean) : [m?.running ? jobTitle(p.job_name || dt.job) : "",
       Number.isFinite(dt.layer) && dt.layer > 0 ? `Layer ${dt.layer}${Number.isFinite(dt.total_layers) && dt.total_layers > 0 ? `/${dt.total_layers}` : ""}` : "",
       Number.isFinite(p.nozzle_temp) ? `Nozzle ${Math.round(p.nozzle_temp)}°` : "", Number.isFinite(p.bed_temp) ? `Bed ${Math.round(p.bed_temp)}°` : "",
       p.filament_type || "", Number.isFinite(p.ams_humidity) ? `AMS ${Math.round(p.ams_humidity)}%` : ""].filter(Boolean);
     const figure = !onPlate && !stale && Number.isFinite(m?.pct) && m.pct > 0 ? { value: `${m.pct}%`, note: doneNote } : null;
     rows.push({ id: "printer", name: "X2D", lamp: !pr ? "unknown" : stale ? "unknown" : pr.state === "printing" ? "run" : pr.state === "paused" ? "warn" : lampOf(pr.severity),
-      state, chip, detail: !pr ? "" : stale ? state : parts.join(", "), figure, readings,
+      state, chip, detail: !pr ? "" : stale ? state : parts.join(", "), figure, readings: onPlate ? [] : readings,
       brief: !stale && Number.isFinite(m?.pct) ? `${m.pct}%` : "", href: "/workshop", link: "Open Workshop",
       printer: pr && !stale ? { actions: actionNames(pr.actions), state: pr.state, lab: m?.lab || "", labProject: m?.labProject || "" } : null });
   }
@@ -689,11 +693,21 @@ function rescueFocus(hd) {
   hd.decisionsHadFocus = false;
 }
 
-// Home couldn't read the hub at all (now.js failed()): the decisions shown stay, marked not current.
-export function decisionsUnread(state) {
-  if (!state.hd) return;
-  showDecisions(state.hd, null, state.hd.reload);
-  rescueFocus(state.hd);
+// Home couldn't read the hub at all (now.js failed()). With nothing read yet, every section is drawn as it is when its
+// own read fails (A8 D6): its source's words in place, never a skeleton left waiting. After a good load the sections
+// stay as drawn (one missed refresh doesn't wipe the page, and the page's notice says the information is earlier); the
+// head stops stating a current reading and the decisions shown stay, marked not current (A33).
+export function dashboardUnread(state, onReload) {
+  const hd = state.hd;
+  if (!hd) return;
+  if (!hd.drawn) {
+    renderDashboard(state, { today: null, records: null, needs: null, now: null, pi: null, backups: null, workshop: null }, onReload);
+    hd.drawn = false;  // source-down words are not a reading to keep: the next failure draws them again
+    return;
+  }
+  sayHome({ page: "home", label: "Home", asks: null });
+  showDecisions(hd, null, hd.reload);
+  rescueFocus(hd);
 }
 
 // One render of everything Home read. `src` holds each route's answer, null for one that didn't answer.
@@ -707,12 +721,14 @@ export function renderDashboard(state, src, onReload) {
   if (src.today) {
     hd.day = src.today;
     hd.drawnWidth = 0;
+    hd.detail.hidden = false;
     redrawBand(state);
     hd.counts.replaceChildren(...countItems(src.today.counts).map((c) => h("li", {}, h("b", { class: `hd-meter hd-k-${c.kind}` }, c.value), tallyLabel(c))));
   } else {
     hd.day = null;
     hd.drawnWidth = 0;
     hd.plot.replaceChildren(h("p", { class: "hd-band__down" }, sourceDown("Pi Hub")));
+    hd.detail.hidden = true;  // nothing to tap, and no mark's words under a band that is down
     hd.counts.replaceChildren(...countItems().map((c) => h("li", {}, h("b", { class: `hd-meter hd-k-${c.kind}` }, c.value), tallyLabel(c))));
   }
 
@@ -735,12 +751,13 @@ export function renderDashboard(state, src, onReload) {
       ? (Array.isArray(src.needs.decisions?.open) ? (hd.asked.last?.length ?? 0) : null)
       : (!src.needs && hd.asked.owner ? null : undefined);
     sayHome(homeReading(src, { asks, headsUp, probs, decisions: ownerDecisions }));
+    // The line names the conditions (A36 D6: "2 heads up: Wind advisory, Pi warm"), in the words the sentence uses.
     const headsOpen = !!hd.needs.querySelector(".hd-heads-up")?.open;  // a refresh keeps Heads up as the owner left it
-    const headsSummary = `${headsUp.length} heads up: ${headsUp.map((p) => p.title).slice(0, 3).join(", ")}${headsUp.length > 3 ? "…" : ""}`;
+    const headsSummary = `${headsUp.length} heads up: ${headsUp.map(conditionTitle).slice(0, 3).join(", ")}${headsUp.length > 3 ? "…" : ""}`;
     hd.needs.replaceChildren(...[
       asks?.length ? renderProblems(asks, onReload) : null,
       note || (asks?.length || asked ? null : globalThis.ApplianceNeeds.renderList([])),
-      headsUp.length ? h("details", { class: "hd-heads-up", open: headsOpen || null }, h("summary", { class: "hd-heads-up__summary" }, headsSummary), renderProblems(headsUp, onReload)) : null,
+      headsUp.length ? h("details", { class: "hd-heads-up", open: headsOpen || null }, h("summary", { class: "hd-summary" }, headsSummary), renderProblems(headsUp, onReload)) : null,
     ].filter(Boolean));
     const lis = new Map([...hd.needs.querySelectorAll(".ui-need")].map((el) => [el.dataset?.key, el]));
     (probs || []).forEach((p) => {
@@ -760,10 +777,11 @@ export function renderDashboard(state, src, onReload) {
   const fine = src.records ? otherFine(src.records) : [];
   const open = !!hd.others.querySelector("details")?.open;  // a refresh keeps the list as the owner left it
   hd.others.replaceChildren(...(fine.length ? [h("details", { class: "hd-others__box", open: open || null },
-    h("summary", { class: "hd-others__summary" }, `${fine.length} other thing${fine.length === 1 ? " is" : "s are"} fine`),
+    h("summary", { class: "hd-summary" }, `${fine.length} other thing${fine.length === 1 ? " is" : "s are"} fine`),
     h("ul", { class: "hd-others__list" }, ...fine.map((r) => h("li", {},
       h("a", { href: recordPath(r.id), "data-link": true }, RECORD_LABELS[r.id] || r.id), h("span", {}, r.headline || r.state)))))] : []));
   refocus(hd, spot);
   rescueFocus(hd);
+  hd.drawn = true;  // a load has been drawn (dashboardUnread)
   return rows;
 }

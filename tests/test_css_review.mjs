@@ -51,9 +51,8 @@ test('on a phone the page strips, Search, Restart, the theme link and the Site m
 
 test("Home's disclosures and the rack's kit row links are at least 44 px targets everywhere", () => {
   const home = css('home-dashboard.css');
-  for (const sel of ['.hd-others__summary', '.hd-heads-up__summary']) {
-    assert.match(home, new RegExp(`${sel.replace('.', '\\.')} \\{[\\s\\S]*?min-height: var\\(--ui-target\\)`), sel);
-  }
+  // Both disclosures (Heads up, the other-things list) are one rule, .hd-summary.
+  assert.match(home, /\.hd-summary \{[^}]*min-height: var\(--ui-target\)/);
   assert.match(readFileSync(new URL('../hub/static/ui/components.css', import.meta.url), 'utf8'),
     /\.ui-rows--grid \.ui-row\{[^}]*min-height:calc\(var\(--ui-space\)\*14\)/);
 });
