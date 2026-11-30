@@ -1,5 +1,5 @@
 {
-  "kit": "2.38.0",
+  "kit": "2.39.0",
   "files": {
     "hub/static/ambient.css": {
       "colour": 22,
@@ -65,7 +65,7 @@
     "hub/static/lab.css": {
       "colour": 7,
       "type": 1,
-      "space": 67,
+      "space": 2,
       "shadow": 3,
       "motion": 1,
       "layer": 1
