@@ -9,7 +9,7 @@ import { decisionsState, drawDecisions } from "./home-decisions.js";
 import { RECORDS } from "./home-reading.js";
 import { dayRuler, downWords, drawRuler, markWhen, nextEvent, noDay, sweepOnce } from "./home-day.js";
 import { needMark, needTitle, needsOrder } from "./home-needs.js";
-import { coveredIds, drawRest } from "./home-rest.js";
+import { coveredIds, drawRest, systemRows, unreported } from "./home-rest.js";
 import { mergeProblems, renderProblems } from "./control-room.js";
 
 const PROMPT = "Tap, point at or tab to a mark to see what it was.";
@@ -163,7 +163,9 @@ export function renderDashboard(state, src, onReload) {
     ? (Array.isArray(src.needs.decisions?.open) ? (hd.asked.last?.length ?? 0) : null)
     : (!src.needs && hd.asked.owner ? null : undefined);
   const clause = weatherClause(src.outside?.weather);
-  const said = sayHome(homeReading(src, { asks, headsUp, probs, decisions: ownerDecisions, weather: clause }));
+  const rows = systemRows(src.records, coveredIds(probs));
+  const unseen = rows ? { count: unreported(rows).length, all: rows.length > 0 && rows.every((r) => r.tone === "unknown") } : null;
+  const said = sayHome(homeReading(src, { asks, headsUp, probs, decisions: ownerDecisions, weather: clause, quiet: unseen }));
   // The line names the conditions (A36 D6: "2 heads up: Wind advisory, Pi warm"), in the words the sentence uses.
   const headsOpen = !!hd.needs.querySelector(".hd-heads-up")?.open;  // a refresh keeps Heads up as the owner left it
   const headsSummary = `${headsUp.length} heads up: ${headsUp.map(conditionTitle).slice(0, 3).join(", ")}${headsUp.length > 3 ? "…" : ""}`;

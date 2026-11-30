@@ -31,11 +31,17 @@ export function systemRows(records, covered = new Set()) {
   return records.filter((r) => typeof r?.id === "string" && !r.id.startsWith("release:")).map((r) => {
     const tone = r.stale ? "unknown" : recordTone(r.severity);
     const old = r.stale && Number.isFinite(r.as_of) ? `Last read ${clockTime(r.as_of)}.` : "";
-    return { id: r.id, name: RECORD_LABELS[r.id] || r.id, tone, covered: covered.has(r.id), href: recordPath(r.id),
+    return { id: r.id, name: RECORD_LABELS[r.id] || r.id, state: r.state, tone, covered: covered.has(r.id), href: recordPath(r.id),
       live: r.id === "printer" && r.state === "printing" && tone === "ok",
       word: tone === "unknown" ? "Not reported" : r.id === "printer" ? (PRINTER_WORD[r.state] || said(r.state)) : said(r.state),
       detail: covered.has(r.id) ? "Under Needs you." : r.id === "printer" ? old : tone === "unknown" ? old : (r.headline || "") };
   });
+}
+
+// The rows that were not read: unknown or stale, not already a Need, and not in the printer's family or the weather (named
+// nowhere in the sentence: the printer's own notice says its source went quiet).
+export function unreported(rows) {
+  return (rows || []).filter((r) => !r.covered && r.tone === "unknown" && !NOT_NAMED.has(r.id));
 }
 
 const list = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0] || "");
@@ -50,7 +56,7 @@ export function restSentence(rows, { stale = false } = {}) {
   const named = fine.slice(0, NAMES_MAX).map((r) => SHORT[r.id] || r.name);
   const more = fine.length - named.length;
   const chosen = open.filter((r) => r.tone === "warn" || r.tone === "bad").map((r) => r.detail.replace(/\.$/, "") || r.name);
-  const lost = open.filter((r) => r.tone === "unknown" && !NOT_NAMED.has(r.id)).map((r) => SHORT[r.id] || r.name);
+  const lost = unreported(open).map((r) => SHORT[r.id] || r.name);
   const unread = lost.length > NAMES_MAX ? [...lost.slice(0, NAMES_MAX), `${lost.length - NAMES_MAX} more`] : lost;
   const lead = stale ? "Couldn't refresh. Fine when last read" : chosen.length || unread.length ? "Fine" : "Everything else is fine";
   return [named.length ? `${lead}: ${list(more > 0 ? [...named, `${more} more`] : named)}.` : "",

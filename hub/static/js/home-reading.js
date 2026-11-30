@@ -57,7 +57,9 @@ export const conditionTitle = (p) => (p?.source === "Pi Hub" && typeof p.detail 
 // What Home hands ApplianceSay.compose (A37 R2, R3): the asks count equals the ask rows Home drew; part unread names
 // the source that wasn't read; no asks with open decisions says how many decisions wait; bad conditions beat the
 // running print, which beats warn heads-up.
-export function homeReading(src = {}, { asks = null, headsUp = [], probs = null, decisions = undefined, weather = "" } = {}) {
+// `quiet` is how many systems weren't read lately (unknown or stale) and whether none was: the kit has no sentence for
+// them, so composeHome says it (a gap in the kit's phrase table).
+export function homeReading(src = {}, { asks = null, headsUp = [], probs = null, decisions = undefined, weather = "", quiet = null } = {}) {
   const unread = [...(Array.isArray(src.needs?.unread) ? src.needs.unread : []),
     ...(!src.needs && asks?.length ? ["Needs you"] : []), ...(src.needs && !src.records ? [RECORDS] : [])];
   const count = !src.needs && !asks?.length ? null : Array.isArray(asks) ? asks.length : null;
@@ -70,7 +72,7 @@ export function homeReading(src = {}, { asks = null, headsUp = [], probs = null,
   // the printer's own sentence (written by the kit, sayHome) joins the conditions.
   const held = card && (card.state === "paused" || homeStalePrint(card)) ? printer : undefined;
   return { page: "home", label: "Home", asks: count, unread, ...(decisions !== undefined ? { decisions } : {}),
-    conditions: [...bad, ...warn], printer, ...(held ? { held } : {}) };
+    conditions: [...bad, ...warn], printer, ...(held ? { held } : {}), ...(quiet?.count ? { quiet } : {}) };
 }
 
 // Home's sentences from the kit, or null when the kit isn't loaded. The kit has the words; Home hands it the reading.
@@ -78,14 +80,27 @@ export function composeHome(input, now = Date.now()) {
   const kit = globalThis.ApplianceSay;
   if (!kit) return null;
   const opts = { now, ago: globalThis.ApplianceNeeds?.ago };
-  const { held, ...kitInput } = input;
+  const { held, quiet, ...kitInput } = input;
   const line = held ? kit.compose({ page: "printer", label: "Printer", reading: held }, opts).sentences[0] : "";
   if (line) {
     // After the bad conditions, ahead of the warn ones (sentence two: a bad condition, the running print, a warn heads-up).
     const at = kitInput.conditions.filter((c) => c.tone === "bad").length;
     kitInput.conditions = [...kitInput.conditions.slice(0, at), { tone: "warn", title: line }, ...kitInput.conditions.slice(at)];
   }
-  return kit.compose(kitInput, opts);
+  const composed = kit.compose(kitInput, opts);
+  return quiet?.count ? withQuiet(composed, quiet, kit) : composed;
+}
+
+// Not read lately is not calm. The kit counts asks, so "Nothing needs you." stands; when it would, Home says the kit's
+// "Nothing needs you here." (what it says for a part it couldn't read) and, if the second line is free, how many systems
+// haven't reported. Which ones is the fine line's ("Not reported: ...").
+function withQuiet(composed, quiet, kit) {
+  const [first, second] = composed.sentences;
+  if (first !== kit.PHRASES.asks_none) return composed;
+  const n = quiet.count;
+  const own = quiet.all ? "No system has reported lately."
+    : n === 1 ? "One system hasn't reported lately." : `${kit.count(n)} systems haven't reported lately.`;
+  return { ...composed, sentences: [kit.PHRASES.asks_none_here, second || own] };
 }
 
 // Writes them into the page's head (a page that has moved on is left alone: sayHead checks). Returns the sentences, so the
