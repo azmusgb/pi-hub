@@ -200,11 +200,11 @@ test("A36 D2/D3 + A37 R3: attention records without an action or fix merge as he
     ];
     renderDashboard(h.state, { today: null, records, needs: { count: 0, items: [], unread: [] }, now: {} }, () => {});
     assert.equal(problemsBadge({ count: 0, items: [], unread: [] }, h.state.probs).count, 0);
-    assert.equal(h.said()[0], "Nothing needs you.");
-    assert.equal(h.said()[1], "Raspberry Pi: Running hot.");
+    assert.deepEqual(h.said(), ["Nothing needs you."], "the Heads up line names both, so the second line says neither");
     const box = h.state.hd.needs.querySelector("details.hd-heads-up");
     assert.ok(box, "drawn inside collapsed Heads up");
     assert.equal(box.querySelectorAll('.ui-need[data-kind="heads_up"]').length, 2);
+    assert.equal(text(box.querySelector("summary")), "2 heads up: The Pi is running hot, The internet is slow");
     assert.equal(box.querySelector(".ui-need__action"), null, "no PAGE_VERB button on heads_up record rows (A36 D3)");
   } finally { h.done(); }
 });
