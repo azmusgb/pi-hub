@@ -1,4 +1,4 @@
-// What Home reads of the printer (A37 R2 to R4): the card Home sentences and draws its plate from, the plate's rule, the
+// What Home reads of the printer and the weather (A37 R2 to R4, A40 D1 and D6): the card Home sentences itself from, the
 // notice for a print whose source went quiet, and the input Home hands ApplianceSay.compose. Split from home-dashboard.js.
 import { h } from "./core.js";
 import { sayHead } from "./page-parts.js";
@@ -10,8 +10,8 @@ import { actionNames } from "./control-room.js";
 // phrase both read as English.
 export const RECORDS = "Pi Hub's record list";
 
-// The printer card Home reads for its sentence and its plate (A37 R3, R4): /api/now's printer card, enriched by the
-// printer record when present (or built from the record alone when a test passes only records).
+// The printer card Home reads for its sentence (A37 R3): /api/now's printer card, enriched by the printer record when
+// present (or built from the record alone when a test passes only records).
 export function homePrinterCard(d, records) {
   const p = d?.printer && typeof d.printer === "object" ? d.printer : null;
   const pr = (records || []).find((r) => r?.id === "printer") || null;
@@ -27,12 +27,6 @@ export function homePrinterCard(d, records) {
     minutes_left: p?.minutes_left ?? dt.minutes_left ?? null, actions: Array.isArray(p?.actions) && p.actions.length ? p.actions : actionNames(pr?.actions),
     telemetry: tel, lab: dt.lab?.experiment || dt.lab_experiment || dt.lab || "", labProject: dt.lab?.project || dt.lab_project || "",
   };
-}
-
-// Home draws the printer plate only while a print runs or is held (A37 R4, Call 3); idle, the sentence says so.
-// With the record list unread the X2D row says "No answer", so a plate beside it would be two honest states for one printer.
-export function homePlateShown(card, recordsRead = true) {
-  return Boolean(recordsRead && card && (card.state === "printing" || card.state === "paused") && !card.stale && card.telemetry?.status !== "stale");
 }
 
 // A print that was running or held when its source went quiet: the sentence and a notice say so, because the plate is
@@ -63,12 +57,13 @@ export const conditionTitle = (p) => (p?.source === "Pi Hub" && typeof p.detail 
 // What Home hands ApplianceSay.compose (A37 R2, R3): the asks count equals the ask rows Home drew; part unread names
 // the source that wasn't read; no asks with open decisions says how many decisions wait; bad conditions beat the
 // running print, which beats warn heads-up.
-export function homeReading(src = {}, { asks = null, headsUp = [], probs = null, decisions = undefined } = {}) {
+export function homeReading(src = {}, { asks = null, headsUp = [], probs = null, decisions = undefined, weather = "" } = {}) {
   const unread = [...(Array.isArray(src.needs?.unread) ? src.needs.unread : []),
     ...(!src.needs && asks?.length ? ["Needs you"] : []), ...(src.needs && !src.records ? [RECORDS] : [])];
   const count = !src.needs && !asks?.length ? null : Array.isArray(asks) ? asks.length : null;
   const bad = (probs || []).filter((p) => p?.tone === "bad").map((p) => ({ tone: "bad", title: conditionTitle(p) }));
   const warn = (headsUp || []).filter((p) => p?.tone !== "bad").map((p) => ({ tone: "warn", title: conditionTitle(p) }));
+  if (weather) warn.push({ tone: "warn", title: weather });  // last: the print and every other condition come first
   const card = homePrinterCard(src.now, src.records);
   const printer = card?.state ? printerReading(card, { title: jobTitle }) : undefined;
   // A held print, or one whose source went quiet, is not "running": the kit's Home sentence has no clause for it, so
@@ -78,9 +73,10 @@ export function homeReading(src = {}, { asks = null, headsUp = [], probs = null,
     conditions: [...bad, ...warn], printer, ...(held ? { held } : {}) };
 }
 
-export function sayHome(input, now = Date.now()) {
+// Home's sentences from the kit, or null when the kit isn't loaded. The kit has the words; Home hands it the reading.
+export function composeHome(input, now = Date.now()) {
   const kit = globalThis.ApplianceSay;
-  if (!kit) return false;
+  if (!kit) return null;
   const opts = { now, ago: globalThis.ApplianceNeeds?.ago };
   const { held, ...kitInput } = input;
   const line = held ? kit.compose({ page: "printer", label: "Printer", reading: held }, opts).sentences[0] : "";
@@ -89,5 +85,28 @@ export function sayHome(input, now = Date.now()) {
     const at = kitInput.conditions.filter((c) => c.tone === "bad").length;
     kitInput.conditions = [...kitInput.conditions.slice(0, at), { tone: "warn", title: line }, ...kitInput.conditions.slice(at)];
   }
-  return sayHead(kit.compose(kitInput, opts), "now");
+  return kit.compose(kitInput, opts);
 }
+
+// Writes them into the page's head (a page that has moved on is left alone: sayHead checks). Returns the sentences, so the
+// caller knows what Home said, or null when the kit isn't loaded.
+export function sayHome(input, now = Date.now()) {
+  const composed = composeHome(input, now);
+  if (!composed) return null;
+  sayHead(composed, "now");
+  return composed.sentences;
+}
+
+// The weather as a clause for the sentence's second line, only when it is notable: freezing tonight, or raining now
+// (the hub's own "Rain should ease around 3 AM." when it has one). A warning is already a heads-up condition, so it is
+// not said twice. "" when nothing is notable or the weather wasn't read; the kit drops a clause that doesn't fit.
+export function weatherClause(w) {
+  if (!w || typeof w !== "object" || (Array.isArray(w.alerts) && w.alerts.length)) return "";
+  if (w.freeze_tonight === true && Number.isFinite(w.tonight_low)) return `Freezing tonight, low ${Math.round(w.tonight_low)}°.`;
+  if (w.now?.raining !== true) return "";
+  if (typeof w.soon === "string" && w.soon.trim()) return /[.!?…]$/.test(w.soon.trim()) ? w.soon.trim() : `${w.soon.trim()}.`;
+  return typeof w.now.sky === "string" && w.now.sky.trim() ? `${w.now.sky.trim()} now.` : "Raining now.";
+}
+
+// Whether the sentences Home said carry the weather clause (so All systems doesn't list it again).
+export const saidWeather = (sentences, clause) => Boolean(clause && Array.isArray(sentences) && sentences.includes(clause));

@@ -28,15 +28,10 @@
       "motion": 7,
       "name": 4
     },
-    "hub/static/home-dashboard.css": {
-      "type": 3,
-      "space": 10,
-      "motion": 1
-    },
     "hub/static/home.css": {
       "colour": 47,
       "type": 25,
-      "space": 37,
+      "space": 34,
       "radius": 1
     },
     "hub/static/household-features.css": {

@@ -1,37 +1,36 @@
-/* Home as a dashboard (amendment A8; home-dashboard.js): the house's day as a 24-hour band (the one bold thing), then
-   Needs you beside a rack of systems, one full-width row each, read across like the front of a server rack. Kit tokens
-   only (plan decision 9); readouts use Archivo at its readout width, like a panel meter. A10 D4: Home flows by its own
-   width (container queries) and grows with the fluid root, with no window switch and no zoom. A11: where the band
-   can't give an hour 24 px, home-dashboard.js draws the dial and compact rows (.hd[data-day="dial"]). */
+/* Home (amendment A40; home-dashboard.js): the head says one sentence, then Needs you as plain rows beside Today as one
+   ruler of what the hub can date, then what is fine folded into a line. Kit tokens only (plan decision 9), Archivo only,
+   sentence case, hairlines and no panels. A10 D4: Home flows by its own width (container queries) and grows with the
+   fluid root, with no window switch and no zoom. */
 
 .home-dash { container: home / inline-size; }
 .hd {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "needs" "ask" "rack" "today";
-  gap: clamp(1.25rem, 2.5cqi, var(--ui-s-5));
+  gap: var(--ui-s-6);
   align-items: start;
-  font-variant-numeric: tabular-nums;
 }
-.hd h2 { margin: 0; font: 700 var(--ui-fs-5)/1 var(--ui-font); font-stretch: var(--ui-stretch-heading); }
-.hd p, .hd dl, .hd dd, .hd ol { margin: 0; }
-.hd-meter { font-weight: 700; font-stretch: var(--ui-stretch-readout); letter-spacing: -.005em; line-height: .9; }
-.hd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.hd-head { display: flex; align-items: baseline; gap: .625rem; min-height: 1.875rem; }
-.hd-plate, .hd-printer-note { grid-area: plate; }
-.hd:has(> .hd-plate, > .hd-printer-note) { grid-template-areas: "plate" "needs" "ask" "rack" "today"; }
-/* Two columns where Needs you gets about 22 rem and Systems about 36 rem (A10 D4), the day across both. */
-@container home (min-width: 59.5rem) {
-  .hd { grid-template-columns: minmax(22rem, 2fr) minmax(36rem, 3fr); grid-template-areas: "needs rack" "ask rack" "today today"; grid-template-rows: auto 1fr auto; }
-  .hd:has(> .hd-plate, > .hd-printer-note) { grid-template-areas: "plate plate" "needs rack" "ask rack" "today today"; grid-template-rows: auto auto 1fr auto; }
+.hd h2 { margin: 0; font: 700 var(--ui-fs-5)/1.25 var(--ui-font); font-stretch: var(--ui-stretch-heading); }
+.hd p, .hd ul { margin: 0; }
+.hd-printer-note { grid-column: 1 / -1; }
+/* Needs you about 22 rem and Today the rest, side by side (A40 D5); on a narrow screen Today follows the asks. */
+@container home (min-width: 46rem) {
+  .hd { grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: var(--ui-s-6) var(--ui-s-7); }
+  .hd-rest { grid-column: 1 / -1; }
 }
 
-/* Ask the Assistant: one line, the text and the link (main.js fills the link and shows it off while Local AI is down) */
-.hd-ask { grid-area: ask; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-s-2) var(--ui-s-4); min-width: 0; }
-.hd-ask__text { flex: 1 1 14rem; min-width: 0; color: var(--ui-muted); font-size: var(--ui-fs-3); }
+/* The head's sentence (the kit's ui-say, written by ApplianceSay): the first sentence stays the one large element; the
+   second is the quieter line under it, in the readout face at body weight. */
+#page-title[data-page="now"] .ui-say__s + .ui-say__s {
+  font: 400 var(--ui-fs-5)/1.35 var(--ui-font);
+  font-stretch: var(--ui-stretch-readout);
+  letter-spacing: 0;
+  color: var(--ui-muted);
+  text-wrap: pretty;
+}
 
-/* Mark kinds: one colour per meaning, in the band and the tally. Running is ok (the kit's live lamp is ok, pulsing) and
-   a shipped update is plain text: the accent is for what can be acted on (A37 R7). */
+/* Mark kinds: one colour per meaning on the ruler. Running is ok, a shipped update is plain text: the accent is for what
+   can be acted on (A37 R7). */
 .hd-k-ok { color: var(--ui-ok); fill: var(--ui-ok); }
 .hd-k-bad { color: var(--ui-bad); fill: var(--ui-bad); }
 .hd-k-warn { color: var(--ui-warn); fill: var(--ui-warn); }
@@ -39,107 +38,32 @@
 .hd-k-deployed { color: var(--ui-text); fill: var(--ui-text); }
 .hd-k-other { color: var(--ui-unknown); fill: var(--ui-unknown); }
 
-/* Today: the hero */
-.hd-band {
-  grid-area: today;
-  container: band / inline-size;
-  display: grid;
-  gap: .875rem;
-  padding: clamp(var(--ui-s-4), 3cqi, 1.25rem) clamp(.875rem, 3cqi, 1.25rem) clamp(var(--ui-s-3), 2cqi, var(--ui-s-4));
-  background: var(--ui-bar);
-  border: 1px solid var(--ui-line);
-  border-radius: var(--ui-r-2);  /* a panel, as the plate */
-  min-width: 0;
-}
-.hd-band__head { display: flex; align-items: flex-end; gap: var(--ui-s-3) 1.75rem; flex-wrap: wrap; }
-.hd-band__head h2 { margin-right: auto; }
-.hd-tally { display: flex; gap: 1.75rem; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; }
-.hd-tally li { display: grid; gap: var(--ui-s-1); }
-.hd-tally .hd-meter { font-size: var(--ui-fs-7); }
-.hd-tally li > span { color: var(--ui-muted); font-size: var(--ui-fs-2); }
-.hd-band__plot { min-width: 0; min-height: 7.5rem; }
-.hd-band__svg { display: block; max-width: 100%; height: auto; touch-action: manipulation; }
-/* The band is drawn 1:1 at its width, so its type is in em of the band's: it grows with the fluid root. */
-.hd-band__lane { fill: var(--ui-muted); font: 600 .78125em var(--ui-font); }
-.hd-band__hour { fill: var(--ui-muted); font: 400 .75em var(--ui-font); }
-.hd-band__grid { stroke: var(--ui-line); stroke-width: 1; }
-.hd-band__grid--minor { opacity: .45; }
-.hd-band__track { fill: var(--ui-surface-2); opacity: .6; }
-.hd-band__ghost { fill: none; stroke: var(--ui-ok); stroke-width: 1.5; stroke-dasharray: 3 3; }
-.hd-band__now { stroke: var(--ui-text); stroke-width: 2; }
-.hd-band__nowlabel { fill: var(--ui-text); font: 700 .75em var(--ui-font); }
-.hd-band__future { fill: url(#hd-hatch); }
-.hd-band__hatch { stroke: var(--ui-line); stroke-width: 1; }
-/* Running and finished are both ok, so the running bar wears the kit's live halo (ui-chip--live): 3 px in 28% of its
-   own colour, drawn outside the bar. Still, so it shows with reduced motion; the pulse below is extra. */
-.hd-band__fill.hd-k-run { stroke: color-mix(in srgb, currentColor 28%, transparent); stroke-width: 6; paint-order: stroke; }
-.hd-band__hit { fill: transparent; }
-.hd-band__mark { cursor: pointer; outline: none; }
-.hd-band__mark:hover .hd-band__fill,
-.hd-band__mark:focus-visible .hd-band__fill,
-.hd-band__mark.is-lit .hd-band__fill { stroke: var(--ui-text); stroke-width: 2; paint-order: normal; }
-.hd-band__mark:focus-visible .hd-band__hit { stroke: var(--ui-accent); stroke-width: 2; }
-.hd-band__halo { fill: none; stroke: var(--ui-text); stroke-width: 1.5; opacity: 0; }
-.hd-band__mark.is-lit .hd-band__halo { opacity: 1; }
-.hd-band__down { fill: var(--ui-muted); color: var(--ui-muted); font: 400 var(--ui-fs-2) var(--ui-font); }
-p.hd-band__down { padding: var(--ui-s-3) 0; }
-.hd-band__detail { min-height: 1.45em; color: var(--ui-muted); font-size: var(--ui-fs-3); }
-.hd-band__detail b { color: var(--ui-text); font-weight: 600; }
-
-/* The dial (A11 D2-D4): rings inside to outside in lane order, the hours to come hatched, Now as a hand. Where it is
-   drawn, the counts sit under it, then the line it writes to. */
-.hd[data-day="dial"] .hd-band__head { display: contents; }
-.hd[data-day="dial"] .hd-band__head h2 { order: 0; }
-.hd[data-day="dial"] .hd-band__plot { order: 1; }
-.hd[data-day="dial"] .hd-band__detail { order: 2; }
-.hd[data-day="dial"] .hd-tally { order: 3; }
-.hd-dial { position: relative; margin-inline: auto; max-width: 100%; }
-.hd-dial__svg { display: block; width: 100%; height: auto; touch-action: manipulation; }
-.hd-dial__ring { fill: none; stroke: var(--ui-surface-2); }
-.hd-dial__ring--down { stroke: var(--ui-line-2); stroke-dasharray: 3 4; stroke-width: 1.5; }
-.hd-dial__future { fill: none; stroke: url(#hd-dial-hatch); }
-.hd-dial__tick { stroke: var(--ui-line); stroke-width: 1; }
-.hd-dial__tick--minor { opacity: .45; }
-.hd-dial__hour { fill: var(--ui-muted); font: 400 var(--ui-fs-1) var(--ui-font); }
-.hd-dial__hand { stroke: var(--ui-text); stroke-width: 2; stroke-linecap: round; }
-.hd-dial__fill { fill: none; stroke: currentColor; stroke-linecap: round; }
-.hd-dial__ghost { fill: none; stroke: var(--ui-ok); stroke-dasharray: 3 3; }
-.hd-dial__live { fill: none; color: var(--ui-ok); stroke: color-mix(in srgb, currentColor 28%, transparent); stroke-linecap: round; }
-.hd-dial__hit { fill: transparent; }
-.hd-dial__halo { fill: none; stroke: var(--ui-text); opacity: 0; stroke-linecap: round; }
-.hd-dial__mark { cursor: pointer; outline: none; }
-.hd-dial__mark:hover .hd-dial__halo,
-.hd-dial__mark:focus-visible .hd-dial__halo,
-.hd-dial__mark.is-lit .hd-dial__halo { opacity: 1; }
-.hd-dial__mark:focus-visible .hd-dial__halo { stroke: var(--ui-accent); }
-.hd-dial__centre {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: var(--ui-s-1);
-  text-align: center;
-  pointer-events: none;
-}
-.hd-dial__time { font-size: var(--ui-fs-5); }
-.hd-dial__words { color: var(--ui-muted); font-size: var(--ui-fs-1); line-height: 1.25; }
-.hd-dial__key { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ui-s-1) var(--ui-s-4); list-style: none; margin: var(--ui-s-2) 0 0; padding: 0;
-  color: var(--ui-muted); font-size: var(--ui-fs-1); counter-reset: ring; }
-.hd-dial__key li { display: inline-flex; align-items: center; gap: .375rem; counter-increment: ring; }
-.hd-dial__key li::before { content: counter(ring); color: var(--ui-text); font-weight: 700; }
-.hd-dial__key li[data-down] { font-style: italic; }
-.hd-dial__swatch { display: none; }
-.hd-dial__skeleton { display: block; width: min(100%, 22rem); aspect-ratio: 1; margin-inline: auto; border-radius: 50%; }
-
-/* Needs you: the kit's list (ui-needs), headed by its count */
-.hd-needs { grid-area: needs; display: grid; gap: var(--ui-s-3); min-width: 0; }
-.hd-needs__count { font-size: var(--ui-fs-6); color: var(--ui-warn); }
+/* Needs you: the kit's list (ui-needs), as plain rows. The kit's tone edge becomes a lamp, the row runs to the heading's
+   edge, and the hairlines between rows stay (A40 D2). */
+.hd-needs { display: grid; gap: var(--ui-s-3); min-width: 0; }
 .hd-needs__list { display: grid; gap: var(--ui-s-2); min-width: 0; }
 .hd-needs__decisions { margin-top: var(--ui-s-4); }  /* a group of its own, apart from the condition rows (A33) */
 .hd-needs__down { color: var(--ui-muted); font-size: var(--ui-fs-2); }
-/* A closed list's line: "2 heads up: …" under Needs you and "N other things are fine" under Systems. A list item, so
-   the browser draws its disclosure mark, closed and open (the kit's own summaries hide theirs, and its ui-disclosure is
+.hd-needs .ui-need { position: relative; border-left: 0; padding-inline-start: calc(var(--ui-space) * 5); }
+.hd-needs .ui-need::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(var(--ui-space) * 3 + 0.5lh - var(--ui-space));
+  width: calc(var(--ui-space) * 2);
+  height: calc(var(--ui-space) * 2);
+  border-radius: 50%;
+  background: var(--ui-warn);
+}
+.hd-needs .ui-need[data-tone="bad"]::before { background: var(--ui-bad); }
+.hd-needs .ui-need[data-kind="heads_up"]::before { background: var(--ui-muted); }
+.hd-needs .ui-need__link { padding-inline: 0; }
+.hd-needs :is(.ui-need__details, .ui-need__note) { margin-inline: 0; }
+.hd-needs .ui-need__buttons { padding-inline: 0; }
+.hd-needs .ui-need__ack { margin-inline: 0; }
+.hd-needs__skeleton { height: calc(var(--ui-space) * 16); }
+/* A closed list's line: "2 heads up: …" under Needs you and "All systems" under the fine line. A list item, so the
+   browser draws its disclosure mark, closed and open (the kit's own summaries hide theirs, and its ui-disclosure is
    a panel, which a ruled list is not). The padding centres one line in a touch target; a second line grows it. */
 .hd-summary {
   display: list-item;
@@ -150,25 +74,83 @@ p.hd-band__down { padding: var(--ui-s-3) 0; }
   cursor: pointer;
 }
 
-/* Systems: the rack (drawn with the kit's .ui-rows.ui-rows--grid, A37 R6) */
-.hd-rack { grid-area: rack; display: grid; gap: var(--ui-s-3); min-width: 0; }
-
-/* Everything else that is fine */
-.hd-others__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.hd-others__list li { display: flex; flex-wrap: wrap; gap: var(--ui-s-1) var(--ui-s-3); align-items: baseline; padding: .375rem 0; border-top: 1px solid var(--ui-line); }
-.hd-others__list a { display: inline-flex; align-items: center; min-height: var(--ui-target); color: var(--ui-text); font-weight: 600; }
-.hd-others__list span { color: var(--ui-muted); font-size: var(--ui-fs-2); }
-
-/* A band under 38 rem: the tally in four even columns with its short words (A9 D2, by the band's width, A10 D4) */
-@container band (max-width: 38rem) {
-  .hd-tally { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .625rem; width: 100%; }
-  .hd-tally .hd-meter { font-size: var(--ui-fs-6); }
-  .hd-tally li > span { font-size: var(--ui-fs-1); line-height: 1.25; white-space: nowrap; }
-  /* A9 D2: "prints" and "shipped" drop out of sight, not out of what a screen reader says */
-  .hd-tally__more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Today: a ruler, a name and a track a lane, the hours to come hatched, Now across them. */
+.hd-day { display: grid; gap: var(--ui-s-3); min-width: 0; }
+.hd-day__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--ui-s-1) var(--ui-s-4); }
+.hd-day__detail { min-height: 1.45em; color: var(--ui-muted); font-size: var(--ui-fs-3); }
+.hd-day__detail b { color: var(--ui-text); font-weight: 600; }
+.hd-day__note, .hd-day__down, .hd-day__next { color: var(--ui-muted); font-size: var(--ui-fs-3); }
+.hd-day__skeleton { height: calc(var(--ui-space) * 28); }
+.hd-ruler {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr);
+  column-gap: var(--ui-s-3);
+  row-gap: var(--ui-s-2);
+  align-items: center;
+  padding-top: var(--ui-s-5);
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .hd-band__fill.hd-k-run, .hd-dial__fill.hd-k-run { animation: hd-pulse 2.4s ease-in-out infinite; }
-  @keyframes hd-pulse { 50% { opacity: .65; } }
+.hd-ruler__name { grid-column: 1; color: var(--ui-muted); font-size: var(--ui-fs-3); line-height: 1.2; overflow-wrap: anywhere; }
+.hd-ruler__track {
+  grid-column: 2;
+  position: relative;
+  height: var(--ui-target);
+  background: linear-gradient(var(--ui-line), var(--ui-line)) center / 100% 1px no-repeat;
 }
+.hd-ruler__mark { position: absolute; inset: 0; pointer-events: none; }
+.hd-ruler__bar, .hd-ruler__dot, .hd-ruler__ghost { position: absolute; top: 50%; height: var(--ui-s-4); transform: translateY(-50%); }
+.hd-ruler__bar { border-radius: var(--ui-r-2); background: currentColor; }
+/* Running and finished are both ok, so the running bar wears the kit's live halo (ui-chip--live: 3 px in 28% of its own
+   colour), still: the dashed bar after Now says it isn't done, and this says it is running. */
+.hd-ruler__bar.hd-k-run { outline: 3px solid color-mix(in srgb, currentColor 28%, transparent); }
+.hd-ruler__ghost { box-sizing: border-box; border: 2px dashed currentColor; border-left: 0; border-radius: 0 var(--ui-r-2) var(--ui-r-2) 0; }
+.hd-ruler__dot { box-sizing: border-box; width: var(--ui-s-4); margin-inline-start: calc(var(--ui-s-2) * -1); border: 2px solid currentColor; border-radius: 50%; background: var(--ui-bg); }
+/* The mark's target is a full 44 px whatever it draws; its edge shows when pointed at, lit by an ask, or focused. */
+.hd-ruler__hit { position: absolute; top: 0; height: 100%; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; pointer-events: auto; }
+.hd-ruler__hit:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: -2px; border-radius: var(--ui-r-2); }
+.hd-ruler__mark:has(.hd-ruler__hit:hover) :is(.hd-ruler__bar, .hd-ruler__dot),
+.hd-ruler__mark:has(.hd-ruler__hit:focus-visible) :is(.hd-ruler__bar, .hd-ruler__dot),
+.hd-ruler__mark.is-lit :is(.hd-ruler__bar, .hd-ruler__dot) { outline: 2px solid var(--ui-text); outline-offset: 1px; }
+.hd-ruler__over { grid-column: 2; align-self: stretch; position: relative; pointer-events: none; }
+.hd-ruler__future { position: absolute; inset-block: 0; right: 0; background: repeating-linear-gradient(135deg, transparent 0 5px, var(--ui-line) 5px 6px); }
+.hd-ruler__now { position: absolute; inset-block: 0; width: 2px; transform: translateX(-50%); background: var(--ui-text); }
+.hd-ruler__now em {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: var(--ui-s-1);
+  padding: var(--ui-s-1) var(--ui-s-2);
+  border-radius: var(--ui-r-1);
+  background: var(--ui-text);
+  color: var(--ui-bg);
+  font: 700 var(--ui-fs-1)/1 var(--ui-font);
+  font-style: normal;
+}
+.hd-ruler__now--start em { left: 0; transform: none; }
+.hd-ruler__now--end em { left: auto; right: 0; transform: none; }
+.hd-ruler__hours { grid-column: 2; position: relative; height: calc(var(--ui-space) * 5); color: var(--ui-muted); font-size: var(--ui-fs-1); font-variant-numeric: tabular-nums; }
+.hd-ruler__hours span { position: absolute; transform: translateX(-50%); }
+.hd-ruler__hours .is-first { transform: none; }
+.hd-ruler__hours .is-last { transform: translateX(-100%); }
+
+/* Everything else: one line for what is fine, and the list of every system behind "All systems". */
+.hd-rest { display: grid; gap: var(--ui-s-2); min-width: 0; padding-top: var(--ui-s-4); border-top: 1px solid var(--ui-line); }
+.hd-rest__line { max-width: 46rem; color: var(--ui-muted); text-wrap: pretty; }
+.hd-sys { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0 var(--ui-s-5); padding: 0; list-style: none; }
+.hd-sys li { border-bottom: 1px solid var(--ui-line); }
+.hd-sys__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--ui-s-3);
+  min-height: var(--ui-target);
+  padding-block: var(--ui-s-1);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-3);
+  text-decoration: none;
+}
+.hd-sys__row:is(:hover, :focus-visible) .hd-sys__name { text-decoration: underline; }
+.hd-sys__row:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: -2px; }
+.hd-sys__name { font-weight: 600; overflow-wrap: anywhere; }
+.hd-sys__detail { grid-column: 1 / -1; color: var(--ui-muted); font-size: var(--ui-fs-2); overflow-wrap: anywhere; }
