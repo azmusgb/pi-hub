@@ -20,8 +20,10 @@ mkdirSync(OUT, { recursive: true });
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 const tel = (status = 'live', ago = 20) => ({ status, source: 'Bambuddy', observed_at: new Date(Date.now() - ago * 1000).toISOString() });
+// The finish stays on today's date whatever the hour (the sentence says another day's finish by dropping its time).
+const minutesLeft = () => Math.max(1, Math.min(376, Math.floor((new Date().setHours(23, 59, 0, 0) - Date.now()) / 60000) - 10));
 const printingPrinter = () => ({
-  state: 'printing', progress: 45, percent: 45, left: '6 h 16 min', minutes_left: 376,
+  state: 'printing', progress: 45, percent: 45, left: '6 h 16 min', minutes_left: minutesLeft(),
   job_name: 'Rift10_pair70.gcode.3mf', layer_num: 506, total_layers: 1306,
   nozzle_temp: 219, nozzle_target: 220, bed_temp: 60, bed_target: 60, ams_humidity: 21, filament_type: 'PLA',
   as_of: nowSec() - 20, actions: ['pause', 'stop'], telemetry: tel('live'),
@@ -89,7 +91,8 @@ const CASES = {
     printer: idlePrinter(),
     records: BASE_RECORDS('idle'),
     needs: { count: 1, heads_up_count: 2, unread: [], items: [ASK, ...HEADS_UP] },
-    want: [/^One thing needs you\.$/, /^Wind advisory\.$/],
+    want: [/^One thing needs you\.$/],  // the Heads up line names the advisory, so the second line does not
+    summary: /^2 heads up: Wind advisory, The Pi is running hot$/,
     askShown: true,
     badges: { home: '1', workshop: '1', system: null },
   }),
@@ -119,7 +122,8 @@ const CASES = {
         { id: 'd2', kind: 'choice', question: 'Archive experiment E-026?', options: ['Yes', 'No'] },
       ] },
     },
-    want: [/^Two decisions are waiting\.$/, /^Raspberry Pi: Running hot\.$/],
+    want: [/^Two decisions are waiting\.$/],
+    summary: /^1 heads up: The Pi is running hot$/,
     askShown: false,
     badges: { home: null, workshop: null, system: null },
   }),
@@ -155,6 +159,22 @@ const CASES = {
     want: [/^Couldn't read what needs you\.$/],
     askShown: false,
     badges: { home: '?', workshop: null, system: null },
+  }),
+  unknown_all: () => ({
+    printer: idlePrinter(),
+    records: ['internet', 'adguard', 'backups', 'pc', 'local_ai'].map((id) => ({ id, state: 'unknown' })),
+    needs: { count: 0, heads_up_count: 0, unread: [], items: [] },
+    want: [/^Nothing needs you here\.$/, /^No system has reported lately\.$/],
+    askShown: false,
+    badges: { home: null, workshop: null, system: null },
+  }),
+  stale_source: () => ({
+    printer: idlePrinter(),
+    records: BASE_RECORDS('idle').map((r) => (r.id === 'pi' ? { ...r, state: 'ok', severity: 'ok' } : r.id === 'internet' ? { ...r, stale: true, as_of: nowSec() - 3 * 3600 } : r)),
+    needs: { count: 0, heads_up_count: 0, unread: [], items: [] },
+    want: [/^Nothing needs you here\.$/, /^One system hasn't reported lately\.$/],
+    askShown: false,
+    badges: { home: null, workshop: null, system: null },
   }),
   nothing_dated: () => ({
     printer: idlePrinter(),
@@ -285,6 +305,10 @@ for (const [width, height] of [[390, 844], [1024, 1366], [1440, 900]]) {
           askLink: box(document.querySelector('.hd-needs__list > .ui-needs .ui-need a.ui-need__link')),
           askAction: box(document.querySelector('.hd-needs__list > .ui-needs .ui-need .ui-need__action')),
           note: document.querySelector('.hd-printer-note.ui-notice--warn')?.textContent || null,
+          summary: document.querySelector('.hd-heads-up > summary')?.textContent || null,
+          calm: document.querySelector('.hd')?.classList.contains('hd--calm') || false,
+          needsHidden: document.querySelector('.hd-needs')?.hidden || false,
+          needsText: document.querySelector('.hd-needs__list')?.textContent || '',
           figures: [...document.querySelectorAll('.home-dash .ui-row__figure')].map((f) => f.firstChild?.textContent || ''),
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           badges: { home: badgeText('home'), workshop: badgeText('workshop'), system: badgeText('system') },
@@ -299,6 +323,12 @@ for (const [width, height] of [[390, 844], [1024, 1366], [1440, 900]]) {
       if (seen.sentences.length !== c.want.length || c.want.some((re, i) => !re.test(seen.sentences[i] || ''))) {
         bad(`said ${JSON.stringify(seen.sentences)}`);
       }
+      if (c.summary && !c.summary.test(seen.summary || '')) bad(`Heads up line is ${JSON.stringify(seen.summary)}`);
+      // A calm Needs you draws nothing (the sentence says it); anything else keeps its section.
+      const calmCase = !c.askShown && c.records && !c.needs?.items?.length && !c.needs?.decisions && c.needs && !c.needs.unread?.length && !c.summary;
+      if (calmCase && !(seen.calm && seen.needsHidden)) bad('calm: the Needs you section is still drawn');
+      if (!calmCase && seen.needsHidden) bad('the Needs you section is hidden though it has something to say');
+      if (/Nothing needs you/.test(seen.needsText)) bad(`the Needs you column repeats the sentence: ${JSON.stringify(seen.needsText)}`);
       if (seen.faceplate) bad('Home draws a printer plate or faceplate');
       if (seen.ask) bad('Home body still has an Ask the Assistant block');
       if (seen.upper) bad(`${seen.upper} element(s) in all caps`);
@@ -329,8 +359,8 @@ for (const [width, height] of [[390, 844], [1024, 1366], [1440, 900]]) {
       if (c.askShown && (!seen.firstAsk || seen.firstAsk.bottom > height)) bad(`first ask ends at ${Math.round(seen.firstAsk?.bottom || 0)}px, below ${height}px`);
       if (c.askShown && width === 390 && seen.askLink.h < 44) bad(`phone first ask link height ${Math.round(seen.askLink?.h || 0)}px < 44px`);
       if (c.askShown && seen.needsBox.top < seen.h1.bottom) bad('Needs you starts above the sentence');
-      if (width === 390 && seen.dayBox.top < seen.needsBox.bottom - 1) bad('on a phone Today is beside Needs you, not after it');
-      if (width !== 390 && width >= 1024 && Math.abs(seen.dayBox.top - seen.needsBox.top) > 1) bad(`on a wide screen Today (top ${Math.round(seen.dayBox.top)}) is not beside Needs you (top ${Math.round(seen.needsBox.top)})`);
+      if (width === 390 && !seen.needsHidden && seen.dayBox.top < seen.needsBox.bottom - 1) bad('on a phone Today is beside Needs you, not after it');
+      if (width >= 1024 && !seen.needsHidden && Math.abs(seen.dayBox.top - seen.needsBox.top) > 1) bad(`on a wide screen Today (top ${Math.round(seen.dayBox.top)}) is not beside Needs you (top ${Math.round(seen.needsBox.top)})`);
 
       const axe = await new AxeBuilder({ page }).include('header.top').include('.home-dash').analyze();
       for (const v of axe.violations.filter((v) => ['serious', 'critical'].includes(v.impact))) {
@@ -365,6 +395,8 @@ for (const [width, height] of [[390, 844], [1024, 1366], [1440, 900]]) {
   const after = await live();
   if (after.live || after.ok) bad(`after the failed read ${after.live} lamps are live and ${after.ok} say fine`);
   if (!/^Couldn't refresh/.test(after.line)) bad(`the fine line says ${JSON.stringify(after.line)}`);
+  const day = await page.evaluate(() => ({ note: document.querySelector('.hd-day__note')?.textContent || '', hidden: document.querySelector('.hd-day__note')?.hidden }));
+  if (day.hidden || !/^Couldn't refresh\. This is the day as last read\.$/.test(day.note)) bad(`Today after the failed read says ${JSON.stringify(day)}`);
   await page.screenshot({ path: `${OUT}home-say-failed-refresh-390-dark.png`, fullPage: true });
   await ctx.close();
 }
