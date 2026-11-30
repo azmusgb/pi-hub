@@ -228,6 +228,38 @@ for (const [label, pick] of [['the All systems summary', '.hd-rest__all > summar
   if (!(Math.abs(after.top - spot.top) <= 1)) bad(`what was on screen moved: the Needs you heading's top went from ${spot.top} to ${after.top} (scrollY 200 to ${after.y})`);
   await ctx.close();
 }
+// A first read that takes long (D3): the head says "Loading Home…" under its skeleton from the start, the page below stays
+// unpainted, nothing moves when the answer lands, and with reduced motion the line is plain text.
+for (const reduced of [false, true]) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', serviceWorkers: 'block', reducedMotion: reduced ? 'reduce' : 'no-preference' });
+  const page = await ctx.newPage();
+  const bad = (m) => problems.push(`slow first read${reduced ? ' (reduced motion)' : ''}: ${m}`);
+  await page.addInitScript(() => {
+    window.__shifts = [];
+    new PerformanceObserver((list) => { for (const e of list.getEntries()) if (!e.hadRecentInput) window.__shifts.push(e.value); }).observe({ type: 'layout-shift', buffered: true });
+  });
+  await routeHome(page, CASES.printing());
+  await page.route('**/api/now', async (route) => { await new Promise((r) => setTimeout(r, 3000)); await route.fallback(); });
+  await page.goto(`${BASE}/`, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  const wait = await page.evaluate(() => {
+    const line = document.querySelector('.hd-loading');
+    const main = document.querySelector('.ui-shell-main');
+    const cs = line && getComputedStyle(line);
+    return { text: line?.textContent, shown: !!line?.getClientRects().length, motion: cs && (parseFloat(cs.animationDuration) > 0.001 && cs.animationName !== 'none' ? cs.animationName : ''),
+      skeletons: document.querySelectorAll('#page-title .ui-skeleton').length, mainHidden: getComputedStyle(main).visibility === 'hidden' };
+  });
+  if (wait.text !== 'Loading Home…' || !wait.shown) bad(`the head does not say it is loading (${JSON.stringify(wait)})`);
+  if (wait.skeletons < 1) bad('the head skeleton is not there while the line is');
+  if (!wait.mainHidden) bad('the page below the head is painted before the first read');
+  if (wait.motion) bad(`the loading line animates (${wait.motion})`);
+  try { await page.waitForSelector('#page-title .ui-say__s', { timeout: 20000 }); } catch { bad('the head never said a sentence'); }
+  await page.waitForTimeout(1500);
+  const done = await page.evaluate(() => ({ line: !!document.querySelector('.hd-loading'), cls: window.__shifts.reduce((a, v) => a + v, 0) }));
+  if (done.line) bad('"Loading Home…" is still there after the first read');
+  if (done.cls > 0) bad(`layout shift ${done.cls.toFixed(4)} when the answer landed`);
+  await ctx.close();
+}
 await browser.close();
 if (kitOwned.size) console.log(`the kit's own parts off Home's scale (appliance-ui's, listed not failed): ${[...kitOwned].sort().join('; ')}`);
 if (problems.length) { console.error(problems.join('\n')); console.error(`\n${problems.length} problem(s)`); process.exit(1); }

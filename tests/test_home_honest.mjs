@@ -204,3 +204,21 @@ test("the Today prompt is one short line, not instruction text that wraps on a p
     assert.match(hint, /mark/);
   } finally { h.done(); }
 });
+
+// A41 D3 follow-up: the page is not painted until the first read is drawn, so the head says what it waits for.
+test("the head says 'Loading Home…' from mount until the first read is drawn, and leaving clears it", async () => {
+  const { leaveDashboard } = await import("../hub/static/js/home-dashboard.js");
+  const h = withHead();
+  try {
+    const line = () => h.dom.document.getElementById("page-subtitle").parentNode.childNodes.filter((n) => /hd-loading/.test(n.className || ""));
+    assert.equal(line().length, 1, "there from mount, with the skeleton");
+    assert.equal(text(line()[0]), "Loading Home…");
+    renderDashboard(h.state, { today: null, records: [], needs: NEEDS0, now: {} }, () => {});
+    assert.equal(line().length, 0, "gone once the page is shown");
+  } finally { h.done(); }
+  const g = withHead();
+  try {
+    leaveDashboard(g.state);
+    assert.equal(g.dom.document.getElementById("page-subtitle").parentNode.childNodes.filter((n) => /hd-loading/.test(n.className || "")).length, 0, "leaving before the first read clears it");
+  } finally { g.done(); }
+});

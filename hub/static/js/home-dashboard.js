@@ -43,6 +43,10 @@ export function mountDashboard(state, parent) {
   const head = document.getElementById("page-title");
   head?.setAttribute("aria-live", "polite");  // the sentence is announced once, when it changes (A41 D2); the kit's render writes only then
   head?.setAttribute("aria-atomic", "true");
+  // The page is not painted until the first read is drawn (revealPage), so the head says what it waits for: this line sits
+  // under the skeleton and goes when the page is shown. It takes the purpose line's place, which a saying page doesn't have.
+  hd.loading = h("p", { class: "hd-loading" }, "Loading Home…");
+  document.getElementById("page-subtitle")?.parentNode?.append(hd.loading);
   hd.lit = null;
   hd.marks = {};
 }
@@ -51,6 +55,7 @@ export function leaveDashboard(state) {
   const head = document.getElementById("page-title");
   head?.removeAttribute("aria-live");  // another page's head doesn't announce
   head?.removeAttribute("aria-atomic");
+  state.hd?.loading?.remove();
   state.hd = null;  // a read still in flight renders nothing
 }
 
@@ -59,7 +64,7 @@ export function leaveDashboard(state) {
 const FONT_WAIT_MS = 1500;
 function revealPage(hd) {
   if (hd.root.dataset.loaded !== undefined) return;
-  const show = () => { hd.root.dataset.loaded = ""; };
+  const show = () => { hd.root.dataset.loaded = ""; hd.loading?.remove(); };
   const ready = globalThis.document?.fonts?.ready;
   if (!ready) return show();
   Promise.race([ready, new Promise((r) => setTimeout(r, FONT_WAIT_MS))]).then(show, show);

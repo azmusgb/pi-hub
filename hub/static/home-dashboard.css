@@ -24,6 +24,7 @@
    first read is drawn the page and the footer are not painted (the head holds the loading cue: the kit's two skeleton lines,
    aria-busy), so nothing visible moves when the sentence lands; a part that appears is not a shift. */
 .ui-shell-main:has(.hd:not([data-loaded])) { visibility: hidden; }
+.hd-loading { margin: var(--ui-s-2) 0 0; font-size: var(--ui-fs-3); color: var(--ui-muted); }  /* the head's "Loading Home…", gone when the page is shown */
 .ui-shell-stage:has(.hd:not([data-loaded])) .foot { visibility: hidden; }
 /* Needs you about 22 rem and Today the rest, side by side (A40 D5); on a narrow screen Today follows the asks. */
 @container home (min-width: 46rem) {
