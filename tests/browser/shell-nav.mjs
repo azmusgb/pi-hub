@@ -89,7 +89,7 @@ for (const [width, height] of SIZES) {
     await go('/');
     if ((await page.locator('.top-assistant').count()) !== 1 || (await page.locator('.ui-rail a[href="/assistant"]').count())) bad('the Assistant has not exactly one persistent entry, the head\'s button');
     const asks = await page.locator('[data-ask-assistant]').count();
-    if (asks !== 1) bad(`Home has ${asks} contextual Ask links, not one`);
+    if (asks !== 0) bad(`Home has ${asks} contextual Ask links; the head's button is the one entry (A40 D6)`);
 
     // Text at 200%: nothing scrolls sideways.
     for (const path of ['/', '/system', '/workshop']) {
@@ -135,7 +135,7 @@ for (const width of [320, 360, 390, 430]) {
           for (const m of bad1) problems.push(`${where} ${path}: ${m}`);
         }
         // Focus brings each into view; none ends under the bar or the head.
-        const sel = path === '/' ? ['[data-ask-assistant]', '.hd-needs a, .hd-needs button', '.hd-rack a'] : ['main input:not([type=hidden]):not([type=checkbox]):not([type=radio])'];
+        const sel = path === '/' ? ['.hd-needs a, .hd-needs button', '.hd-day button', '.hd-sys a'] : ['main input:not([type=hidden]):not([type=checkbox]):not([type=radio])'];
         for (const q of sel) {
           const els = page.locator(q);
           const n = Math.min(await els.count(), 3);

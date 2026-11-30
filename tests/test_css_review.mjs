@@ -49,12 +49,12 @@ test('on a phone the page strips, Search, Restart, the theme link and the Site m
   assert.match(readFileSync(new URL('../hub/static/ui/tokens.css', import.meta.url), 'utf8'), /--ui-target:44px;/);
 });
 
-test("Home's disclosures and the rack's kit row links are at least 44 px targets everywhere", () => {
+test("Home's disclosures, All systems rows and ruler marks are at least 44 px targets everywhere", () => {
   const home = css('home-dashboard.css');
-  // Both disclosures (Heads up, the other-things list) are one rule, .hd-summary.
+  // Both disclosures (Heads up, All systems) are one rule, .hd-summary.
   assert.match(home, /\.hd-summary \{[^}]*min-height: var\(--ui-target\)/);
-  assert.match(readFileSync(new URL('../hub/static/ui/components.css', import.meta.url), 'utf8'),
-    /\.ui-rows--grid \.ui-row\{[^}]*min-height:calc\(var\(--ui-space\)\*14\)/);
+  assert.match(home, /\.hd-sys__row \{[^}]*min-height: var\(--ui-target\)/);
+  assert.match(home, /\.hd-ruler__track \{[^}]*height: var\(--ui-target\)/, 'a mark is as tall as its track, and as wide as max(its length, the target)');
 });
 
 test('.timeline and the pill .meter each have one owner', () => {

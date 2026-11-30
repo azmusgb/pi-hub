@@ -12,7 +12,9 @@ import { readFileSync } from "node:fs";
 import { install, text } from "./helpers/fake_dom.mjs";
 import "./helpers/kit.mjs";
 import { pageHead } from "../hub/static/js/page-parts.js";
-import { homePlateShown, homeReading, mountDashboard, rackRows, renderDashboard } from "../hub/static/js/home-dashboard.js";
+import { mountDashboard, renderDashboard } from "../hub/static/js/home-dashboard.js";
+import { homeReading } from "../hub/static/js/home-reading.js";
+import { systemRows } from "../hub/static/js/home-rest.js";
 import * as nowPage from "../hub/static/js/now.js";
 import { askArea } from "../hub/static/js/navigation.js";
 import { BACKUP_ASK_AFTER, PC_COPY_ASK_AFTER, RECORD_ASK_STATES, RECORD_HEADS_UP_STATES, mergeProblems, problemsBadge } from "../hub/static/js/control-room.js";
@@ -76,7 +78,6 @@ test("R1 & R3: Home exports says = true; its sentence count equals the ask rows 
     renderDashboard(h.state, { today: null, records, needs, now: { printer: printingCard() } }, () => {});
     const askRows = h.state.hd.needs.firstChild.querySelectorAll(".ui-need");
     assert.equal(askRows.length, 1, "one ask row drawn under Needs you");
-    assert.equal(text(h.state.hd.needsCount), "1");
     assert.equal(problemsBadge(needs, h.state.probs).count, 1);
     assert.equal(h.said()[0], "One thing needs you.");
     assert.match(h.said()[1], /^The X2D is 45% through its print/);
@@ -130,77 +131,51 @@ test("R3 Call 4: with no asks and open decisions, Home says '{N} decisions are w
   } finally { h.done(); }
 });
 
-test("R4: Home draws the printer plate only while a print runs or is held, and drops X2D's figure in Systems while the plate is shown", () => {
+// A40 D1 (A39 D1): the printer's faceplate, readings and Pause are Workshop's. Home says the print once, in the sentence.
+test("A40 D1: Home draws no printer plate or Pause in any state, and says the print once, in the sentence", () => {
   const h = withHead();
   try {
     const prRecord = (state = "printing") => ({ id: "printer", state, severity: "ok", detail: { progress: 45, layer: 506, total_layers: 1306 }, actions: [{ name: "pause" }] });
-
-    // Printing: plate is drawn at the top of .hd, with no camera aside, and X2D row in Systems has no figure
     renderDashboard(h.state, { today: null, records: [prRecord("printing")], needs: { count: 0, items: [], unread: [] },
       now: { printer: printingCard() } }, () => {});
-    const plate = h.parent.querySelector(".hd-plate.ui-faceplate--plate");
-    assert.ok(plate, "plate is drawn while printing");
-    assert.equal(plate.classList.contains("ui-faceplate--aside"), false, "no camera aside on Home");
-    assert.equal(h.state.hd.root.firstChild, plate, "plate leads .hd");
-    assert.equal(plate.querySelector(".ui-meter")?.getAttribute("aria-valuenow"), "45");
-    assert.equal(h.parent.querySelector('[data-row="printer"] .ui-row__figure'), null, "X2D row drops its figure while plate is shown");
-
-    // Paused: plate stays drawn
-    renderDashboard(h.state, { today: null, records: [prRecord("paused")], needs: { count: 0, items: [], unread: [] },
-      now: { printer: printingCard({ state: "paused", actions: ["resume"] }) } }, () => {});
-    assert.ok(h.parent.querySelector(".hd-plate.ui-faceplate--plate"), "plate is drawn while paused");
-    assert.equal(h.parent.querySelector('[data-row="printer"] .ui-row__figure'), null);
-
-    // Idle, finished, failed, stale: plate is omitted on Home
-    for (const over of [
-      { state: "idle", percent: null, progress: 0, actions: [] },
-      { state: "stopped", percent: null, progress: 100, actions: ["clear"] },
-      { state: "error", percent: 62, progress: 62, actions: [] },
-      { state: "printing", stale: true, telemetry: { status: "stale", source: "Bambuddy" } },
-    ]) {
-      assert.equal(homePlateShown(printingCard(over)), false, over.state);
-      renderDashboard(h.state, { today: null, records: [{ id: "printer", state: over.state, severity: "ok", stale: over.stale }],
-        needs: { count: 0, items: [], unread: [] }, now: { printer: printingCard(over) } }, () => {});
-      assert.equal(h.parent.querySelector(".hd-plate"), null, `no plate on Home when printer is ${over.state}${over.stale ? " (stale)" : ""}`);
+    assert.equal(h.parent.querySelector(".hd-plate"), null, "no plate while printing");
+    assert.equal(h.parent.querySelector(".ui-faceplate"), null, "no faceplate at all");
+    assert.equal(h.parent.querySelector("button"), null, "no Pause, or any button, for a print that is running well");
+    assert.match(h.said()[1], /^The X2D is 45% through its print/, "the sentence says it");
+    const all = text(h.parent);
+    assert.equal(all.match(/45%/g)?.length || 0, 0, "the percentage is in the head's sentence alone");
+    assert.doesNotMatch(all, /Layer|Nozzle|Bed\b|AMS|PLA|Pause/, "no reading or control the plate held");
+    for (const over of [{ state: "paused", actions: ["resume"] }, { state: "idle", percent: null, progress: 0, actions: [] },
+      { state: "printing", stale: true, telemetry: { status: "stale", source: "Bambuddy" } }]) {
+      renderDashboard(h.state, { today: null, records: [prRecord(over.state)], needs: { count: 0, items: [], unread: [] }, now: { printer: printingCard(over) } }, () => {});
+      assert.equal(h.parent.querySelector(".hd-plate"), null, over.state);
+      assert.equal(h.parent.querySelectorAll(".hd-printer-note").length, over.stale ? 1 : 0, `the stale notice is for a quiet source alone (${over.state})`);
     }
-
-    // When plateShown is false, rackRows includes the figure for a running print
-    const withFig = rackRows({ now: { printer: { minutes_left: 30 } }, records: [prRecord("printing")], nowTs: AS_OF, plateShown: false });
-    assert.equal(withFig.find((r) => r.id === "printer").figure?.value, "45%");
   } finally { h.done(); }
 });
 
-test("R6: Systems rows use .ui-rows.ui-rows--grid, lamp follows the name, no row shows a dash or zero figure, and custom rack CSS is deleted", () => {
+test("A40 D4: All systems rows are one link each, the name first and its lamp chip after it, and carry no figure", () => {
   const h = withHead();
   try {
     renderDashboard(h.state, {
       today: null,
-      records: [{ id: "printer", state: "idle", severity: "ok" }, { id: "pi", state: "hot", severity: "attention" },
-        { id: "internet", state: "ok", severity: "ok" }, { id: "adguard", state: "blocking", severity: "ok" }],
-      needs: { count: 0, items: [], unread: [] },
-      now: { pi: { temp: 71.2, mem_total_gb: 3.7, mem_free_gb: 1.7, uptime_h: 264, updates: 0 } },
-      pi: { storage: [{ name: "Movies", mounted: true, used_pct: 40, free_gb: 812 }] },
-      backups: { available: true, repos: [] },
-      workshop: { week: { finished: 0, hours: 0 } },
+      records: [{ id: "printer", state: "idle", severity: "ok" }, { id: "internet", state: "ok", severity: "ok", headline: "Internet OK" },
+        { id: "adguard", state: "blocking", severity: "ok", headline: "Blocking ads: 6383 of 20184 today" }],
+      needs: { count: 0, items: [], unread: [] }, now: {},
     }, () => {});
-    const list = h.parent.querySelector(".hd-rack > ul.ui-rows.ui-rows--grid");
-    assert.ok(list);
-    const rows = [...list.querySelectorAll("li > a.ui-row")];
-    assert.equal(rows.length, 5);
+    const rows = [...h.parent.querySelectorAll(".hd-rest .hd-sys li > a.hd-sys__row")];
+    assert.equal(rows.length, 3);
     for (const row of rows) {
-      const name = row.querySelector(".ui-row__name");
-      assert.ok(name.children[0].classList.contains("ui-row__title"), "title first inside .ui-row__name");
-      assert.ok(name.children.at(-1).classList.contains("ui-chip"), "lamp chip follows the name");
+      assert.ok(row.children[0].classList.contains("hd-sys__name"), "the name first");
+      assert.ok(row.children[1].classList.contains("ui-chip"), "the lamp chip follows the name");
+      assert.match(row.children[1].className, /ui-chip--(ok|warn|bad|unknown)/);
+      assert.ok(text(row.children[1]), "a lamp is a dot and a word, never colour alone");
     }
-    assert.equal(text(h.parent.querySelector('[data-row="pi"] .ui-row__figure')), "71°slows at 80°");
-    assert.equal(text(h.parent.querySelector('[data-row="storage"] .ui-row__figure')), "812GB free");
-    assert.equal(h.parent.querySelector('[data-row="network"] .ui-row__figure'), null, "Network has no figure");
-    assert.equal(h.parent.querySelector('[data-row="week"] .ui-row__figure'), null, "0 finished prints draws no figure, never a 0");
+    assert.equal(h.parent.querySelector(".ui-row__figure"), null, "no figure, so no dash or zero");
   } finally { h.done(); }
-
   const css = readFileSync(new URL("../hub/static/home-dashboard.css", import.meta.url), "utf8");
-  assert.doesNotMatch(css, /\.hd-unit\b|\.hd-lamp\b|\.hd-rd\b|\.hd-ring\b|\.hd-gauge\b|\.hd-bars\b/,
-    "custom rack CSS rules are deleted from home-dashboard.css (A37 R6)");
+  assert.doesNotMatch(css, /\.hd-unit\b|\.hd-lamp\b|\.hd-rd\b|\.hd-ring\b|\.hd-gauge\b|\.hd-bars\b|\.hd-rack\b|\.hd-plate\b/,
+    "the rack's and the plate's custom CSS stays deleted (A37 R6, A40 D1, D4)");
 });
 
 test("R7: askArea maps asks to their rail area by area, source, path or tool, and ignores heads-up items", () => {
@@ -224,7 +199,6 @@ test("A36 D2/D3 + A37 R3: attention records without an action or fix merge as he
       { id: "internet", state: "slow", severity: "attention", headline: "Internet is slow" },
     ];
     renderDashboard(h.state, { today: null, records, needs: { count: 0, items: [], unread: [] }, now: {} }, () => {});
-    assert.equal(text(h.state.hd.needsCount), "", "passive attention records are not counted as asks");
     assert.equal(problemsBadge({ count: 0, items: [], unread: [] }, h.state.probs).count, 0);
     assert.equal(h.said()[0], "Nothing needs you.");
     assert.equal(h.said()[1], "Raspberry Pi: Running hot.");
@@ -359,7 +333,7 @@ test("a stale printer that was printing is in the sentence and gets a warn notic
     // It goes when the printer answers again
     renderDashboard(h.state, { today: null, records: [{ id: "printer", state: "printing", severity: "ok", detail: { progress: 45 } }], needs: { count: 0, heads_up_count: 0, unread: [], items: [] }, now: { printer: printingCard({ as_of: Date.now() / 1000 - 20, telemetry: live() }) } }, () => {});
     assert.equal(h.parent.querySelector(".hd-printer-note"), null);
-    assert.ok(h.parent.querySelector(".hd-plate"));
+    assert.equal(h.parent.querySelector(".hd-plate"), null, "and no plate once it answers: the printer's faceplate is Workshop's");
 
     // A stale printer that was idle says nothing here: there is no print to lose track of
     renderDashboard(h.state, { today: null, records: [{ id: "printer", state: "idle", severity: "ok", stale: true, as_of: asOf }], needs: { count: 0, heads_up_count: 0, unread: [], items: [] }, now: { printer: printingCard({ state: "idle", stale: true, as_of: asOf, telemetry: { status: "stale", source: "Bambuddy" } }) } }, () => {});
@@ -367,40 +341,39 @@ test("a stale printer that was printing is in the sentence and gets a warn notic
   } finally { h.done(); }
 });
 
-// Finding 3a: with /api/records down, the plate and the X2D row must not say two things about one printer.
-test("records down while /api/now answers: no plate, and the X2D row and sentence say the record list wasn't read", () => {
+// Finding 3a: with /api/records down, Home must not say two things about one printer.
+test("records down while /api/now answers: no plate, and the list and sentence say the record list wasn't read", () => {
   const h = withHead();
   try {
     renderDashboard(h.state, { today: null, records: null, needs: { count: 0, items: [], unread: [] }, now: { printer: printingCard({ as_of: Date.now() / 1000 - 20, telemetry: live() }) } }, () => {});
-    assert.equal(h.parent.querySelector(".hd-plate"), null, "no live plate beside a row that says No answer");
-    assert.equal(text(h.parent.querySelector('[data-row="printer"] .ui-chip')).includes("No answer"), true);
+    assert.equal(h.parent.querySelector(".hd-plate"), null, "no live plate");
+    assert.equal(text(h.state.hd.rest), "Pi Hub's record list isn't answering.", "no list of systems without the records");
     assert.deepEqual(h.said(), ["Nothing needs you here.", "Pi Hub's record list wasn't read."]);
   } finally { h.done(); }
 });
 
-// Review of the Systems rack's printer row: the lamp follows the plate chip, and a stale reading is never live.
-test("X2D row lamp: a paused print is warn, not live", () => {
+// Review of the printer's row in All systems: a held print is amber, not live, and a stale reading is never live.
+test("the X2D's row: a paused print is warn, not live", () => {
   const rec = (over) => ({ id: "printer", state: "printing", severity: "ok", detail: { progress: 45 }, ...over });
-  const row = (records, printer) => rackRows({ now: { printer }, records: [records], nowTs: AS_OF, plateShown: false }).find((r) => r.id === "printer");
-  assert.equal(row(rec({}), printingCard()).lamp, "run", "a running print is live");
-  assert.equal(row(rec({ state: "paused", severity: "attention", actions: [{ name: "resume" }] }), printingCard({ state: "paused" })).lamp, "warn",
-    "a held print is amber, not green and pulsing");
+  const row = (record) => systemRows([record]).find((r) => r.id === "printer");
+  assert.deepEqual([row(rec({})).tone, row(rec({})).live], ["ok", true], "a running print is live");
+  const held = row(rec({ state: "paused", severity: "attention", actions: [{ name: "resume" }] }));
+  assert.deepEqual([held.tone, held.live, held.word], ["warn", false, "Paused"], "a held print is amber, not green and live");
 });
 
-test("X2D row lamp: a stale reading is unknown, never live or warn, with the warn notice kept", () => {
+test("the X2D's row: a stale reading is unknown, never live or warn, with the warn notice kept", () => {
   const rec = (over) => ({ id: "printer", state: "printing", severity: "ok", detail: { progress: 45 }, ...over });
-  const row = (records, printer) => rackRows({ now: { printer }, records: [records], nowTs: AS_OF, plateShown: false }).find((r) => r.id === "printer");
   for (const state of ["printing", "paused"]) {
-    const r = row(rec({ state, stale: true, as_of: AS_OF - 720 }), printingCard({ state, stale: true }));
-    assert.equal(r.lamp, "unknown", `a stale ${state} reading is never live or warn`);
-    assert.match(r.state, /^Last seen /);
+    const [r] = systemRows([rec({ state, stale: true, as_of: AS_OF - 720 })]);
+    assert.deepEqual([r.tone, r.live, r.word], ["unknown", false, "Not reported"], `a stale ${state} reading is never live or warn`);
+    assert.match(r.detail, /^Last read /);
   }
   const h = withHead();
   try {
     const asOf = Math.floor(Date.now() / 1000) - 720;
     renderDashboard(h.state, { today: null, records: [rec({ stale: true, as_of: asOf })], needs: { count: 0, items: [], unread: [] },
       now: { printer: printingCard({ stale: true, as_of: asOf, telemetry: { status: "stale", source: "Bambuddy", observed_at: new Date(asOf * 1000).toISOString() } }) } }, () => {});
-    assert.equal(h.parent.querySelector('[data-row="printer"]').dataset.lamp, "unknown");
+    assert.equal(h.parent.querySelector('[data-row="printer"]').dataset.tone, "unknown");
     assert.ok(h.parent.querySelector(".hd-printer-note.ui-notice--warn"), "the warn notice stays");
   } finally { h.done(); }
 });
