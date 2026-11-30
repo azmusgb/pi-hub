@@ -4,6 +4,7 @@
 // (ApplianceNeeds.renderDecisions); this file decides what it is given and does the write. Decisions never enter Needs
 // you's count, the badge, the wall or the display: they are only drawn here.
 import { post } from "./core.js";
+import { collapseRow } from "./home-motion.js";
 import { resolveLink } from "./sections.js";
 import { tool } from "../ui/tools.js";
 
@@ -68,7 +69,10 @@ function held(ds, id, d) {
 export async function answerDecision(ds, id, answer, reload, send = post) {
   ds.busy += 1;
   try {
-    return held(ds, id, (await send(`/api/decisions/${encodeURIComponent(id)}/answer`, { answer }))?.decision);
+    const answered = held(ds, id, (await send(`/api/decisions/${encodeURIComponent(id)}/answer`, { answer }))?.decision);
+    // Recorded: the row collapses over --ui-dur-2 (A41 D2), then the kit takes it out and says what was recorded.
+    if (answered) await collapseRow([...(ds.node?.querySelectorAll?.(".ui-decision") || [])].find((li) => li.dataset.decision === id));
+    return answered;
   } catch (e) {
     const d = e?.status === 409 ? e.body?.decision : null;
     if (d?.id !== id) throw e;

@@ -11,6 +11,7 @@ import { dayRuler, downWords, drawRuler, markWhen, nextEvent, noDay, sweepOnce }
 import { needMark, needTitle, needsOrder } from "./home-needs.js";
 import { coveredIds, drawRest, systemRows, unreported } from "./home-rest.js";
 import { mergeProblems, renderProblems } from "./control-room.js";
+import { tint } from "./home-motion.js";
 
 const EARLIER_NEEDS = "Couldn't refresh. Nothing needed you when last read.";
 const EARLIER_DAY = "Couldn't refresh. This is the day as last read.";
@@ -30,19 +31,26 @@ export function mountDashboard(state, parent) {
   hd.needsHeading = h("h2", { id: "hd-needs-h", tabindex: "-1" }, "Needs you");  // where focus goes when a group it was in goes
   // Drawn only when it holds something: a calm Home has no column that repeats the sentence (showNeeds).
   hd.needsSection = h("section", { class: "hd-needs", "aria-labelledby": "hd-needs-h" }, hd.needsHeading, hd.needs, hd.decisions);
+  hd.dayHeading = h("h2", { id: "hd-day-h", tabindex: "-1" }, "Today");  // where focus goes when Needs you is not drawn
   hd.rest = h("section", { class: "hd-rest", "aria-label": "Everything else" });
   // What needs the owner first, then the day; what is fine closes the page. The Assistant is the head's button.
   hd.root = h("div", { class: "hd" },
     hd.needsSection,
     h("section", { class: "hd-day", "aria-labelledby": "hd-day-h" },
-      h("div", { class: "hd-day__head" }, h("h2", { id: "hd-day-h" }, "Today"), hd.detail), hd.plot, hd.note, hd.next),
+      h("div", { class: "hd-day__head" }, hd.dayHeading, hd.detail), hd.plot, hd.note, hd.next),
     hd.rest);
   parent.append(hd.root);
+  const head = document.getElementById("page-title");
+  head?.setAttribute("aria-live", "polite");  // the sentence is announced once, when it changes (A41 D2); the kit's render writes only then
+  head?.setAttribute("aria-atomic", "true");
   hd.lit = null;
   hd.marks = {};
 }
 
 export function leaveDashboard(state) {
+  const head = document.getElementById("page-title");
+  head?.removeAttribute("aria-live");  // another page's head doesn't announce
+  head?.removeAttribute("aria-atomic");
   state.hd = null;  // a read still in flight renders nothing
 }
 
@@ -132,8 +140,9 @@ function showDecisions(hd, needs, onReload) {
 // never to the top of the page, and the heading is brought into view if it is off screen.
 function rescueFocus(hd) {
   if (hd.decisionsHadFocus && !hd.root.contains(document.activeElement)) {
-    hd.needsHeading.focus({ preventScroll: true });
-    hd.needsHeading.scrollIntoView({ block: "nearest", behavior: "instant" });
+    const heading = hd.needsSection.hidden ? hd.dayHeading : hd.needsHeading;  // the last ask went, and the section with it
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: "nearest", behavior: "instant" });
   }
   hd.decisionsHadFocus = false;
 }
@@ -168,6 +177,7 @@ export function renderDashboard(state, src, onReload) {
   if (!hd) return;
   const nowTs = Math.floor(Date.now() / 1000);
   const spot = focusSpot(hd);
+  hd.decisionsHadFocus ||= hd.needsSection.contains(document.activeElement);  // an ask row or the kit's closing line had it: it must land somewhere
   delete hd.root.dataset.read;
 
   drawToday(hd, src.today, src.outside);
@@ -197,13 +207,16 @@ export function renderDashboard(state, src, onReload) {
   // The line names the conditions (A36 D6: "2 heads up: Wind advisory, Pi warm"), in the words the sentence uses.
   const headsOpen = !!hd.needs.querySelector(".hd-heads-up")?.open;  // a refresh keeps Heads up as the owner left it
   const headsSummary = `${headsUp.length} heads up: ${headsUp.slice(0, HEADS_NAMED).map((p) => conditionTitle(p, src.records)).join(", ")}${headsUp.length > HEADS_NAMED ? "…" : ""}`;
+  const headsBefore = hd.needs.querySelector(".hd-heads-up > summary")?.textContent;
   const worded = (list) => list.map((p) => ({ ...p, title: needTitle(p, src.records) }));
   hd.needs.replaceChildren(...[
-    asks?.length ? renderProblems(worded(asks), onReload) : null,
+    asks?.length ? renderProblems(worded(asks), onReload, { clearing: true }) : null,
     note,
     headsUp.length ? h("details", { class: "hd-heads-up", open: headsOpen || null }, h("summary", { class: "hd-summary" }, headsSummary), renderProblems(worded(headsUp), onReload)) : null,
   ].filter(Boolean));
   showNeeds(hd);
+  const headsNow = hd.needs.querySelector(".hd-heads-up > summary");
+  if (headsBefore && headsNow && headsBefore !== headsNow.textContent) tint(headsNow);  // what the Heads up line says changed (A41 D2)
   const lis = new Map([...hd.needs.querySelectorAll(".ui-need")].map((el) => [el.dataset?.key, el]));
   (probs || []).forEach((p) => {
     const li = lis.get(p.id), target = hd.day ? needMark(p, hd.day) : null;

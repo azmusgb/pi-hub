@@ -1,6 +1,7 @@
 // The records' shared helpers: labels and pages, the Needs you list merged from /api/needs and the records, and its
 // kit rendering. Home's control room (Now, Since you last looked) gave way to the dashboard (amendment A8,
 // home-dashboard.js); what it used and still matters lives here.
+import { collapseRow } from "./home-motion.js";
 import { duration, fix, h, post } from "./core.js";
 import { runPrinterAction } from "./printer-actions.js";
 import { resolveLink } from "./sections.js";
@@ -337,24 +338,41 @@ function problemButtons(p, onReload) {
 // The owner's tap on a row's Acknowledge (kit 2.28: an item with `ack`, in a list given onAck). Resolves true only when
 // the hub says it acknowledged the alert, and then reads the list again; false for a refusal (not the owner, the
 // printer no longer lists it), an error or no answer, so the kit keeps the row and says "Not acknowledged".
-export async function ackNeed(id, reload, send = post) {
+// `settled` (Home): awaited once the hub has said yes, so the row can read done and collapse before the kit takes it out.
+export async function ackNeed(id, reload, send = post, settled = null) {
   try {
     if ((await send("/api/needs/ack", { id }))?.ok !== true) return false;
   } catch {
     return false;
   }
+  await settled?.(id);
   setTimeout(() => reload?.(), 0);  // after the kit has taken the row out and moved the focus
   return true;
 }
 
 // What every Needs you list here gives the kit. An older kit (before 2.28) ignores onAck and draws no button.
-export function needsOptions(reload) {
-  return { resolve: resolveLink, here: new URL(location.href), self: "Pi Hub", onAck: (id) => ackNeed(id, reload) };
+// `settled` and `empty` are Home's: the row's closing, and what the list says when the last ask went (the kit's own
+// "Nothing needs you right now." would be a claim the next read hasn't made).
+export function needsOptions(reload, { settled = null, empty = "" } = {}) {
+  return { resolve: resolveLink, here: new URL(location.href), self: "Pi Hub", onAck: (id) => ackNeed(id, reload, post, settled), ...(empty ? { empty } : {}) };
+}
+
+const ACKED = "Acknowledged.";
+
+// The row of ask `id` says it is done, then collapses (home-motion.js); the kit takes it out when this resolves.
+async function closeAsk(list, id) {
+  const row = [...(list?.querySelectorAll?.(".ui-need") || [])].find((el) => el.dataset.key === id);
+  const note = row?.querySelector(".ui-need__note");
+  if (note) { note.textContent = ACKED; note.dataset.kind = "done"; }
+  await collapseRow(row);
 }
 
 // The kit draws the list (one Needs you everywhere, A7 P2); same-origin links go through the SPA router.
-export function renderProblems(probs, onReload) {
-  const list = ApplianceNeeds.renderList(problemItems(probs), needsOptions(onReload));
+// `clearing` (Home, A41 D2): an acknowledged ask reads done in place, then collapses over --ui-dur-2.
+export function renderProblems(probs, onReload, { clearing = false } = {}) {
+  let list = null;
+  const done = (id) => closeAsk(list, id);
+  list = ApplianceNeeds.renderList(problemItems(probs), needsOptions(onReload, clearing ? { settled: done, empty: ACKED } : {}));
   for (const a of list.querySelectorAll("a")) if (a.origin === location.origin) a.setAttribute("data-link", "");
   probs.forEach((p, i) => {
     const li = list.children[i], btns = problemButtons(p, onReload);

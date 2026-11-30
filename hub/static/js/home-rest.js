@@ -5,6 +5,7 @@ import { clockTime, h } from "./core.js";
 import { RECORD_LABELS, recordPath, recordTone } from "./control-room.js";
 import { RECORDS } from "./home-reading.js";
 import { sourceDown } from "./sections.js";
+import { tint } from "./home-motion.js";
 
 // The records a Need already says: a record problem, or a hub item that stands for a record (or is about one).
 export function coveredIds(probs) {
@@ -87,6 +88,21 @@ export function drawRest(host, records, covered, { stale = false, skip = "" } = 
     h("summary", { class: "hd-summary" }, "All systems"),
     h("ul", { class: "hd-sys" }, ...shown.map((r) => row(r, stale)))) : null;
   const line = restSentence(shown, { stale });
+  const before = values(host);
   host.replaceChildren(...[line ? h("p", { class: "hd-rest__line" }, line) : null, all].filter(Boolean));
+  // A value that changed since the last read is tinted once (A41 D2); the first draw, and a read that failed (nothing
+  // changed: it is only no longer current), tint nothing.
+  if (before.size && !stale) for (const [key, el] of values(host)) if (before.has(key) && before.get(key).textContent !== el.textContent) tint(el);
   return shown;
+}
+
+// What a refresh can change in the block, by key: the fine line, and each row's state word and figure.
+function values(host) {
+  const out = new Map();
+  const line = host.querySelector(".hd-rest__line");
+  if (line) out.set("line", line);
+  for (const li of host.querySelectorAll(".hd-sys > li")) {
+    for (const part of ["ui-chip", "hd-sys__detail"]) { const el = li.querySelector(`.${part}`); if (el) out.set(`${li.dataset.row}:${part}`, el); }
+  }
+  return out;
 }

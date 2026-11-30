@@ -70,7 +70,7 @@
 }
 .hd-needs .ui-need[data-tone="bad"]::before { background: var(--ui-bad); }
 .hd-needs .ui-need[data-kind="heads_up"]::before { background: var(--ui-muted); }
-.hd-needs .ui-need__link { padding: var(--ui-s-4) 0; }
+.hd-needs .ui-need__link { padding: var(--ui-s-4) var(--ui-s-3); margin-inline: calc(var(--ui-s-3) * -1); }  /* the text keeps the edge; the tint reaches past it */
 .hd-needs .ui-need__title { font-size: var(--ui-fs-4); }
 .hd-needs :is(.ui-need__detail, .ui-need__meta, .ui-need__action) { font-size: var(--ui-fs-3); }
 .hd-needs :is(.ui-need__details, .ui-need__note) { margin: 0 0 var(--ui-s-4); }
@@ -83,11 +83,14 @@
 .hd-summary {
   display: list-item;
   min-height: var(--ui-target);
-  padding-block: var(--ui-s-3);
+  padding: var(--ui-s-3);
+  margin-inline: calc(var(--ui-s-3) * -1);
   color: var(--ui-muted);
   font-size: var(--ui-fs-3);
   cursor: pointer;
 }
+
+.hd-summary:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: -2px; }
 
 /* Today: a ruler, a name and a track a lane, the hours to come hatched, Now across them. */
 .hd-day { display: grid; gap: var(--ui-s-4); min-width: 0; }
@@ -162,7 +165,8 @@
   align-items: center;
   gap: var(--ui-s-1) var(--ui-s-3);
   min-height: var(--ui-target);
-  padding-block: var(--ui-s-3);
+  padding: var(--ui-s-3);
+  margin-inline: calc(var(--ui-s-3) * -1);
   color: var(--ui-text);
   text-decoration: none;
 }
@@ -170,3 +174,33 @@
 .hd-sys__row:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: -2px; }
 .hd-sys__name { font-weight: 600; overflow-wrap: anywhere; }
 .hd-sys__detail { grid-column: 1 / -1; color: var(--ui-muted); font-size: var(--ui-fs-3); font-stretch: var(--ui-stretch-readout); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* Motion (A41 D2): the whole list, on --ui-ease, and instant under reduced motion (app.css). Nothing else on Home moves: no
+   entrance, no scroll reveal, no hover lift, no loop (the kit's skeleton keeps its own period). */
+/* 1. A press or hover tint on a control, --ui-dur-1. */
+.hd-sys__row, .hd-summary, .hd-needs .ui-need__link { transition: background-color var(--ui-dur-1) var(--ui-ease); }
+:is(.hd-sys__row, .hd-summary, .hd-needs .ui-need__link):hover { background: color-mix(in srgb, var(--ui-text) 6%, transparent); }
+:is(.hd-sys__row, .hd-summary, .hd-needs .ui-need__link):active { background: color-mix(in srgb, var(--ui-text) 10%, transparent); }
+/* 2. A disclosure (Heads up, All systems) opens and closes over --ui-dur-2, on height and opacity; a browser that can't animate
+   its content opens it at once. The clip leaves room for a focus ring and the lamps in the gutter. */
+:is(.hd-heads-up, .hd-rest__all) { interpolate-size: allow-keywords; }
+:is(.hd-heads-up, .hd-rest__all)::details-content {
+  block-size: 0;
+  opacity: 0;
+  overflow: clip;
+  overflow-clip-margin: var(--ui-s-4);
+  transition: block-size var(--ui-dur-2) var(--ui-ease), opacity var(--ui-dur-2) var(--ui-ease), content-visibility var(--ui-dur-2) allow-discrete;
+}
+:is(.hd-heads-up, .hd-rest__all)[open]::details-content { block-size: auto; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { :is(.hd-heads-up, .hd-rest__all)::details-content { transition: none; } }  /* the kit's global rule doesn't reach this pseudo-element */
+/* 3. An ask the owner has dealt with collapses in place, --ui-dur-2, once it reads done (home-needs.js collapseRow). */
+.hd .is-clearing {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: block-size var(--ui-dur-2) var(--ui-ease), opacity var(--ui-dur-2) var(--ui-ease);
+}
+/* 4. A value that changed on a refresh is tinted once for the first duration (dur-1), and nothing moves; 5. the sentence's new
+   words fade in over dur-1 (aria-live says them once); 6. the Now line sweeps once on first load. All three are played from
+   script (home-motion.js, home-day.js sweepOnce) with the kit's durations, and not at all under reduced motion: Home's
+   stylesheet holds no animation and no keyframes. */

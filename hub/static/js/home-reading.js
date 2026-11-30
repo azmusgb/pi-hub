@@ -6,6 +6,7 @@ import { jobTitle, printerReading } from "./printer-reading.js";
 import { sourceDown } from "./sections.js";
 import { actionNames } from "./control-room.js";
 import { saidTitle } from "./home-needs.js";
+import { fade } from "./home-motion.js";
 
 // The source Home names when /api/records didn't answer. Singular, so the kit's "{name} wasn't read" and the source-down
 // phrase both read as English.
@@ -130,7 +131,7 @@ function withQuiet(composed, quiet, kit) {
 export function sayHome(input, now = Date.now()) {
   const composed = composeHome(input, now);
   if (!composed) return null;
-  sayHead(composed, "now");
+  if (sayHead(composed, "now")) fade(document.getElementById("page-title"));  // it wrote: new words, faded in once
   return composed.sentences;
 }
 
