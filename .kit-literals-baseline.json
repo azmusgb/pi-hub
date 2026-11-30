@@ -15,7 +15,7 @@
     "hub/static/components.css": {
       "colour": 6,
       "type": 10,
-      "space": 22,
+      "space": 1,
       "shadow": 3,
       "motion": 2
     },
