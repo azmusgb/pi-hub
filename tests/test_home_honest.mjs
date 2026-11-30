@@ -141,3 +141,35 @@ test("the sentence never gives another day's finish time as a bare clock time", 
     assert.match(said(240), /^The X2D is 45% through its print\.$|tomorrow/);
   } finally { h.done(); }
 });
+
+// One place per condition (UI review finding 4): the Heads up line names it, the second line does not repeat it, and no
+// string of Home's own says "Label: label:".
+test("a bad heads-up condition is named in the Heads up line alone, with no doubled colon", () => {
+  const h = withHead();
+  try {
+    const records = [{ id: "internet", state: "down", severity: "problem", headline: "down" }];
+    renderDashboard(h.state, { today: null, records, needs: NEEDS0, now: {} }, () => {});
+    assert.deepEqual(h.said(), ["Nothing needs you."]);
+    assert.equal(text(h.hd.needs.querySelector("summary")), "1 heads up: The internet is down");
+    // a record state the table has no words for keeps its own "Label: state", said as "Label state" in the line
+    renderDashboard(h.state, { today: null, records: [{ id: "obico", state: "warning", severity: "attention", headline: "Blurry picture" }], needs: NEEDS0, now: {} }, () => {});
+    const line = text(h.hd.needs.querySelector("summary"));
+    assert.equal(line, "1 heads up: Failure detection blurry picture");
+    assert.doesNotMatch(line, /:.*:/, "one colon, ours");
+    for (const s of h.said()) assert.doesNotMatch(s, /:.*:/);
+  } finally { h.done(); }
+});
+
+test("conditions the Heads up line cuts off are still said, and a bad ask is said once in the second line", () => {
+  const h = withHead();
+  try {
+    const heads = (n, tone = "warn") => ({ id: `h${n}`, source: "Other", tone, kind: "heads_up", title: `Condition ${n}`, detail: "" });
+    const items = [heads(1), heads(2), heads(3), heads(4, "bad")];
+    renderDashboard(h.state, { today: null, records: [], needs: { count: 0, heads_up_count: 4, unread: [], items }, now: {} }, () => {});
+    assert.equal(text(h.hd.needs.querySelector("summary")), "4 heads up: Condition 4, Condition 1, Condition 2…", "bad first, then three");
+    assert.deepEqual(h.said(), ["Nothing needs you.", "Condition 3."], "the one the line cut off");
+    const ask = { id: "a", source: "Print lab", tone: "bad", kind: "ask", title: "The X2D stopped the print", link: "/workshop" };
+    renderDashboard(h.state, { today: null, records: [], needs: { count: 1, heads_up_count: 0, unread: [], items: [ask] }, now: {} }, () => {});
+    assert.deepEqual(h.said(), ["One thing needs you.", "The X2D stopped the print."]);
+  } finally { h.done(); }
+});
