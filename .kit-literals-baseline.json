@@ -88,7 +88,7 @@
     "hub/static/pages.css": {
       "colour": 11,
       "type": 15,
-      "space": 86,
+      "space": 1,
       "radius": 12,
       "shadow": 3,
       "motion": 1,
