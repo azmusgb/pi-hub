@@ -221,20 +221,30 @@ const LOAD_DEADLINE_MS = 45_000;
 // reader is on: the focused control when it is inside the page (text between the page's top and that control can change
 // height in the same layout, such as a note that wraps), else the page's own top. Whatever the change moved the mark by, the
 // scroll moves by too, and the browser's own anchoring (which would add its own move) is held off for the one layout.
-function holdScroll(page, change) {
+// markPage takes the mark; a refresh takes it before the page redraws (load() redraws, and lines above the control can go
+// when a good read follows a failed one), and holdScroll uses it only while the reader hasn't touched or keyed since.
+const tops = (el) => el.getBoundingClientRect().top;
+function markPage(page) {
   const pageRoot = page.state.root;
   const active = document.activeElement;
   const control = active && active !== pageRoot && pageRoot.contains(active) ? active : null;
-  const top = (el) => el.getBoundingClientRect().top;
+  return { control, page: tops(pageRoot), controlTop: control ? tops(control) : 0 };
+}
+
+function holdScroll(page, change, taken = null) {
+  const pageRoot = page.state.root;
   const root = document.documentElement;
   root.style.overflowAnchor = "none";
   try {
-    const before = { page: top(pageRoot), control: control ? top(control) : 0 };
+    const now0 = markPage(page);
+    // The earlier mark stands only while the reader hasn't scrolled, touched or keyed since it was taken.
+    const before = taken && !taken.userMoved() ? taken : now0;
+    const control = before.control;
     change();
     // A page that redraws the control puts focus back on its new copy; with no focus left inside, the page's top is the mark.
     const now = document.activeElement;
     const kept = control && (control.isConnected ? control : pageRoot.contains(now) && now !== pageRoot ? now : null);
-    const moved = kept ? top(kept) - before.control : top(pageRoot) - before.page;
+    const moved = kept ? tops(kept) - before.controlTop : tops(pageRoot) - before.page;
     if (moved && window.scrollY > 0) window.scrollBy({ top: moved, behavior: "instant" });
   } finally { root.style.overflowAnchor = ""; }
 }
@@ -244,6 +254,12 @@ async function refresh() {
   if (!page?.mod.load || page.loading) return;
   page.loading = true;
   page.state.root.setAttribute("aria-busy", "true");
+  const mark = markPage(page);
+  let userMoved = false;
+  const moveEvents = ["wheel", "touchmove", "keydown", "pointerdown"];
+  const note = () => { userMoved = true; };
+  for (const t of moveEvents) window.addEventListener(t, note, { passive: true, capture: true });
+  mark.userMoved = () => userMoved;
   const retry = page.notice.querySelector("button");
   if (retry) { retry.disabled = true; retry.textContent = "Checking…"; }
   try {
@@ -251,7 +267,7 @@ async function refresh() {
     if (page !== current || skipped) return;
     page.lastOk = Date.now();
     page.error = false;
-    holdScroll(page, () => { page.notice.hidden = true; page.state.root.classList.remove("offline"); });
+    holdScroll(page, () => { page.notice.hidden = true; page.state.root.classList.remove("offline"); }, mark);
   } catch (e) {
     if (page !== current) return;
     console.error("Unable to refresh page", e);
@@ -265,8 +281,9 @@ async function refresh() {
         h("h2", {}, page.lastOk ? "This page couldn’t refresh" : `Couldn’t load ${page.title.toLowerCase()}`),
         h("p", {}, page.lastOk ? "Earlier information is still shown. We’ll keep trying." : "The hub or one of its services didn’t answer. Check your home network or Tailscale connection, then retry."),
         h("button", { class: "ghost", type: "button", onclick: () => refresh() }, "Retry now"));
-    });
+    }, mark);
   } finally {
+    for (const t of moveEvents) window.removeEventListener(t, note, { capture: true });
     page.loading = false;
     page.state.root.setAttribute("aria-busy", "false");
     if (page === current) { tick(); refreshFreshness(page); }

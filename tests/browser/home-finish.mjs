@@ -18,7 +18,7 @@ const SHOTS = args.includes('--shots');
 const OUT = new URL('./out/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
-const STATES = (process.env.HOME_FINISH_STATES || 'printing,calm,stale_source,busy_long,decisions,down').split(',');  // fewer, to try a change quickly
+const STATES = (process.env.HOME_FINISH_STATES || 'printing,calm,stale_source,busy_long,decisions,down').split(',').filter((s) => s in CASES);  // fewer (HOME_FINISH_STATES=none: the refresh loops alone), to try a change quickly
 const SIZES = [[390, 844], [820, 1180], [1366, 900]];
 const problems = [], kitOwned = new Set();
 
@@ -202,7 +202,7 @@ for (const [width, height] of SIZES) {
 // they focused, so that is the mark (not a heading above it: text between the two, such as the day note or "Fine when last
 // read", grows when the read fails and used to slide the control away).
 for (const [name, width] of [['printing', 390], ['printing', 1366], ['calm', 390], ['calm', 1366], ['stale_source', 390], ['stale_source', 1366]]) {
-  for (const [label, pick] of [['the All systems summary', '.hd-rest__all > summary'], ['a link in Needs you', '.hd-needs a[href]']]) {
+  for (const [label, pick] of [['the All systems summary', '.hd-rest__all > summary'], ['a link in Needs you', '.hd-needs a[href]'], ['the Heads up summary', '.hd-heads-up > summary']]) {
     const ctx = await browser.newContext({ viewport: { width, height: 500 }, colorScheme: 'light', serviceWorkers: 'block' });
     const page = await ctx.newPage();
     const bad = (m) => problems.push(`failed refresh (${name} ${width}, ${label}): ${m}`);
@@ -219,7 +219,7 @@ for (const [name, width] of [['printing', 390], ['printing', 1366], ['calm', 390
       window.scrollTo(0, 200);
       return { y: window.scrollY, top: el.getBoundingClientRect().top, max: document.documentElement.scrollHeight - innerHeight, tag: el.tagName, text: el.textContent.trim().slice(0, 30) };
     }, pick);
-    if (!spot) { if (!(label === 'a link in Needs you' && name !== 'printing')) bad(`no ${pick} to focus`); await ctx.close(); continue; }
+    if (!spot) { if (!(label !== 'the All systems summary' && name !== 'printing')) bad(`no ${pick} to focus`); await ctx.close(); continue; }
     if (spot.y !== 200) { bad(`the page can't be scrolled to 200 (scrollY ${spot.y}, room ${spot.max})`); await ctx.close(); continue; }
     down.on = true;
     await page.waitForFunction(() => document.querySelector('.hd')?.dataset.read === 'failed', null, { timeout: 25000 }).catch(() => bad('Home never marked the failed refresh'));
@@ -231,8 +231,48 @@ for (const [name, width] of [['printing', 390], ['printing', 1366], ['calm', 390
     if (kept.asks && kept.mark !== 'As last read.') bad(`kept ask rows are not marked as last read (${JSON.stringify(kept)})`);
     if (!kept.asks && kept.mark) bad('the "As last read." line is there with no ask row kept');
     if (!(Math.abs(after.top - spot.top) <= 1)) bad(`the focused control moved: its top went from ${spot.top} to ${after.top} (scrollY 200 to ${after.y})`);
+    // And the good read that follows the failed one: lines above the control go ("Fine when last read", "As last read"), and
+    // the control must still sit where it was, with the same focus.
+    down.on = false;
+    await page.waitForFunction(() => !document.querySelector('.hd')?.dataset.read && document.querySelector('.page-notice')?.hidden, null, { timeout: 25000 }).catch(() => bad('Home never recovered'));
+    await page.waitForTimeout(400);
+    const back = await page.evaluate(() => ({ y: window.scrollY, top: document.activeElement?.getBoundingClientRect().top, tag: document.activeElement?.tagName, text: document.activeElement?.textContent.trim().slice(0, 30) }));
+    if (back.tag !== spot.tag || back.text !== spot.text) bad(`after recovery, focus moved from ${spot.tag} "${spot.text}" to ${back.tag} "${back.text}"`);
+    if (!(Math.abs(back.top - spot.top) <= 1)) bad(`after recovery, the focused control moved: its top went from ${spot.top} to ${back.top} (scrollY 200 to ${back.y})`);
     await ctx.close();
   }
+}
+// The same on a page that is not Home (/devices, which redraws its tiles on every good read): fail the read, let it recover,
+// and the page stays where it was.
+for (const width of [390, 1366]) {
+  const ctx = await browser.newContext({ viewport: { width, height: 500 }, colorScheme: 'light', serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const bad = (m) => problems.push(`failed refresh (/devices ${width}): ${m}`);
+  const down = { on: false };
+  const accessories = Array.from({ length: 24 }, (_, i) => ({ id: `a${i}`, name: `Lamp ${i}`, kind: 'light', on: i % 2 === 0, control: 'On', reachable: true, room: 'Hall' }));
+  await page.route('**/api/me', (route) => route.fulfill({ contentType: 'application/json', body: '{"role":"owner","name":"Owner"}' }));
+  await page.route('**/api/needs', (route) => route.fulfill({ contentType: 'application/json', body: '{"needs":[]}' }));
+  await page.route('**/api/laundry', (route) => route.fulfill({ contentType: 'application/json', body: '{"configured":false}' }));
+  await page.route('**/api/home', (route) => (down.on ? route.fulfill({ status: 503, contentType: 'application/json', body: '{"detail":"fixture: down"}' })
+    : route.fulfill({ contentType: 'application/json', body: JSON.stringify({ connected: true, accessories, favourites: [] }) })));
+  await page.goto(`${BASE}/devices`, { waitUntil: 'load' });
+  await page.waitForSelector('.page-devices .tile', { timeout: 20000 }).catch(() => bad('no tiles'));
+  await page.waitForTimeout(1500);
+  const mark = () => page.evaluate(() => ({ y: window.scrollY, page: document.querySelector('.page-devices').getBoundingClientRect().top, tile: document.querySelectorAll('.page-devices .tile')[12]?.getBoundingClientRect().top, notice: !document.querySelector('.page-notice').hidden }));
+  await page.evaluate(() => window.scrollTo(0, 200));
+  const spot = await mark();
+  if (spot.y !== 200) { bad(`the page can't be scrolled to 200 (scrollY ${spot.y})`); await ctx.close(); continue; }
+  down.on = true;
+  await page.waitForFunction(() => !document.querySelector('.page-notice')?.hidden, null, { timeout: 25000 }).catch(() => bad('the notice never showed'));
+  await page.waitForTimeout(400);
+  const failed = await mark();
+  if (!(Math.abs(failed.page - spot.page) <= 1 && Math.abs(failed.tile - spot.tile) <= 1)) bad(`the failed read moved the page: tile top ${spot.tile} to ${failed.tile}, page top ${spot.page} to ${failed.page}`);
+  down.on = false;
+  await page.waitForFunction(() => document.querySelector('.page-notice')?.hidden, null, { timeout: 25000 }).catch(() => bad('the page never recovered'));
+  await page.waitForTimeout(400);
+  const back = await mark();
+  if (!(Math.abs(back.page - spot.page) <= 1 && Math.abs(back.tile - spot.tile) <= 1)) bad(`after recovery the page moved: tile top ${spot.tile} to ${back.tile}, page top ${spot.page} to ${back.page} (scrollY 200 to ${back.y})`);
+  await ctx.close();
 }
 // A first read that takes long (D3): the head says "Loading Home…" under its skeleton from the start, the page below stays
 // unpainted, nothing moves when the answer lands, and with reduced motion the line is plain text.
