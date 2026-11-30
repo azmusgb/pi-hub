@@ -252,10 +252,11 @@ for (const reduced of [false, true]) {
     const line = document.querySelector('.hd-loading');
     const main = document.querySelector('.ui-shell-main');
     const cs = line && getComputedStyle(line);
-    return { text: line?.textContent, shown: !!line?.getClientRects().length, motion: cs && (parseFloat(cs.animationDuration) > 0.001 && cs.animationName !== 'none' ? cs.animationName : ''),
+    return { text: line?.textContent, role: line?.getAttribute('role'), inHead: !!line?.closest('#page-title'), shown: !!line?.getClientRects().length, motion: cs && (parseFloat(cs.animationDuration) > 0.001 && cs.animationName !== 'none' ? cs.animationName : ''),
       skeletons: document.querySelectorAll('#page-title .ui-skeleton').length, mainHidden: getComputedStyle(main).visibility === 'hidden' };
   });
   if (wait.text !== 'Loading Home…' || !wait.shown) bad(`the head does not say it is loading (${JSON.stringify(wait)})`);
+  if (wait.role !== 'status' || wait.inHead) bad(`the loading line is not its own status outside the h1 (${JSON.stringify(wait)})`);
   if (wait.skeletons < 1) bad('the head skeleton is not there while the line is');
   if (!wait.mainHidden) bad('the page below the head is painted before the first read');
   if (wait.motion) bad(`the loading line animates (${wait.motion})`);

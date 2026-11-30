@@ -232,6 +232,22 @@ test("the Today prompt is one short line, not instruction text that wraps on a p
   } finally { h.done(); }
 });
 
+// UI review: the loading line sat outside the head's live region (the h1 is busy, so it says nothing until the sentence),
+// so a screen reader heard nothing while the page waited. It is its own polite status, once, and not inside the h1, whose
+// own announcement of the sentence would otherwise be a second one.
+test("the loading line is announced once, as a status of its own, outside the head's live region", () => {
+  const h = withHead();
+  try {
+    const line = h.dom.document.getElementById("page-subtitle").parentNode.childNodes.find((n) => /hd-loading/.test(n.className || ""));
+    assert.equal(line.getAttribute("role"), "status");
+    assert.equal(line.getAttribute("aria-live"), null, "role=status is the one live setting; not a second one");
+    assert.equal(h.h1.getAttribute("aria-busy"), "true", "the sentence waits (busy) and is announced when it lands");
+    assert.ok(!h.h1.querySelectorAll("*").some((n) => /hd-loading/.test(n.className || "")), "not inside the h1's live region");
+    renderDashboard(h.state, { today: null, records: [], needs: NEEDS0, now: {} }, () => {});
+    assert.equal(line.parentNode, null, "removed once the sentence lands");
+  } finally { h.done(); }
+});
+
 // A41 D3 follow-up: the page is not painted until the first read is drawn, so the head says what it waits for.
 test("the head says 'Loading Home…' from mount until the first read is drawn, and leaving clears it", async () => {
   const { leaveDashboard } = await import("../hub/static/js/home-dashboard.js");

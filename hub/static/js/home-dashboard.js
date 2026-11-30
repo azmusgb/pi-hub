@@ -46,7 +46,7 @@ export function mountDashboard(state, parent) {
   head?.setAttribute("aria-atomic", "true");
   // The page is not painted until the first read is drawn (revealPage), so the head says what it waits for: this line sits
   // under the skeleton and goes when the page is shown. It takes the purpose line's place, which a saying page doesn't have.
-  hd.loading = h("p", { class: "hd-loading" }, "Loading Home…");
+  hd.loading = h("p", { class: "hd-loading", role: "status" }, "Loading Home…");  // its own polite status: the head is busy, and says nothing until the sentence
   document.getElementById("page-subtitle")?.parentNode?.append(hd.loading);
   hd.lit = null;
   hd.marks = {};
