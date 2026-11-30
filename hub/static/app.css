@@ -172,6 +172,13 @@ html { scroll-padding-top: calc(var(--ui-shell-head-h, var(--ui-header-h)) + var
 [data-wall] #view { max-width: none; }
 [data-wall] .top { padding-bottom: var(--ui-s-2); }
 
+/* A theme change is instant (js/theme-switch.js sets the flag for the moment of the change). */
+[data-theme-switch] *,
+[data-theme-switch] *::before,
+[data-theme-switch] *::after {
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .001ms !important;
