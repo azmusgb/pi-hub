@@ -88,7 +88,7 @@ test('the Bambuddy notice: said once when it goes down, recovery said once, then
 
 test("while Bambuddy is down its cards carry no pill of their own: the one notice says it", async () => {
   const { cardPills } = await import('../hub/static/js/workshop.js');
-  assert.deepEqual(cardPills({ prints_available: false, spools: null, week: null }), { history: null, filament: null });
+  assert.deepEqual(cardPills({ prints_available: false, spools: null, week: null }), { history: null });
   assert.equal(cardPills({ prints_available: true, spools: [], week: { finished: 2 } }).history.pill, '2 finished this week');
 });
 
