@@ -18,7 +18,7 @@ const SHOTS = args.includes('--shots');
 const OUT = new URL('./out/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
-const STATES = ['printing', 'calm', 'stale_source', 'busy_long', 'decisions', 'down'];
+const STATES = (process.env.HOME_FINISH_STATES || 'printing,calm,stale_source,busy_long,decisions,down').split(',');  // fewer, to try a change quickly
 const SIZES = [[390, 844], [820, 1180], [1366, 900]];
 const problems = [], kitOwned = new Set();
 
