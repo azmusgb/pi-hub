@@ -177,8 +177,6 @@ body.wall.night { filter: brightness(0.55); }
 .wall-custom-section h3 {
   margin: var(--ui-s-2) 0;
   font-size: .9em;
-  text-transform: uppercase;
-  letter-spacing: .06em;
   color: var(--ui-muted);
 }
 .wall-option-row {

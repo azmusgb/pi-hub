@@ -344,8 +344,6 @@ html:has(.top--say), .ui-shell:has(.top--say) .ui-shell-main { scroll-padding-to
   color: var(--ui-muted);
   font-size: var(--ui-fs-1);
   font-weight: 700;
-  letter-spacing: .04em;
-  text-transform: uppercase;
 }
 
 .printer-metric__value {

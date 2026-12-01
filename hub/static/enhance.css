@@ -99,8 +99,7 @@ a:focus-visible, button:focus-visible, [role="button"]:focus-visible { outline-o
 
 /* ---------- Home eyebrow ---------- */
 .hero-eyebrow {
-  font-size: .6875rem; font-weight: 700; letter-spacing: .16em;
-  text-transform: uppercase; color: var(--ui-accent-text);
+  font-size: .6875rem; font-weight: 700; color: var(--ui-accent-text);
   margin: 0 0 var(--ui-s-2);
 }
 

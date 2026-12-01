@@ -8,8 +8,6 @@
   margin: 0;
   font-size: .78em;
   font-weight: 700;
-  letter-spacing: .08em;
-  text-transform: uppercase;
   color: var(--ui-muted);
 }
 .wall-board .meta { font-size: .85em; }
@@ -106,7 +104,6 @@
   font-size: 0.7rem;
   padding: 2px var(--ui-s-2);
   border-radius: var(--ui-r-1);
-  letter-spacing: 0.06em;
   display: flex;
   align-items: center;
   gap: var(--ui-s-1);
@@ -258,7 +255,7 @@
    the line and the edge only; its text uses the theme's text colours (amber text fails contrast on white). */
 .band { position: relative; padding: 1.25rem var(--ui-s-5); border: 1px solid var(--ui-line); border-radius: var(--ui-r-4);
   background: var(--ui-surface); box-shadow: var(--ui-shadow-1); }
-.band-name { margin: 0; font-size: var(--ui-fs-1); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-muted); }
+.band-name { margin: 0; font-size: var(--ui-fs-1); font-weight: 700; color: var(--ui-muted); }
 .band-headline { margin: var(--ui-s-1) 0 var(--ui-s-3); font-size: clamp(1.6rem, 4vw, 2.4rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
 .line { position: relative; height: 6px; margin: 0 0 var(--ui-s-3); }
 .line-track { position: absolute; inset: 0; border-radius: var(--ui-r-pill); background: var(--ui-surface-2); }
@@ -345,12 +342,10 @@ body:not(.wall) .page-now { display: block; }
   left: 4px;
   font-size: 0.625rem;
   font-weight: 700;
-  letter-spacing: 0.05em;
   background: rgba(0, 0, 0, 0.75);
   color: #ff4d4f;
   padding: 1px 5px;
   border-radius: 3px;
-  text-transform: uppercase;
 }
 
 .house-cam-img {

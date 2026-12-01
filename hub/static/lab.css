@@ -778,8 +778,6 @@
   color: var(--ui-muted);
   font-size: var(--ui-fs-1);
   font-weight: 700;
-  letter-spacing: .12em;
-  text-transform: uppercase;
 }
 
 .lab-evidence__grid {
@@ -879,7 +877,6 @@
   color: var(--ui-muted);
   font-size: var(--ui-fs-1);
   font-weight: 700;
-  text-transform: uppercase;
 }
 
 .lab-evidence__facts dd {
@@ -927,8 +924,6 @@
   color: var(--ui-muted);
   background: color-mix(in srgb, var(--ui-surface-2) 60%, transparent);
   font-size: var(--ui-fs-1);
-  letter-spacing: .06em;
-  text-transform: uppercase;
 }
 
 .lab-evidence__table tbody th { font-weight: 700; }

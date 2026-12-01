@@ -193,7 +193,6 @@
   color: var(--ui-muted);
   font-size: 2rem;
   font-weight: 700;
-  text-transform: uppercase;
 }
 
 /* Hero movie — image with gradient overlay */
@@ -262,8 +261,6 @@
 .movie-hero-kicker {
   font-size: var(--ui-fs-1);
   font-weight: 700;
-  letter-spacing: .16em;
-  text-transform: uppercase;
   color: rgba(255,255,255,.7);
   margin: 0 0 var(--ui-s-2);
 }
@@ -447,8 +444,6 @@
   margin: 0;
   font-size: var(--ui-fs-1);
   font-weight: 700;
-  letter-spacing: .16em;
-  text-transform: uppercase;
   color: var(--ui-muted);
   white-space: nowrap;
 }
@@ -480,8 +475,6 @@
 .movie-libraries-label {
   font-size: var(--ui-fs-1);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: .12em;
   color: var(--ui-muted);
 }
 
@@ -597,7 +590,6 @@
   color: #f8fafc;
   font-size: var(--ui-fs-1);
   padding: var(--ui-s-1) var(--ui-s-2);
-  text-transform: uppercase;
 }
 
 

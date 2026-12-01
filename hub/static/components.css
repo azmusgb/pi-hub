@@ -58,8 +58,6 @@ a.card:hover {
 .stat-label {
   font-size: .6875rem;
   font-weight: 700;
-  letter-spacing: .14em;
-  text-transform: uppercase;
   color: var(--ui-muted);
 }
 
@@ -99,8 +97,6 @@ a.card:hover {
 .stat-numbered .stat-label {
   font-size: .6875rem;
   font-weight: 700;
-  letter-spacing: .16em;
-  text-transform: uppercase;
   color: var(--ui-muted);
   order: -1;
 }
@@ -422,8 +418,6 @@ input:focus-visible {
 
 .table th {
   font-size: .6875rem;
-  text-transform: uppercase;
-  letter-spacing: .12em;
   color: var(--ui-muted);
   font-weight: 700;
   background: var(--ui-surface);
