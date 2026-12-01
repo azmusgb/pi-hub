@@ -26,6 +26,14 @@ async function page(routes) {
     help: text(state.root.querySelector('#print-help')), button: state.root.querySelector('button[type="submit"]') };
 }
 
+// Choose a file the way the browser does: the input's files, then its change event.
+const PDF = { name: 'letter.pdf', size: 120000 };
+function choose(state, f = PDF) {
+  const input = state.root.querySelector('#print-file');
+  input.files = [f];
+  input.dispatchEvent({ type: 'change' });
+}
+
 const tone = (chip) => chip.className.match(/ui-chip--(ok|warn|bad|unknown)/)?.[1];
 const CHECK_IT = /is on|turn(ed)? on|connected to your home network/i;
 
@@ -99,8 +107,10 @@ test('Print: a file chosen before the first answer does not say the printer is u
     const m = await import('../hub/static/js/print.js');
     const state = { root: dom.root() };
     m.mount(state);
-    state.updateButton();
+    choose(state);
+    assert.match(text(state.root.querySelector('#print-chosen')), /^letter\.pdf, 0\.1 MB$/, 'the file was chosen');
     assert.equal(text(state.root.querySelector('#print-help')), 'Checking the printer…');
+    assert.equal(state.root.querySelector('button[type="submit"]').disabled, true, 'nothing is known yet, so Print stays off');
   } finally { dom.uninstall(); }
 });
 
@@ -109,11 +119,43 @@ test('Print: a good read after a failed one is ok again in every place', async (
   const p = await page((url) => (up && url.startsWith('/api/print') ? answer('Ready') : undefined));
   try {
     assert.equal(tone(p.source), 'unknown');
+    choose(p.state);
+    assert.equal(p.button.disabled, true, 'a valid file does not enable Print while the printer is unknown');
     up = true;
     const m = await import('../hub/static/js/print.js');
     await m.load(p.state);
+    assert.equal(p.button.disabled, false, 'Print is back on for the chosen file once the printer reads Ready');
+    assert.equal(text(p.state.root.querySelector('#print-help')), 'Ready to print your selected file.');
     assert.deepEqual(p.state.sources, [{ name: 'The printer', tone: 'ok' }]);
     assert.equal(tone(p.state.root.querySelector('.ui-faceplate__nameplate .ui-chip')), 'ok');
     assert.doesNotMatch(text(p.state.root.querySelector('#print-help')), /couldn't|paused|unavailable/i);
   } finally { p.dom.uninstall(); }
 });
+
+// The form calls load() itself after a send and after a cancel, and only toasts when it throws: the shell's failed() does
+// not run. An answer the page can't draw must change nothing, so the lamp, the Sources line, the help and the Print
+// button never come from two different answers.
+for (const [what, broken] of [
+  ['ink it cannot draw', { ...answer('Ready'), ink: [null] }],
+  ['a queue row it cannot draw', { ...answer('Ready'), jobs: { waiting: [null], done: [] } }],
+]) {
+  test(`Print: an answer with ${what}, read by the form's own load(), lands whole or not at all`, async () => {
+    let next = answer('Paused');
+    const p = await page((url) => (url.startsWith('/api/print') ? next : undefined));
+    try {
+      choose(p.state);
+      const { load } = await import('../hub/static/js/print.js');
+      const { renderSources } = await import('../hub/static/js/sources.js');
+      next = broken;
+      await assert.rejects(load(p.state), 'the page says it could not draw the answer');
+      const foot = p.dom.root();
+      renderSources(foot, p.state.sources);
+      const lamp = p.state.root.querySelector('.ui-faceplate__nameplate .ui-chip');
+      const seen = { lamp: [tone(lamp), text(lamp)], source: text(foot.querySelector('.ui-chip')), help: text(p.state.root.querySelector('#print-help')),
+        printOff: p.button.disabled, queueOpen: p.state.queue.open === true };
+      assert.deepEqual(seen, { lamp: ['bad', 'Paused'], source: 'The printer: paused',
+        help: 'The HP DeskJet is paused, so Print is off until it is resumed.', printOff: true, queueOpen: false },
+      'every place still shows the last answer that was drawn: never Ready beside an older plate');
+    } finally { p.dom.uninstall(); }
+  });
+}

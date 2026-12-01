@@ -136,14 +136,20 @@ function setReading(state, reading) {
 
 export async function load(state) {
   const [d] = await Promise.all([api("/api/print"), fillNeedsHere(state.needs, "/print")]);
-  if (!state.hadWaiting && d.jobs.waiting.length) state.queue.open = true;
-  state.hadWaiting = d.jobs.waiting.length > 0;
-  setReading(state, printerReading(d));
-  state.printer.replaceChildren(printerPlate(d));
-  state.status.replaceChildren(...[
+  // Everything that can throw on a malformed answer is built first: the form calls load() itself after a send or a
+  // cancel, where failed() doesn't run, so an answer lands whole or changes nothing.
+  const reading = printerReading(d);
+  const plate = printerPlate(d);
+  const rows = [
     d.jobs.waiting.length ? lampRows(d.jobs.waiting.map((j) => job(j, true, state))) : empty("Nothing waiting to print."),
     ...(d.jobs.done.length ? [h("h3", { class: "sub" }, "Recently printed"), lampRows(d.jobs.done.map((j) => job(j, false, state)))] : []),
-  ].filter(Boolean));
+  ].filter(Boolean);
+  const waiting = d.jobs.waiting.length > 0;
+  if (!state.hadWaiting && waiting) state.queue.open = true;
+  state.hadWaiting = waiting;
+  setReading(state, reading);
+  state.printer.replaceChildren(plate);
+  state.status.replaceChildren(...rows);
 }
 
 // The hub didn't answer, so nothing is known about the printer: unknown, not broken.
