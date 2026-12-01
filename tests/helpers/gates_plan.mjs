@@ -21,15 +21,15 @@ export const GATES = [
   { name: "kit-verify", kind: "static", group: "node", live: false, cmd: "node hub/static/ui/verify.mjs hub/static/ui" },
   { name: "sprawl", kind: "static", group: "node", live: false, cmd: "python3 -I tools/sprawl.py . --ref HEAD --out out/gates/sprawl-report --baseline .sprawl-baseline.json" },
   { name: "diff-check", kind: "static", group: "node", live: false, reusable: false, cmd: "git diff --check origin/main" },
-  { name: "sweep", kind: "browser", group: "browser", live: true, file: "sweep.mjs", cmd: "node tests/browser/sweep.mjs {BASE} --pages /" },
+  { name: "home-finish", kind: "browser", group: "browser", live: true, file: "home-finish.mjs", cmd: "node tests/browser/home-finish.mjs {BASE}" },
   { name: "structure", kind: "browser", group: "browser", live: true, file: "structure.mjs", cmd: "node tests/browser/structure.mjs {BASE}" },
-  { name: "tabbar", kind: "browser", group: "browser", live: true, file: "tabbar.mjs", cmd: "node tests/browser/tabbar.mjs {BASE}" },
-  { name: "wall", kind: "browser", group: "browser", live: false, file: "wall.mjs", cmd: "node tests/browser/wall.mjs {BASE} --stub" },
   { name: "shell-nav", kind: "browser", group: "browser", live: true, file: "shell-nav.mjs", cmd: "node tests/browser/shell-nav.mjs {BASE}" },
   { name: "decisions", kind: "browser", group: "browser", live: true, file: "decisions.mjs", preview: ["--fixture", "tests/browser/fixtures/decisions"], cmd: "node tests/browser/decisions.mjs {BASE}" },
   { name: "home-say", kind: "browser", group: "browser", live: true, file: "home-say.mjs", cmd: "node tests/browser/home-say.mjs {BASE}" },
+  { name: "sweep", kind: "browser", group: "browser", live: true, file: "sweep.mjs", cmd: "node tests/browser/sweep.mjs {BASE} --pages /" },
+  { name: "wall", kind: "browser", group: "browser", live: false, file: "wall.mjs", cmd: "node tests/browser/wall.mjs {BASE} --stub" },
+  { name: "tabbar", kind: "browser", group: "browser", live: true, file: "tabbar.mjs", cmd: "node tests/browser/tabbar.mjs {BASE}" },
   { name: "theme-switch", kind: "browser", group: "browser", live: true, file: "theme-switch.mjs", cmd: "node tests/browser/theme-switch.mjs {BASE}" },
-  { name: "home-finish", kind: "browser", group: "browser", live: true, file: "home-finish.mjs", cmd: "node tests/browser/home-finish.mjs {BASE}" },
 ];
 
 // The gates that exist in this checkout: a browser gate whose script is absent (home-finish) is left out.
@@ -37,7 +37,7 @@ export function presentGates(exists) {
   return GATES.filter((g) => !g.file || exists(`tests/browser/${g.file}`));
 }
 
-// Browser gates, in order, get port base, base+1, ...
+// Browser gates, in order, get port base, base+1, ... The slowest come first so the last slot is not left running one long script.
 export function portFor(name, base, gates = GATES) {
   const i = gates.filter((g) => g.kind === "browser").findIndex((g) => g.name === name);
   return i < 0 ? null : base + i;

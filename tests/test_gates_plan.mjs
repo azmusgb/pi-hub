@@ -90,8 +90,9 @@ test("--all ignores reuse and skips; otherwise the plan carries the reason", () 
 test("home-finish is left out while its script does not exist, and ports follow the order", () => {
   const gates = presentGates((p) => !p.endsWith("home-finish.mjs"));
   assert.ok(!gates.some((g) => g.name === "home-finish"));
-  assert.equal(portFor("sweep", 8951, gates), 8951);
-  assert.equal(portFor("structure", 8951, gates), 8952);
+  const browser = gates.filter((g) => g.kind === "browser").map((g) => g.name);
+  assert.equal(portFor(browser[0], 8951, gates), 8951);
+  assert.equal(portFor(browser[1], 8951, gates), 8952);
   assert.equal(portFor("pytest", 8951, gates), null);
   const ports = gates.filter((g) => g.kind === "browser").map((g) => portFor(g.name, 8951, gates));
   assert.equal(new Set(ports).size, ports.length);
