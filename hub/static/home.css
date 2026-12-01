@@ -243,7 +243,7 @@
 
 /* ---- Wi-Fi ---- */
 .wifi-content { display: flex; align-items: center; gap: var(--ui-s-4); }
-.wifi-qr { width: 168px; height: 168px; border-radius: var(--ui-r-1); background: #fff; padding: var(--ui-s-1); }
+.wifi-qr { width: 168px; max-width: 100%; height: 168px; aspect-ratio: 1; border-radius: var(--ui-r-1); background: #fff; padding: var(--ui-s-1); }
 .wifi-name { font-weight: 700; margin: 0; font-size: var(--ui-fs-4); letter-spacing: -.02em; }
 
 /* ---- Printer Band emphasis: the one place the hub's amber stays (one home, step 5) ---- */

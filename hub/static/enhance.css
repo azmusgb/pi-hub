@@ -448,7 +448,6 @@ dialog.movie-upload::backdrop { background: rgb(0 0 0 / .45); }
 /* Wi-Fi card: the QR code and the name wrap instead of pushing a 320 px phone sideways. */
 .wifi-content { flex-wrap: wrap; }
 .wifi-content > * { min-width: 0; }
-.wifi-qr { max-width: 100%; height: auto; aspect-ratio: 1; }
 /* Touch: every control at least 44 px tall (Apple HIG, WCAG 2.5.5); a text link becomes a 44 px target without
    changing how it reads. Desktop with a mouse keeps the compact sizes. */
 @media (pointer: coarse) {
