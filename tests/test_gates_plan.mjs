@@ -1,4 +1,4 @@
-// tests/gates.sh keeps its decisions in tests/gates_plan.mjs; these check them without a browser: the reuse rule, the
+// tests/gates.sh keeps its decisions in tests/helpers/gates_plan.mjs; these check them without a browser: the reuse rule, the
 // diff-class skips, the shape of summary.json, and (sourcing gates.sh) that a failing command's own exit code is the one
 // recorded and that only the servers it recorded are stopped.
 import { test } from "node:test";
@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { GATES, SCHEMA, buildSummary, classifyDiff, countsOf, lastLine, makePlan, portFor, presentGates, renderTable, reuseDecision } from "./gates_plan.mjs";
+import { GATES, SCHEMA, buildSummary, classifyDiff, countsOf, lastLine, makePlan, portFor, presentGates, renderTable, reuseDecision } from "./helpers/gates_plan.mjs";
 
 const gate = (name) => GATES.find((g) => g.name === name);
 const prevFor = (over = {}) => ({
@@ -128,6 +128,7 @@ test("the table's counts come from the log: pytest's last line, node --test's pa
   assert.equal(lastLine(""), "");
   assert.equal(countsOf("pytest", "", "3 passed in 1.2s"), "3 passed in 1.2s");
   assert.equal(countsOf("node-tests", "# tests 9\n# pass 8\n# fail 1\n# todo 0\n", "# todo 0"), "8 passed, 1 failed");
+  assert.equal(countsOf("node-tests", "ℹ tests 9\nℹ pass 8\nℹ fail 1\nℹ todo 0\n", "ℹ todo 0"), "8 passed, 1 failed", "the spec reporter's marker");
 });
 
 // ---- gates.sh itself, sourced (it only runs when executed)

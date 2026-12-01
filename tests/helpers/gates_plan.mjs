@@ -98,8 +98,8 @@ export function lastLine(text) {
 // What the table shows as counts: node --test ends on "# todo 0", so its pass and fail lines are read instead.
 export function countsOf(name, text, last) {
   if (name === "node-tests") {
-    const pass = /^# pass (\d+)/m.exec(text || "");
-    const fail = /^# fail (\d+)/m.exec(text || "");
+    const pass = /^(?:# |ℹ )pass (\d+)/m.exec(text || "");
+    const fail = /^(?:# |ℹ )fail (\d+)/m.exec(text || "");
     if (pass && fail) return `${pass[1]} passed, ${fail[1]} failed`;
   }
   return last;

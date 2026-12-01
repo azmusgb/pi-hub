@@ -10,7 +10,7 @@
 #   GATES_JOBS         browser scripts at once (default 4)
 #   GATES_PORT_BASE    first preview port; each browser gate has its own (default 8951)
 #   PREVIEW_UPSTREAM   the hub the previews read from (preview.py's default when unset)
-# Every server it starts is stopped by the PID it recorded; nothing is killed by name. The decisions are in tests/gates_plan.mjs.
+# Every server it starts is stopped by the PID it recorded; nothing is killed by name. The decisions are in tests/helpers/gates_plan.mjs.
 set -u
 
 GATES_OUT=${GATES_OUT:-out/gates}
@@ -102,7 +102,7 @@ main() {
 
   local planargs=(--py "$HUB_PYTHON" --tree "$tree" --dirty "$dirty" --files "$GATES_OUT/files.txt" --port-base "$base" --dir "$GATES_OUT")
   [ -n "$all" ] && planargs+=("$all")
-  node tests/gates_plan.mjs plan "${planargs[@]}" > "$GATES_OUT/plan.tsv" || { echo "could not plan the gates" >&2; return 2; }
+  node tests/helpers/gates_plan.mjs plan "${planargs[@]}" > "$GATES_OUT/plan.tsv" || { echo "could not plan the gates" >&2; return 2; }
 
   local name action kind port pargs cmd reason f
   while IFS=$'\t' read -r name action kind port pargs cmd reason; do
@@ -132,7 +132,7 @@ main() {
   wait
 
   # The report reads the plan again from the old summary, so it must run before summary.json is replaced (it does that itself).
-  node tests/gates_plan.mjs report "${planargs[@]}" --head "$head" --upstream "$UPSTREAM"
+  node tests/helpers/gates_plan.mjs report "${planargs[@]}" --head "$head" --upstream "$UPSTREAM"
   local rc=$?
   echo "summary: $GATES_OUT/summary.json (logs: $GATES_OUT/<gate>.log)"
   return "$rc"
