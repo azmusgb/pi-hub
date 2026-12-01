@@ -299,19 +299,35 @@ def test_a_still_during_live_is_the_newest_live_frame(cam):
     run(go())
 
 
+def walk_files(roots):
+    """Every file under the roots, except dependencies, git, and the repo's out/ (tests/gates.sh writes its logs there
+    from parallel gates while pytest runs, and those files are not the camera's)."""
+    out = set()
+    for root in roots:
+        skip = os.path.join(root, "out")
+        for d, _, names in os.walk(root):
+            if "node_modules" in d or ".git" in d or d == skip or d.startswith(skip + os.sep):
+                continue
+            out.update(os.path.join(d, n) for n in names)
+    return out
+
+
+def test_the_disk_walk_ignores_the_gates_output_folder(tmp_path):
+    (tmp_path / "out" / "gates").mkdir(parents=True)
+    (tmp_path / "out" / "gates" / "tabbar.exit").write_text("0")
+    (tmp_path / "keep.txt").write_text("x")
+    (tmp_path / "sub" / "out").mkdir(parents=True)
+    (tmp_path / "sub" / "out" / "real.txt").write_text("x")
+    assert walk_files([str(tmp_path)]) == {str(tmp_path / "keep.txt"), str(tmp_path / "sub" / "out" / "real.txt")}
+
+
 def test_nothing_is_written_to_disk(cam, monkeypatch):
     scratch = tempfile.mkdtemp()  # the temporary directory, for this module and the capture it starts
     monkeypatch.setattr(tempfile, "tempdir", scratch)
     monkeypatch.setenv("TMPDIR", scratch)
 
     def files():
-        out = set()
-        for root in (os.getcwd(), scratch):
-            for d, _, names in os.walk(root):
-                if "node_modules" in d or ".git" in d:
-                    continue
-                out.update(os.path.join(d, n) for n in names)
-        return out
+        return walk_files((os.getcwd(), scratch))
 
     before = files()
 
