@@ -29,6 +29,7 @@ import * as assistantPage from "./assistant.js";
 import { modelsPage, PURPOSES as READ_PURPOSES, statusPage, TITLES as READ_TITLES } from "./assistant-pages.js";
 import * as taskPage from "./assistant-run.js";
 import { pageStrip, revealCurrent } from "./system-strip.js";
+import { setTheme } from "./theme-switch.js";
 import { pageHead } from "./page-parts.js";
 import { renderSources } from "./sources.js";
 import { assistantHref, assistantButton, TOOLS } from "./sections.js";
@@ -181,7 +182,7 @@ export function applyTheme() {
   } else if (theme === "auto") {
     theme = dark.matches ? "dark" : "light";
   }
-  document.documentElement.dataset.theme = theme;
+  setTheme(document.documentElement, theme);
   document.querySelector('meta[name="theme-color"]').content = theme === "light" ? "#f2f3f1" : "#1a1d1c";
   const b = document.getElementById("theme-btn");
   if (b) b.textContent = `Theme: ${LABEL[pref()]}`;
