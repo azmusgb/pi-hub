@@ -68,14 +68,14 @@ body.wall.night { filter: brightness(0.55); }
 /* The clock and the weather share the top row: the time on one line with a small AM/PM. */
 .wall-head { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: var(--ui-s-2) clamp(1rem, 3vmin, 3rem); align-items: end; }
 .wall-clock { min-width: 0; }
-.wall-time { margin: 0; display: flex; align-items: baseline; white-space: nowrap; font-size: var(--wall-clock); font-weight: 800;
+.wall-time { margin: 0; display: flex; align-items: baseline; white-space: nowrap; font-size: var(--wall-clock); font-weight: 700;
   letter-spacing: -.05em; line-height: .9; font-variant-numeric: tabular-nums; }
 .wall-ampm { margin-left: .18em; font-size: .3em; font-weight: 700; letter-spacing: 0; color: var(--ui-muted); }
 .wall-date { margin: .25em 0 0; font-size: max(1rem, calc(var(--wall-clock) * .2)); color: var(--ui-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wall-weather { justify-self: end; display: grid; grid-template-columns: auto auto; justify-content: end; gap: 0 .35em; align-items: center; text-align: right;
   font-size: calc(var(--wall-clock) * .5); min-width: 0; }
 .wall-weather > .wx { width: 1em; height: 1em; }
-.wall-temp { margin: 0; font-size: 1em; font-weight: 800; letter-spacing: -.04em; line-height: 1; white-space: nowrap; }
+.wall-temp { margin: 0; font-size: 1em; font-weight: 700; letter-spacing: -.04em; line-height: 1; white-space: nowrap; }
 .wall-sky { grid-column: 1 / -1; margin: .2em 0 0; font-size: max(.95rem, .34em); color: var(--ui-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Needs you: first, its top items in order, each a link; "All clear" when nothing needs you. */
 .wall-needs { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5em; align-content: start; }
@@ -177,8 +177,6 @@ body.wall.night { filter: brightness(0.55); }
 .wall-custom-section h3 {
   margin: var(--ui-s-2) 0;
   font-size: .9em;
-  text-transform: uppercase;
-  letter-spacing: .06em;
   color: var(--ui-muted);
 }
 .wall-option-row {
@@ -234,7 +232,7 @@ body.wall.night { filter: brightness(0.55); }
 }
 .wall-board .kiosk-light-name strong { white-space: normal; overflow: visible; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wall-board .kiosk-light-name .meta { display: none; }
-/* On the wall and the desk the whole switch is the button and the state says what it is: no second "Turn Off". */
+/* On the wall and the desk the whole switch is the button and the state says what it is: no second "Turn off". */
 .wall-board .kiosk-light-action { display: none; }
 @media (orientation: landscape) and (max-height: 499px) {
   .wall-board {

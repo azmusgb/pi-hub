@@ -4,12 +4,14 @@
    These intentionally precede later Home refinements to preserve cascade behavior. */
 
 
+/* The wall's tile headings and its badge were capitals; in sentence case each is sized so its x-height is the height
+   the capitals had (1em and .9em, from .78em and .7em), so they read from across the room as before. The heading's
+   line is tight so its box stays the height it was: at the inherited 1.35 it pushed the next hours down and cut a row. */
 .wall-tile h2, .kiosk-light-head h2, .wall-favourites-head h2 {
   margin: 0;
-  font-size: .78em;
+  font-size: 1em;
+  line-height: 1.05;
   font-weight: 700;
-  letter-spacing: .08em;
-  text-transform: uppercase;
   color: var(--ui-muted);
 }
 .wall-board .meta { font-size: .85em; }
@@ -54,12 +56,12 @@
 .kiosk-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .5em 1em; flex-wrap: wrap; }
 .kiosk-title { min-width: 0; flex: 1 1 14em; }
 .kiosk-name { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; }
-.kiosk-badge { font-size: .7em; font-weight: 700; padding: .15em .6em; border-radius: var(--ui-r-pill); white-space: nowrap;
+.kiosk-badge { font-size: .9em; font-weight: 700; padding: .15em .6em; border-radius: var(--ui-r-pill); white-space: nowrap;
   background: color-mix(in srgb, var(--ui-muted) 15%, transparent); color: var(--ui-muted); }
 .kiosk-badge[data-tone="ok"] { background: color-mix(in srgb, var(--ui-ok) 15%, transparent); color: var(--ui-ok); }
 .kiosk-badge[data-tone="warn"] { background: color-mix(in srgb, var(--ui-warn) 15%, transparent); color: var(--ui-warn); }
 .kiosk-badge[data-tone="bad"] { background: color-mix(in srgb, var(--ui-bad) 15%, transparent); color: var(--ui-bad); }
-.kiosk-pct { margin: .1em 0 0; font-size: 2.4em; font-weight: 800; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.kiosk-pct { margin: .1em 0 0; font-size: 2.4em; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 .kiosk-sub { margin: .3em 0 0; color: var(--ui-muted); font-size: .9em; overflow-wrap: anywhere; }
 .kiosk-done { font-size: 2em; }
 .kiosk-done-label { font-size: .45em; font-weight: 600; letter-spacing: 0; color: var(--ui-muted); }
@@ -102,11 +104,10 @@
   background: rgba(0, 0, 0, 0.75);
   backdrop-filter: blur(4px);
   color: #ff4d4f;
-  font-weight: 800;
+  font-weight: 700;
   font-size: 0.7rem;
   padding: 2px var(--ui-s-2);
   border-radius: var(--ui-r-1);
-  letter-spacing: 0.06em;
   display: flex;
   align-items: center;
   gap: var(--ui-s-1);
@@ -184,7 +185,7 @@
 .kiosk-light-toggle-btn.is-on .kiosk-light-bulb { opacity: 1; }
 .kiosk-light-name { display: flex; flex-direction: column; flex: 1; min-width: 0; text-align: left; }
 .kiosk-light-name strong, .kiosk-light-name .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kiosk-light-name .meta { font-size: .75em; color: var(--ui-muted); font-weight: 500; }
+.kiosk-light-name .meta { font-size: .75em; color: var(--ui-muted); font-weight: 400; }
 .kiosk-light-state { font-size: .8em; font-weight: 700; padding: .2em .6em; border-radius: var(--ui-r-pill); white-space: nowrap;
   background: color-mix(in srgb, var(--ui-muted) 20%, transparent); color: var(--ui-muted); }
 .kiosk-light-toggle-btn.is-on .kiosk-light-state { background: color-mix(in srgb, var(--ui-accent) 12%, transparent); color: var(--ui-accent-text); }
@@ -202,7 +203,7 @@
     width: min(100cqw, 100cqh * var(--cam-w) / var(--cam-h) * 1.15);
     height: min(100cqh, 100cqw * var(--cam-h) / var(--cam-w) * 1.15); }
   #view .kiosk-cam-container > .kiosk-cam-img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; object-fit: cover; }
-  /* Readable from across the room: the temperatures and LIVE at the size of the tile's own words. */
+  /* Readable from across the room: the temperatures and Live at the size of the tile's own words. */
   .kiosk-hud-overlay { font-size: max(.875rem, .8em); }
   .kiosk-cam-badge { font-size: max(.8rem, .75em); }
 }
@@ -258,7 +259,7 @@
    the line and the edge only; its text uses the theme's text colours (amber text fails contrast on white). */
 .band { position: relative; padding: 1.25rem var(--ui-s-5); border: 1px solid var(--ui-line); border-radius: var(--ui-r-4);
   background: var(--ui-surface); box-shadow: var(--ui-shadow-1); }
-.band-name { margin: 0; font-size: var(--ui-fs-1); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-muted); }
+.band-name { margin: 0; font-size: var(--ui-fs-1); font-weight: 700; color: var(--ui-muted); }
 .band-headline { margin: var(--ui-s-1) 0 var(--ui-s-3); font-size: clamp(1.6rem, 4vw, 2.4rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
 .line { position: relative; height: 6px; margin: 0 0 var(--ui-s-3); }
 .line-track { position: absolute; inset: 0; border-radius: var(--ui-r-pill); background: var(--ui-surface-2); }
@@ -272,7 +273,6 @@ body:not(.wall) .page-now { display: block; }
 
 /* Read Home in task order: alerts, actions, device status, context, Ask. */
 .page-now > div:has(> .band) { margin-bottom: 1.25rem; }
-.home-favourites .section-title { font-size: var(--ui-fs-4); }
 
 /* Improve hourly list */
 .wx-hours {
@@ -345,12 +345,10 @@ body:not(.wall) .page-now { display: block; }
   left: 4px;
   font-size: 0.625rem;
   font-weight: 700;
-  letter-spacing: 0.05em;
   background: rgba(0, 0, 0, 0.75);
   color: #ff4d4f;
   padding: 1px 5px;
   border-radius: 3px;
-  text-transform: uppercase;
 }
 
 .house-cam-img {

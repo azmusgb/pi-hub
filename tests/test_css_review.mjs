@@ -3,7 +3,7 @@
 // view that fits the visible screen on an iPhone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const css = (f) => readFileSync(new URL(`../hub/static/${f}`, import.meta.url), 'utf8');
 const ALL = ['app.css', 'pages.css', 'enhance.css', 'components.css', 'home.css', 'wall.css', 'lab.css'];
@@ -77,4 +77,38 @@ test('a breadcrumb inside the page grid adds no margin to the row gap; one above
   assert.match(enhance, /^\.page-trail \{[^}]*margin: 0 0 var\(--ui-s-4\);/m, 'main.js draws its trail above .page, outside the grid');
   assert.match(css('pages.css'), /^\.page \{ display: grid; gap: /m);
   assert.match(css('pages.css'), /^\.page-mission > div:empty \{ display: none; \}$/m, 'the empty notice slot holds no row between the trail and the plate');
+});
+
+// DESIGN.md, Type (1 Dec 2026): three weights and no others, and sentence case with no all-caps labels. The kit's own
+// files (hub/static/ui) and vendored libraries are not Pi Hub's to change; every other stylesheet and script is held.
+test("Pi Hub's own styles use only the contract's three weights and never draw capitals", () => {
+  const dir = new URL('../hub/static/', import.meta.url);
+  const own = [
+    ...readdirSync(dir).filter((f) => f.endsWith('.css') || f === 'index.html'),
+    ...readdirSync(new URL('js/', dir)).filter((f) => f.endsWith('.js')).map((f) => `js/${f}`),
+  ];
+  assert.ok(own.length > 60 && own.includes('wall.css') && own.includes('js/lab-v2.js'), "the hub's own files were found");
+  let weights = 0;
+  for (const f of own) {
+    const src = css(f);
+    assert.doesNotMatch(src, /text-transform\s*:\s*(uppercase|capitalize)|textTransform/, `${f}: no capitals by style`);
+    for (const m of src.matchAll(/font-weight\s*:\s*([\w-]+)|fontWeight\s*[:=]\s*["']?([\w-]+)|\bfont\s*:\s*(\d{3}|bold|bolder|lighter)\b/g)) {
+      const w = m[1] || m[2] || m[3];
+      weights += 1;
+      assert.ok(['400', '600', '700', 'inherit'].includes(w), `${f}: font weight ${w}`);
+    }
+  }
+  assert.ok(weights >= 100, 'the weights were found');
+});
+
+// The wall is read from across a room. Its tile headings and badge were capitals at .78em and .7em; in sentence case
+// (DESIGN.md, Writing) they are 1em and .9em, so the lower-case letters are as tall as the capitals were (measured at
+// 1920 x 1080: x-height 11.4 and 10.2 px against cap heights of 11.6 and 10.4).
+test("the wall's tile headings and badge keep the letter height their capitals had", () => {
+  const home = css('home.css');
+  assert.match(home, /\.wall-tile h2, \.kiosk-light-head h2, \.wall-favourites-head h2 \{[^}]*font-size: 1em;\s*line-height: 1\.05;/);
+  // The tight line keeps each heading's box the height it was, so the next hours and Coming up are not pushed down.
+  // The Favourite controls heading is one of these headings: no rule of its own may give it another size.
+  for (const f of ALL) assert.doesNotMatch(css(f), /\.home-favourites[^{}]*\.section-title[^{}]*\{[^}]*font-size/, `${f}: the favourites heading has its own size`);
+  assert.match(home, /\.kiosk-badge \{ font-size: \.9em;/);
 });

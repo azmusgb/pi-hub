@@ -73,18 +73,18 @@ test('a refresh that draws new buttons mid-action cannot send a second request',
   assert.equal(printerBusy(), false);
 });
 
-// The wall's printer badge says what the printer is doing, not "IDLE" whenever it isn't printing (look review, 25 Oct).
+// The wall's printer badge says what the printer is doing, not "Idle" whenever it isn't printing (look review, 25 Oct).
 test('kioskBadge names each printer state', async () => {
   const { kioskBadge } = await import('../hub/static/js/printer-actions.js');
-  assert.deepEqual(kioskBadge({ state: 'printing' }), { label: 'PRINTING', tone: 'ok' });
-  assert.deepEqual(kioskBadge({ state: 'paused' }), { label: 'PAUSED', tone: 'warn' });
-  assert.deepEqual(kioskBadge({ state: 'error' }), { label: 'NEEDS ATTENTION', tone: 'bad' });
-  assert.deepEqual(kioskBadge({ state: 'stopped', actions: ['clear'] }), { label: 'CLEAR THE PLATE', tone: 'warn' });
-  assert.deepEqual(kioskBadge({ state: 'stopped' }), { label: 'STOPPED', tone: 'text-3' });
-  assert.deepEqual(kioskBadge({ state: 'idle' }), { label: 'IDLE', tone: 'text-3' });
-  assert.deepEqual(kioskBadge({ state: 'finished', actions: ['clear'] }), { label: 'CLEAR THE PLATE', tone: 'warn' });
-  assert.deepEqual(kioskBadge({ state: 'finished' }), { label: 'FINISHED', tone: 'ok' });
-  assert.deepEqual(kioskBadge({}), { label: 'NO STATUS', tone: 'text-3' });
+  assert.deepEqual(kioskBadge({ state: 'printing' }), { label: 'Printing', tone: 'ok' });
+  assert.deepEqual(kioskBadge({ state: 'paused' }), { label: 'Paused', tone: 'warn' });
+  assert.deepEqual(kioskBadge({ state: 'error' }), { label: 'Needs attention', tone: 'bad' });
+  assert.deepEqual(kioskBadge({ state: 'stopped', actions: ['clear'] }), { label: 'Clear the plate', tone: 'warn' });
+  assert.deepEqual(kioskBadge({ state: 'stopped' }), { label: 'Stopped', tone: 'text-3' });
+  assert.deepEqual(kioskBadge({ state: 'idle' }), { label: 'Idle', tone: 'text-3' });
+  assert.deepEqual(kioskBadge({ state: 'finished', actions: ['clear'] }), { label: 'Clear the plate', tone: 'warn' });
+  assert.deepEqual(kioskBadge({ state: 'finished' }), { label: 'Finished', tone: 'ok' });
+  assert.deepEqual(kioskBadge({}), { label: 'No status', tone: 'text-3' });
 });
 
 test('the wall camera falls back to words when there is no picture', async () => {

@@ -119,7 +119,7 @@ export function band(p, cam = null) {
       width: 140,
       height: 79
     }),
-    h("span", { class: "band-cam-live" }, "● LIVE")
+    h("span", { class: "band-cam-live" }, "● Live")
   ) : null;
 
   const layerValue = p.layer_num != null
@@ -236,7 +236,7 @@ function workshopKioskConsole(d, cam, lab = null, onDone = null) {
       },
       onerror: (e) => e.target.replaceWith(noPicture()),
     }) : noPicture(),
-    (cam && cam.ok) ? h("span", { class: "kiosk-cam-badge" }, "● LIVE") : null,
+    (cam && cam.ok) ? h("span", { class: "kiosk-cam-badge" }, "● Live") : null,
     camHud
   );
 
@@ -292,7 +292,7 @@ function workshopKioskConsole(d, cam, lab = null, onDone = null) {
       h("div", { class: "kiosk-links" },
         ...actionBtns,
         lab ? h("a", { class: `chip desk-lab${lab.judge ? " is-judge" : ""}`, ...go(lab.href) }, lab.label) : null,
-        h("a", { class: "chip", href: "/workshop", "data-link": true }, "Workshop History"),
+        h("a", { class: "chip", href: "/workshop", "data-link": true }, "Workshop history"),
         h("a", { class: "chip", href: toolUrl("bambuddy"), target: "_blank", rel: "noopener" }, "Open Bambuddy ↗"))),
     progressSection,
     h("div", { class: "kiosk-cam-slot" }, camContainer)
@@ -309,7 +309,7 @@ function workshopLightCard(light, w = {}) {
     h("strong", {}, light.name || "Workshop Light"),
     h("span", { class: "meta" }, "Govee Workbench Illumination"));
   const stateLabel = h("span", { class: "kiosk-light-state" }, label(light.on));
-  const btnAction = known ? h("span", { class: "chip kiosk-light-action" }, light.on ? "Turn Off" : "Turn On") : null;
+  const btnAction = known ? h("span", { class: "chip kiosk-light-action" }, light.on ? "Turn off" : "Turn on") : null;
 
   const toggleBtn = h("button", {
     type: "button",
@@ -324,7 +324,7 @@ function workshopLightCard(light, w = {}) {
         toggleBtn.classList.toggle("is-on", light.on);
         toggleBtn.setAttribute("aria-pressed", String(light.on));
         stateLabel.textContent = label(light.on);
-        btnAction.textContent = light.on ? "Turn Off" : "Turn On";
+        btnAction.textContent = light.on ? "Turn off" : "Turn on";
       } catch (e) {
         toast(e.message, "bad");
       }
@@ -372,12 +372,12 @@ function mediaHeroConsole(d) {
   const playing = movies.playing?.[0];
   const isPlaying = Boolean(playing);
   const badge = isPlaying
-    ? { label: "NOW PLAYING", tone: "ok" }
+    ? { label: "Now playing", tone: "ok" }
     : movies.plex_running
-      ? { label: "LIBRARY READY", tone: "ok" }
-      : { label: "PLEX IDLE", tone: "none" };
+      ? { label: "Library ready", tone: "ok" }
+      : { label: "Plex idle", tone: "none" };
 
-  const titleText = isPlaying ? (playing.title || "Now Playing") : (movies.count ? `${movies.count} Movies Available` : "Movie Library");
+  const titleText = isPlaying ? (playing.title || "Now playing") : (movies.count ? `${movies.count} movies available` : "Movie library");
   const subText = isPlaying
     ? [playing.user ? `Watched by ${playing.user}` : "Playing on Plex", playing.year ? ` · ${playing.year}` : ""]
     : [movies.drive ? `Drive: ${movies.drive}` : "Plex Media Server", movies.free ? ` · ${movies.free} free` : ""];
@@ -401,7 +401,7 @@ function mediaHeroConsole(d) {
             h("p", { class: "meta", style: "margin: 0; max-width: 28em;" }, playing.summary || "Playing on your home entertainment system."))
         : h("div", { style: "display: flex; flex-direction: column; align-items: center; gap: .75rem;" },
             h("span", { style: "font-size: 3.5rem; line-height: 1;" }, "🎞️"),
-            h("strong", { style: "font-size: 1.25rem;" }, "Ready for Movie Night"),
+            h("strong", { style: "font-size: 1.25rem;" }, "Ready for movie night"),
             h("p", { class: "meta", style: "margin: 0; max-width: 28em;" }, "Browse your Plex library, view recently added titles, and queue up films."))
     )
   );
@@ -426,12 +426,12 @@ function calendarHeroConsole(out) {
       h("div", { class: "kiosk-title" },
         h("div", { class: "kiosk-name" },
           h("span", { "aria-hidden": "true" }, "📅"),
-          h("h2", {}, "Family Agenda"),
-          h("span", { class: "kiosk-badge", dataset: { tone: "ok" } }, `${events.length} ${events.length === 1 ? "EVENT" : "EVENTS"}`)),
+          h("h2", {}, "Family & agenda"),
+          h("span", { class: "kiosk-badge", dataset: { tone: "ok" } }, `${events.length} ${events.length === 1 ? "event" : "events"}`)),
         h("p", { class: "kiosk-pct", style: "font-size: clamp(1.4rem, 3.2vw, 2.2rem); margin: .2em 0;" }, dateStr),
         h("p", { class: "kiosk-sub" }, w?.now ? `${w.now.temp}° ${w.now.sky} · High ${w.days?.[0]?.high || w.now.temp}°` : "Upcoming household schedule")),
       h("div", { class: "kiosk-links" },
-        h("a", { class: "chip", href: "/lists", "data-link": true }, "Lists & Notes"))),
+        h("a", { class: "chip", href: "/lists", "data-link": true }, "Lists & notes"))),
     h("div", { class: "kiosk-cam-slot", style: "overflow-y: auto; padding: .25rem 0;" },
       h("ul", { style: "list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem;" }, ...eventRows))
   );
@@ -458,8 +458,8 @@ function opsHeroConsole(d) {
       h("div", { class: "kiosk-title" },
         h("div", { class: "kiosk-name" },
           h("span", { "aria-hidden": "true" }, "🖥️"),
-          h("h2", {}, "System & Network Ops"),
-          h("span", { class: "kiosk-badge", dataset: { tone: net.status === "bad" ? "bad" : "ok" } }, net.status === "bad" ? "ISSUES" : "ONLINE")),
+          h("h2", {}, "System & network ops"),
+          h("span", { class: "kiosk-badge", dataset: { tone: net.status === "bad" ? "bad" : "ok" } }, net.status === "bad" ? "Issues" : "Online")),
         h("p", { class: "kiosk-pct", style: "font-size: clamp(1.3rem, 3vw, 2rem); margin: .2em 0;" }, plainInternet(net)),
         h("p", { class: "kiosk-sub" }, [
           Number.isFinite(pi.temp) ? `Pi temp: ${Math.round(pi.temp)}°C` : "",
@@ -492,15 +492,15 @@ function weatherHeroConsole(out) {
       h("div", { class: "kiosk-title" },
         h("div", { class: "kiosk-name" },
           h("span", { "aria-hidden": "true" }, "⛅"),
-          h("h2", {}, "Weather & Forecast"),
-          h("span", { class: "kiosk-badge", dataset: { tone: "ok" } }, now.sky || "CURRENT")),
+          h("h2", {}, "Weather & forecast"),
+          h("span", { class: "kiosk-badge", dataset: { tone: "ok" } }, now.sky || "Current")),
         h("p", { class: "kiosk-pct", style: "font-size: clamp(1.4rem, 3.5vw, 2.5rem); margin: .2em 0;" }, `${now.temp ?? "—"}° ${now.sky || ""}`),
         h("p", { class: "kiosk-sub" }, [
           today.high !== undefined ? `High ${today.high}° · Low ${today.low}°` : "",
           today.sunrise ? ` · 🌅 ${today.sunrise}  🌇 ${today.sunset}` : ""
         ].filter(Boolean))),
       h("div", { class: "kiosk-links" },
-        h("a", { class: "chip", href: "/weather", "data-link": true }, "Full Forecast"))),
+        h("a", { class: "chip", href: "/weather", "data-link": true }, "Full forecast"))),
     h("div", { class: "kiosk-cam-slot", style: "overflow-y: auto; padding: .5rem 0;" },
       h("ul", { class: "wall-hours", style: "display: grid; grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr)); gap: .5rem; margin: 0; padding: 0; list-style: none;" },
         hours.map((x) => h("li", { style: "display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .6rem .3rem; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--line);" },
@@ -533,7 +533,7 @@ function openWallConfigDialog(state, initialTab = "presets") {
     if (e.target === dialog) closeDialog();
   });
 
-  const title = h("h2", { id: "wall-config-title" }, "Wall Display Layout & Panes");
+  const title = h("h2", { id: "wall-config-title" }, "Wall display layout & panes");
   const closeBtn = h("button", {
     type: "button",
     class: "kiosk-btn",
@@ -554,7 +554,7 @@ function openWallConfigDialog(state, initialTab = "presets") {
     type: "button",
     class: `kiosk-btn ${activeTab === "custom" ? "active" : ""}`,
     onclick: () => switchTab("custom")
-  }, "⚙️ Customize Panes");
+  }, "⚙️ Customize panes");
 
   const tabsBar = h("div", { class: "wall-config-tabs", style: "display: flex; gap: .5rem; margin: .75rem 0;" },
     tabPresetsBtn, tabCustomBtn);
@@ -641,7 +641,7 @@ function openWallConfigDialog(state, initialTab = "presets") {
         closeDialog();
         load(state);
       }
-    }, "Save & Apply Custom Layout");
+    }, "Save & apply custom layout");
 
     const resetBtn = h("button", {
       type: "button",
@@ -655,17 +655,17 @@ function openWallConfigDialog(state, initialTab = "presets") {
         closeDialog();
         load(state);
       }
-    }, "Reset to Defaults");
+    }, "Reset to defaults");
 
     const actions = h("div", { style: "display: flex; gap: .75rem; margin-top: 1.25rem; flex-wrap: wrap;" },
       applyBtn, resetBtn);
 
     contentArea.replaceChildren(
       h("div", { class: "wall-custom-section" },
-        h("h3", {}, "1. Main Hero Display (Left Pane)"),
+        h("h3", {}, "1. Main hero display (left pane)"),
         h("div", { style: "display: grid; gap: .25rem;" }, ...heroRadios)),
       h("div", { class: "wall-custom-section" },
-        h("h3", {}, "2. Side Stack Tiles (Right Panes)"),
+        h("h3", {}, "2. Side stack tiles (right panes)"),
         h("div", { style: "display: grid; gap: .25rem;" }, ...sideCheckboxes)),
       actions
     );
@@ -743,7 +743,7 @@ function wallToolbar(state) {
     const toWallBtn = h("button", {
       type: "button",
       class: "kiosk-btn",
-      title: "Switch to TV / Wall layout",
+      title: "Switch to TV / wall layout",
       onclick: () => switchWallLayoutMode(state, "wall")
     }, "📺 Wall mode");
     return [toggleViewBtn, toWallBtn, exit];
@@ -752,7 +752,7 @@ function wallToolbar(state) {
   const toDeskBtn = h("button", {
     type: "button",
     class: "kiosk-btn",
-    title: "Switch to iPad Desk companion layout",
+    title: "Switch to iPad desk companion layout",
     onclick: () => switchWallLayoutMode(state, "desk")
   }, "📱 Desk mode");
 
@@ -1262,7 +1262,7 @@ async function loadWall(state, d, out, home, cam, displayAccessories, controlsTi
     return;
   }
   if (viewId === "ambient") {
-    // Ambient Home: Home's cards (less Needs you, which has its own tile) in the house column.
+    // Ambient home: Home's cards (less Needs you, which has its own tile) in the house column.
     state.wallHouse.replaceChildren(h("div", { class: "home-cards" },
       ...homeCards({ now: d, home, needs }).filter((c) => c.key !== "needs").map((c) => homeCard(c, cam, () => load(state)))));
     return;

@@ -57,7 +57,7 @@ export async function refreshMovieNight(state, force=false) {
     ui.shortlist.replaceChildren(...(d.shortlist.length ? d.shortlist.map(item=>h('article',{class:'night-candidate',dataset:{chosen:String(item.key===d.chosen)}},
       h('div',{class:'night-art'},art(item)),
       h('div',{class:'night-copy'},
-        item.key===d.chosen ? h('span',{class:'feature-tag'},'TONIGHT’S PICK') : item.votes && item.votes===top ? h('span',{class:'feature-tag'},'HOUSEHOLD FAVOURITE') : null,
+        item.key===d.chosen ? h('span',{class:'feature-tag'},'Tonight’s pick') : item.votes && item.votes===top ? h('span',{class:'feature-tag'},'Household favourite') : null,
         h('h3',{},item.title),h('p',{class:'meta'},meta(item)),
         h('div',{class:'vote-meter','aria-hidden':'true'},h('span',{style:`width:${top?item.votes/top*100:0}%`})),
         h('div',{class:'feature-actions'},
