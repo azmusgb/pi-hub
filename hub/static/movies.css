@@ -396,6 +396,7 @@
 /* Watching stats — small bars */
 .nights {
   display: flex;
+  grid-template-columns: repeat(7, 1fr);
   gap: var(--ui-s-1);
   align-items: flex-end;
   height: 60px;

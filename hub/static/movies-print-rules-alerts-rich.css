@@ -3,10 +3,13 @@
 
 /* Print — drop zone */
 .drop {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  justify-items: center;
+  text-align: center;
   gap: var(--ui-s-2);
   min-height: 180px;
   padding: var(--ui-s-6);
@@ -26,16 +29,20 @@
   background: var(--ui-accent-soft);
   border-color: var(--ui-accent);
 }
+.drop.over { border-style: solid; }
+.drop:focus-within { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 .drop-title {
   font-size: 1.0625rem;
   font-weight: 700;
   color: var(--ui-text);
 }
+.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .drop input[type="file"] { display: block; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 
 /* Print — compact options row */
 .print-options {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ui-s-5);
   margin: var(--ui-s-4) 0;
@@ -63,6 +70,7 @@
 }
 .ink-row > span:first-child { font-weight: 600; font-size: var(--ui-fs-3); }
 .ink-bar {
+  display: block;
   height: 12px;
   background: var(--ui-surface-2);
   border-radius: var(--ui-r-pill);

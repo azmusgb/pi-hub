@@ -121,14 +121,7 @@
   color: var(--ui-text);
 }
 
-/* Empty State */
-.empty-state {
-  text-align: center;
-  padding: var(--ui-s-7) var(--ui-s-4);
-  background: var(--ui-surface);
-  border: 1px dashed var(--ui-line-2);
-  border-radius: var(--ui-r-4);
-}
+/* Empty state (.empty-state itself is in components.css) */
 .empty-state .empty-title {
   font-weight: 600;
   color: var(--ui-muted);

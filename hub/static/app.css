@@ -82,12 +82,15 @@ body::before {
 .top-sub { margin: var(--ui-s-1) 0 0; font-size: var(--ui-fs-3); color: var(--ui-muted); max-width: 46ch; }
 .top-sub:empty { display: none; }
 
-/* A quiet clock: plain muted text (design audit). */
+/* A quiet clock: plain muted text (design audit). The five marked values also hold on the wall display, over
+   enhance.css's [data-wall] .clock. */
 .clock {
-  margin: 0;
+  display: inline-flex; flex-direction: column; align-items: flex-end; gap: .1rem;
+  margin: 0; padding: 0 !important;
+  border: none !important; background: transparent !important;
   font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;
-  font-size: var(--ui-fs-3);
-  font-weight: 500; letter-spacing: -.01em; color: var(--ui-muted);
+  font-size: var(--ui-fs-3) !important;
+  font-weight: 500; letter-spacing: -.01em; line-height: 1.1; color: var(--ui-muted) !important;
 }
 
 #view {
@@ -114,7 +117,7 @@ body::before {
 }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 
-.foot-links { display: inline-flex; align-items: center; gap: var(--ui-s-2); flex-wrap: wrap; }
+.foot-links { display: flex; align-items: center; gap: var(--ui-s-4); flex-wrap: wrap; }
 /* The page's sources line (A7 P1, sources.js) takes the footer's first row; the kit's .ui-sources is a flex row, so
    hidden needs saying again. */
 #page-sources { flex-basis: 100%; }
@@ -130,25 +133,14 @@ body::before {
   text-decoration: none; cursor: pointer;
   transition: background-color var(--ui-dur-2) var(--ui-ease), color var(--ui-dur-2) var(--ui-ease), border-color var(--ui-dur-2) var(--ui-ease);
 }
+/* A .link-btn reads as underlined text, not a pill: it keeps the layout, colour and motion above and drops the rest. */
+.link-btn { border: 0; background: none; padding: 0; font: inherit; text-decoration: underline; min-height: 32px; }
 .link-btn:hover, #wall-link:hover, #map-link:hover {
   background: var(--ui-surface-2); color: var(--ui-text); border-color: var(--ui-line-2);
 }
 .link-btn:focus-visible, #wall-link:focus-visible, #map-link:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 
-.toast {
-  position: fixed; left: 50%;
-  bottom: calc(var(--ui-s-5) + env(safe-area-inset-bottom));
-  z-index: var(--ui-z-toast); max-width: min(92vw, 34rem);
-  padding: .7rem 1.1rem; border-radius: var(--ui-r-pill);
-  background: var(--ui-surface-2); border: 1px solid var(--ui-line-2);
-  box-shadow: var(--ui-shadow-1); font-size: var(--ui-fs-3); font-weight: 500;
-  color: var(--ui-text);
-  transform: translate(-50%, .75rem);
-  opacity: 0; visibility: hidden; pointer-events: none;
-  transition: opacity var(--ui-dur-2) var(--ui-ease), transform var(--ui-dur-2) var(--ui-ease), visibility var(--ui-dur-2);
-}
-.toast[hidden] { display: block; }
-.toast:not([hidden]) { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+/* The toast is in pages.css. */
 
 /* The document scrolls, so focus brought into view stops under the sticky head, not behind it (the kit sets this on main only). */
 html { scroll-padding-top: calc(var(--ui-shell-head-h, var(--ui-header-h)) + var(--ui-s-2)); }
@@ -173,7 +165,7 @@ html { scroll-padding-top: calc(var(--ui-shell-head-h, var(--ui-header-h)) + var
 [data-wall] .skip { display: none !important; }
 [data-wall] .shell { grid-template-columns: minmax(0, 1fr); }
 [data-wall] #view { max-width: none; }
-[data-wall] .top { padding-bottom: var(--ui-s-2); }
+[data-wall] .top { padding-bottom: var(--ui-s-4); }
 
 /* A theme change is instant (js/theme-switch.js sets the flag for the moment of the change). */
 [data-theme-switch] *,

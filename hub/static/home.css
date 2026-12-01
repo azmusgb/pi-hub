@@ -243,7 +243,7 @@
 
 /* ---- Wi-Fi ---- */
 .wifi-content { display: flex; align-items: center; gap: var(--ui-s-4); }
-.wifi-qr { width: 168px; height: 168px; border-radius: var(--ui-r-1); background: #fff; padding: var(--ui-s-1); }
+.wifi-qr { width: 168px; max-width: 100%; height: 168px; aspect-ratio: 1; border-radius: var(--ui-r-1); background: #fff; padding: var(--ui-s-1); }
 .wifi-name { font-weight: 700; margin: 0; font-size: var(--ui-fs-4); letter-spacing: -.02em; }
 
 /* ---- Printer Band emphasis: the one place the hub's amber stays (one home, step 5) ---- */
@@ -266,18 +266,6 @@
 .line-nozzle { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
   background: var(--band-accent); outline: 3px solid var(--ui-surface); }
 .band-detail { margin: 0; color: var(--ui-muted); }
-
-/* ---- Design Audit Refinements ---- */
-
-/* 8. Simplify Clock */
-.clock {
-  font-size: var(--ui-fs-4);
-  padding: var(--ui-s-1) var(--ui-s-2);
-  background: transparent;
-  border: none;
-  color: var(--ui-muted);
-  font-weight: 500;
-}
 
 /* The home page owns its columns; old page-level grids must not split the hero. */
 body:not(.wall) .page-now { display: block; }
