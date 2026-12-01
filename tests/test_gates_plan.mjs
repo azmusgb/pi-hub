@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { GATES, SCHEMA, buildSummary, classifyDiff, countsOf, lastLine, makePlan, portFor, presentGates, renderTable, reuseDecision } from "./helpers/gates_plan.mjs";
+import { GATES, SCHEMA, buildSummary, classifyDiff, countsOf, lastLine, makePlan, orderPlan, portFor, presentGates, renderTable, reuseDecision } from "./helpers/gates_plan.mjs";
 
 const gate = (name) => GATES.find((g) => g.name === name);
 const prevFor = (over = {}) => ({
@@ -179,4 +179,27 @@ test("with no tests/browser/node_modules or no python, gates.sh stops with a mes
   const r = spawnSync("bash", [path.resolve("tests/gates.sh")], { encoding: "utf8", env: { ...process.env, HUB_PYTHON: "/nonexistent/python", GATES_OUT: tmp() } });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /node_modules is missing|no python at/);
+});
+
+test("gates start longest first: recorded seconds win, then the static estimate, and home-finish leads", () => {
+  const gates = presentGates(() => true);
+  const plan = makePlan({ gates, all: true, prev: null, tree: "T1", dirty: false, files: [] });
+  const names = (o) => o.map((p) => p.gate.name);
+  const fresh = names(orderPlan(plan, null));
+  assert.equal(fresh[0], "home-finish");
+  const est = fresh.map((n) => gate(n).est);
+  assert.ok(est.every((e, i) => i === 0 || est[i - 1] >= e), "static order is longest first");
+  assert.equal(fresh.length, plan.length);
+  const prev = prevFor();
+  prev.gates.tabbar.seconds = 900;
+  prev.gates["home-finish"].seconds = 10;
+  prev.gates.sweep.status = "skipped"; prev.gates.sweep.seconds = 5000;   // not a recorded run: ignored
+  const recorded = names(orderPlan(plan, prev));
+  assert.equal(recorded[0], "tabbar");
+  assert.ok(recorded.indexOf("sweep") > recorded.indexOf("home-finish") || gate("sweep").est >= 10);
+  assert.equal(names(orderPlan(plan, { ...prev, schema: 0 }))[0], "home-finish", "an unreadable summary falls back to the estimates");
+});
+
+test("every gate has a static estimate", () => {
+  for (const g of GATES) assert.ok(g.est > 0, `${g.name} has no est`);
 });

@@ -27,7 +27,7 @@ These hold for every agent (Claude Code, Antigravity, others). They are short on
 - Run the gates with `bash tests/gates.sh` from the worktree root (after `npm install` in `tests/browser`): every gate in
   parallel, each with its own exit code in `out/gates/<gate>.log` and `.exit`, one table, and `out/gates/summary.json`
   (tree hash, HEAD, dirty flag, per-gate command, exit, seconds). Cite that file as the evidence; a green gate for the
-  same clean tree is reused, and a diff that only touches `hub/static` or only `.py` skips what it cannot affect. QA runs
+  same clean tree is reused, and a diff that only touches `hub/static` or only `.py` skips what it cannot affect. Gates start longest first (last recorded seconds, else the `est` in `tests/helpers/gates_plan.mjs`). QA runs
   `bash tests/gates.sh --all` at the final tip before the PR. The commands below are the fallback, and what each gate runs.
 - Run both suites before opening the PR and paste the counts:
   `HUB_NO_SAMPLER=1 .venv/bin/python -m pytest -q -p no:cacheprovider tests` and `node --test tests/*.mjs`.

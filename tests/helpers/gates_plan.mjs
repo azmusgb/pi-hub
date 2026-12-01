@@ -13,23 +13,24 @@ export const SCHEMA = 1;
 // live hub through the preview for at least some of what it asserts, so its answer can change with no commit
 // (sweep, structure, tabbar, shell-nav and theme-switch route nothing; decisions and home-say answer only the
 // endpoints they name and let the rest through; wall --stub answers every endpoint the wall reads).
+// `est`: a rough duration in seconds, the order gates start in when no run has recorded one (longest first).
 // `reusable: false`: cheap or tied to something other than the tree (git diff --check reads the working diff).
 export const GATES = [
-  { name: "pytest", kind: "static", group: "pytest", live: false, cmd: "HUB_NO_SAMPLER=1 {PY} -m pytest -q -p no:cacheprovider tests" },
-  { name: "node-tests", kind: "static", group: "node", live: false, cmd: "node --test tests/*.mjs" },
-  { name: "literals", kind: "static", group: "node", live: false, cmd: "node hub/static/ui/literals.mjs hub/static" },
-  { name: "kit-verify", kind: "static", group: "node", live: false, cmd: "node hub/static/ui/verify.mjs hub/static/ui" },
-  { name: "sprawl", kind: "static", group: "node", live: false, cmd: "python3 -I tools/sprawl.py . --ref HEAD --out out/gates/sprawl-report --baseline .sprawl-baseline.json" },
-  { name: "diff-check", kind: "static", group: "node", live: false, reusable: false, cmd: "git diff --check origin/main" },
-  { name: "home-finish", kind: "browser", group: "browser", live: true, file: "home-finish.mjs", cmd: "node tests/browser/home-finish.mjs {BASE}" },
-  { name: "structure", kind: "browser", group: "browser", live: true, file: "structure.mjs", cmd: "node tests/browser/structure.mjs {BASE}" },
-  { name: "shell-nav", kind: "browser", group: "browser", live: true, file: "shell-nav.mjs", cmd: "node tests/browser/shell-nav.mjs {BASE}" },
-  { name: "decisions", kind: "browser", group: "browser", live: true, file: "decisions.mjs", preview: ["--fixture", "tests/browser/fixtures/decisions"], cmd: "node tests/browser/decisions.mjs {BASE}" },
-  { name: "home-say", kind: "browser", group: "browser", live: true, file: "home-say.mjs", cmd: "node tests/browser/home-say.mjs {BASE}" },
-  { name: "sweep", kind: "browser", group: "browser", live: true, file: "sweep.mjs", cmd: "node tests/browser/sweep.mjs {BASE} --pages /" },
-  { name: "wall", kind: "browser", group: "browser", live: false, file: "wall.mjs", cmd: "node tests/browser/wall.mjs {BASE} --stub" },
-  { name: "tabbar", kind: "browser", group: "browser", live: true, file: "tabbar.mjs", cmd: "node tests/browser/tabbar.mjs {BASE}" },
-  { name: "theme-switch", kind: "browser", group: "browser", live: true, file: "theme-switch.mjs", cmd: "node tests/browser/theme-switch.mjs {BASE}" },
+  { name: "pytest", est: 120, kind: "static", group: "pytest", live: false, cmd: "HUB_NO_SAMPLER=1 {PY} -m pytest -q -p no:cacheprovider tests" },
+  { name: "node-tests", est: 60, kind: "static", group: "node", live: false, cmd: "node --test tests/*.mjs" },
+  { name: "literals", est: 5, kind: "static", group: "node", live: false, cmd: "node hub/static/ui/literals.mjs hub/static" },
+  { name: "kit-verify", est: 5, kind: "static", group: "node", live: false, cmd: "node hub/static/ui/verify.mjs hub/static/ui" },
+  { name: "sprawl", est: 30, kind: "static", group: "node", live: false, cmd: "python3 -I tools/sprawl.py . --ref HEAD --out out/gates/sprawl-report --baseline .sprawl-baseline.json" },
+  { name: "diff-check", est: 1, kind: "static", group: "node", live: false, reusable: false, cmd: "git diff --check origin/main" },
+  { name: "home-finish", est: 550, kind: "browser", group: "browser", live: true, file: "home-finish.mjs", cmd: "node tests/browser/home-finish.mjs {BASE}" },
+  { name: "structure", est: 90, kind: "browser", group: "browser", live: true, file: "structure.mjs", cmd: "node tests/browser/structure.mjs {BASE}" },
+  { name: "shell-nav", est: 60, kind: "browser", group: "browser", live: true, file: "shell-nav.mjs", cmd: "node tests/browser/shell-nav.mjs {BASE}" },
+  { name: "decisions", est: 60, kind: "browser", group: "browser", live: true, file: "decisions.mjs", preview: ["--fixture", "tests/browser/fixtures/decisions"], cmd: "node tests/browser/decisions.mjs {BASE}" },
+  { name: "home-say", est: 60, kind: "browser", group: "browser", live: true, file: "home-say.mjs", cmd: "node tests/browser/home-say.mjs {BASE}" },
+  { name: "sweep", est: 120, kind: "browser", group: "browser", live: true, file: "sweep.mjs", cmd: "node tests/browser/sweep.mjs {BASE} --pages /" },
+  { name: "wall", est: 60, kind: "browser", group: "browser", live: false, file: "wall.mjs", cmd: "node tests/browser/wall.mjs {BASE} --stub" },
+  { name: "tabbar", est: 30, kind: "browser", group: "browser", live: true, file: "tabbar.mjs", cmd: "node tests/browser/tabbar.mjs {BASE}" },
+  { name: "theme-switch", est: 45, kind: "browser", group: "browser", live: true, file: "theme-switch.mjs", cmd: "node tests/browser/theme-switch.mjs {BASE}" },
 ];
 
 // The gates that exist in this checkout: a browser gate whose script is absent (home-finish) is left out.
@@ -37,7 +38,17 @@ export function presentGates(exists) {
   return GATES.filter((g) => !g.file || exists(`tests/browser/${g.file}`));
 }
 
-// Browser gates, in order, get port base, base+1, ... The slowest come first so the last slot is not left running one long script.
+// Longest first, so the floor (home-finish) starts at once and short gates fill the other slots beside it. A gate's
+// recorded seconds from the last summary (a run that actually ran it) win over its static `est`. Ties keep registry order.
+export function orderPlan(plan, prev) {
+  const secs = (g) => {
+    const r = prev && prev.schema === SCHEMA && prev.gates && prev.gates[g.name];
+    return r && r.status === "ran" && Number.isFinite(r.seconds) && r.seconds > 0 ? r.seconds : g.est ?? 0;
+  };
+  return plan.map((p, i) => ({ p, i, s: secs(p.gate) })).sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.p);
+}
+
+// Browser gates, in registry order, get port base, base+1, ... (a gate's port does not depend on when it starts).
 export function portFor(name, base, gates = GATES) {
   const i = gates.filter((g) => g.kind === "browser").findIndex((g) => g.name === name);
   return i < 0 ? null : base + i;
@@ -165,7 +176,7 @@ function main([cmd, ...argv]) {
   if (cmd === "plan") {
     // name, action, kind, port, preview args, command, reason: one tab-separated line per gate for gates.sh. An empty
     // field is "-" (bash's read folds empty tab-separated fields away).
-    for (const { gate, action, reason } of plan) {
+    for (const { gate, action, reason } of orderPlan(plan, readJson(path.join(meta.dir, "summary.json")))) {
       console.log([gate.name, action, gate.kind, portFor(gate.name, meta.base, gates) ?? "-", (gate.preview || []).join(" ") || "-", command(gate), reason].join("\t"));
     }
     return 0;
