@@ -44,7 +44,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
   position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20;
   max-width: min(92vw, 480px); padding: var(--ui-s-3) var(--ui-s-4); border-radius: var(--ui-r-4);
   background: var(--ui-surface-2); color: var(--ui-text); border: 1px solid var(--ui-line-2); box-shadow: var(--ui-shadow-2);
+  font-size: var(--ui-fs-3); font-weight: 500;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity var(--ui-dur-2) var(--ui-ease), transform var(--ui-dur-2) var(--ui-ease), visibility var(--ui-dur-2);
 }
+/* It fades instead of popping: hidden keeps its box, and the attribute's absence shows it. */
+.toast[hidden] { display: block; }
+.toast:not([hidden]) { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
 .toast[data-tone="bad"] { border-color: color-mix(in srgb, var(--ui-bad) 50%, transparent); color: var(--ui-bad); }
 .toast[data-tone="warn"] { border-color: color-mix(in srgb, var(--ui-warn) 50%, transparent); }
 
@@ -200,8 +206,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .use-form select { font: inherit; color: var(--ui-text); background: var(--ui-surface); border: 1px solid var(--ui-line-2); border-radius: 12px; padding: var(--ui-s-2); min-height: var(--ui-target); }
 .small-btn { min-height: var(--ui-target); padding: var(--ui-s-2) var(--ui-s-4); }
 
-.foot-links { display: flex; gap: var(--ui-s-4); align-items: center; }
-.link-btn { border: 0; background: none; padding: 0; color: var(--ui-muted); font: inherit; text-decoration: underline; cursor: pointer; min-height: 32px; }
 body.wall .link-btn { display: none; }
 /* Daylight touches: posters and the QR code need a frame on a light plate. */
 :root[data-theme="light"] .poster-art { box-shadow: 0 1px 0 rgb(28 34 38 / 0.08), 0 6px 18px rgb(28 34 38 / 0.10); }

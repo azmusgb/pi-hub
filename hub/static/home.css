@@ -267,18 +267,6 @@
   background: var(--band-accent); outline: 3px solid var(--ui-surface); }
 .band-detail { margin: 0; color: var(--ui-muted); }
 
-/* ---- Design Audit Refinements ---- */
-
-/* 8. Simplify Clock */
-.clock {
-  font-size: var(--ui-fs-4);
-  padding: var(--ui-s-1) var(--ui-s-2);
-  background: transparent;
-  border: none;
-  color: var(--ui-muted);
-  font-weight: 500;
-}
-
 /* The home page owns its columns; old page-level grids must not split the hero. */
 body:not(.wall) .page-now { display: block; }
 
