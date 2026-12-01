@@ -106,6 +106,9 @@ test("Pi Hub's own styles use only the contract's three weights and never draw c
 // 1920 x 1080: x-height 11.4 and 10.2 px against cap heights of 11.6 and 10.4).
 test("the wall's tile headings and badge keep the letter height their capitals had", () => {
   const home = css('home.css');
-  assert.match(home, /\.wall-tile h2, \.kiosk-light-head h2, \.wall-favourites-head h2 \{[^}]*font-size: 1em;/);
+  assert.match(home, /\.wall-tile h2, \.kiosk-light-head h2, \.wall-favourites-head h2 \{[^}]*font-size: 1em;\s*line-height: 1\.05;/);
+  // The tight line keeps each heading's box the height it was, so the next hours and Coming up are not pushed down.
+  // The Favourite controls heading is one of these headings: no rule of its own may give it another size.
+  for (const f of ALL) assert.doesNotMatch(css(f), /\.home-favourites[^{}]*\.section-title[^{}]*\{[^}]*font-size/, `${f}: the favourites heading has its own size`);
   assert.match(home, /\.kiosk-badge \{ font-size: \.9em;/);
 });

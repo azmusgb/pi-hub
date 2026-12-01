@@ -5,10 +5,12 @@
 
 
 /* The wall's tile headings and its badge were capitals; in sentence case each is sized so its x-height is the height
-   the capitals had (1em and .9em, from .78em and .7em), so they read from across the room as before. */
+   the capitals had (1em and .9em, from .78em and .7em), so they read from across the room as before. The heading's
+   line is tight so its box stays the height it was: at the inherited 1.35 it pushed the next hours down and cut a row. */
 .wall-tile h2, .kiosk-light-head h2, .wall-favourites-head h2 {
   margin: 0;
   font-size: 1em;
+  line-height: 1.05;
   font-weight: 700;
   color: var(--ui-muted);
 }
@@ -271,7 +273,6 @@ body:not(.wall) .page-now { display: block; }
 
 /* Read Home in task order: alerts, actions, device status, context, Ask. */
 .page-now > div:has(> .band) { margin-bottom: 1.25rem; }
-.home-favourites .section-title { font-size: var(--ui-fs-4); }
 
 /* Improve hourly list */
 .wx-hours {
