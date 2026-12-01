@@ -56,6 +56,7 @@
     [...view.children].forEach((el, i) => {
       if (!el.hasAttribute("data-revealed")) {
         el.setAttribute("data-revealed", "1");
+        if (el.classList.contains("page-now")) return;  // Home moves only to explain a change (A41 D2): no staggered entrance
         el.style.animationDelay = `${Math.min(i, 8) * 45}ms`;
         el.classList.add("reveal");
       }

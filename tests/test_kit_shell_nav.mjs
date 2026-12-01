@@ -212,31 +212,25 @@ test('Workshop shows no print dot for a stale reading: a last reading is never s
   } finally { t.done(); }
 });
 
-test('Home leads with Needs you, then the one Ask link, Systems, and Today; a failed read is its own state', async () => {
+test('Home leads with Needs you, then Today, then what is fine; the head holds the one Ask entry; a failed read is its own state', async () => {
   const env = install();
   try {
     const { mountDashboard, renderDashboard } = await import('../hub/static/js/home-dashboard.js');
     const state = {}, parent = env.root();
     mountDashboard(state, parent);
-    assert.deepEqual(state.hd.root.children.map((c) => c.className), ['hd-needs', 'hd-ask', 'hd-rack', 'hd-band']);
-    assert.deepEqual(state.hd.root.children.map((c) => c.querySelector('h2')?.textContent ?? null), ['Needs you', null, 'Systems', 'Today so far']);
+    assert.deepEqual(state.hd.root.children.map((c) => c.className), ['hd-needs', 'hd-day', 'hd-rest']);
+    assert.deepEqual(state.hd.root.children.map((c) => c.querySelector('h2')?.textContent ?? null), ['Needs you', 'Today', null]);
+    assert.equal(state.hd.root.querySelectorAll('a[href="/assistant"], [data-ask-assistant]').length, 0, "the page head's button is the one Ask entry (A40 D6)");
 
-    const ask = state.hd.root.querySelector('a[data-ask-assistant]');
-    assert.equal(ask.getAttribute('href'), '/assistant');
-    assert.ok(ask.hasAttribute('data-link'));
-    assert.equal(text(ask), 'Ask the Assistant');
-    assert.equal(state.hd.root.querySelectorAll('a[href="/assistant"]').length, 1, 'one Ask entry');
-
-    // /api/needs didn't answer, and neither did the records: not "nothing needs you", and not an empty count.
+    // /api/needs didn't answer, and neither did the records: not "nothing needs you".
     renderDashboard(state, { today: null, records: null, needs: null }, () => {});
     assert.match(text(state.hd.needs), /Needs you isn't answering/);
     assert.doesNotMatch(text(state.hd.needs), /Nothing needs you/);
-    assert.equal(text(state.hd.needsCount), '?');
     // it answers with nothing: that is the only time the page says so
     renderDashboard(state, { today: null, records: [], needs: { count: 0, items: [], unread: [] } }, () => {});
-    assert.match(text(state.hd.needs), /Nothing needs you right now/);
-    assert.equal(text(state.hd.needsCount), '');
+    assert.equal(text(state.hd.needs), "", "the sentence says so; the column draws nothing");
+    assert.equal(state.hd.needsSection.hidden, true);
   } finally { env.uninstall(); }
   const now = read('hub/static/js/now.js');
-  assert.match(now, /state\.root\.append\(state\.dash, state\.hero\);/, 'the page: the dashboard, then the summary and the weather');
+  assert.match(now, /state\.root\.append\(state\.dash\);/, 'the page: the dashboard alone');
 });

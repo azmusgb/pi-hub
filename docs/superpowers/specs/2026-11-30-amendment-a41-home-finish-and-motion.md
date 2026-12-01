@@ -72,6 +72,15 @@ is not 1 outside the skeleton, when any rule on Home sets a transform on `:hover
 `IntersectionObserver` is added to the Home modules; the existing width sweep and axe run on every PR touching Home;
 layout shift (D3) is measured in the browser check. *Alternative:* review by eye, which is how effects creep back.
 
+## Decided differences
+
+- **D3, the page below the head is unpainted until the first read is drawn.** D3 asks for a skeleton with the final layout's
+  heights, but Home's final height depends on the answer (how many asks, whether Needs you is drawn at all, the Heads up
+  line), so a skeleton of the page would shift when it landed. Until the first read is drawn (and Archivo is ready, at most
+  1.5 s) only the head shows: its two skeleton lines and "Loading Home...". Nothing visible moves, and cumulative layout
+  shift stays 0. The wait is bounded by the read: at most about 36 s (the hub's own 30 s limit, then the 6 s the other
+  sources get), and 45 s at the shell's deadline, which draws what Home has as a failed read.
+
 ## Acceptance
 
 - At 390, 820 and 1366 px, in both themes, Home's vertical distances are the D1 steps and nothing else (a script lists

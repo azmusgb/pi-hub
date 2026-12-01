@@ -25,7 +25,7 @@ def test_notes_on_a_warning_tint_use_body_text():
     note = rule(css("pages.css"), ".note")
     assert "color: var(--ui-text)" in note  # the kit's name since step 13, H11; app.css's --text alias is gone since H17
     home = css("home.css")
-    assert "--warn-ink" not in rule(home, ".out-alert")
+    assert ".out-alert" not in home  # Home's weather line went with A40 D6; its rule held the --warn-ink check
     # Weather's warnings are the kit's ui-notice since A7 H3: no local colour on them at all.
     assert ".wx-alert strong" not in home
 
