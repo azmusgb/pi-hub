@@ -142,7 +142,9 @@ test("the sentence never gives another day's finish time as a bare clock time", 
     const card = (minutes) => ({ state: "printing", progress: 45, percent: 45, minutes_left: minutes, job_name: "Clip.gcode.3mf", as_of: ms / 1000,
       actions: [], telemetry: { status: "live", source: "Bambuddy", observed_at: at.toISOString() } });
     const said = (minutes) => composeHome(homeReading({ needs: NEEDS0, now: { printer: card(minutes) }, records: [] }, { asks: [], headsUp: [], probs: [] }), ms).sentences[1];
-    assert.match(said(60), /^The X2D is 45% through its print, done about 11:00 PM\.$/, "tonight stays as it was");
+    // The clock is written in the reader's locale (the Pi's Node runs en-GB: "23:00"), so the expected time is made the same way.
+    const tonight = new Date(ms + 60 * 60000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    assert.equal(said(60), `The X2D is 45% through its print, done about ${tonight}.`, "tonight stays as it was");
     assert.doesNotMatch(said(240), /done about \d/, "2:00 AM tomorrow is not a bare time");
     assert.match(said(240), /^The X2D is 45% through its print\.$|tomorrow/);
   } finally { h.done(); }
