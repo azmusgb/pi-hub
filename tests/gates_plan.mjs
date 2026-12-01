@@ -157,9 +157,10 @@ function main([cmd, ...argv]) {
   const { gates, meta, plan } = planFor(argv);
   const command = (g) => commandFor(g, { py: meta.py, port: portFor(g.name, meta.base, gates) });
   if (cmd === "plan") {
-    // name, action, kind, port, preview args, command, reason: one tab-separated line per gate for gates.sh.
+    // name, action, kind, port, preview args, command, reason: one tab-separated line per gate for gates.sh. An empty
+    // field is "-" (bash's read folds empty tab-separated fields away).
     for (const { gate, action, reason } of plan) {
-      console.log([gate.name, action, gate.kind, portFor(gate.name, meta.base, gates) ?? "", (gate.preview || []).join(" "), command(gate), reason].join("\t"));
+      console.log([gate.name, action, gate.kind, portFor(gate.name, meta.base, gates) ?? "-", (gate.preview || []).join(" ") || "-", command(gate), reason].join("\t"));
     }
     return 0;
   }

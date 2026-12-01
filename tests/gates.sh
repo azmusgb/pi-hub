@@ -113,6 +113,7 @@ main() {
   echo "tree $tree ($([ "$dirty" = 1 ] && echo dirty || echo clean)), upstream $UPSTREAM"
   while IFS=$'\t' read -r name action kind port pargs cmd reason; do
     if [ "$action" != run ]; then echo "  $action $name: $reason"; continue; fi
+    [ "$pargs" = "-" ] && pargs=""
     if [ "$kind" = static ]; then
       run_gate "$name" "$cmd" &
     else
