@@ -9,6 +9,7 @@
 #   HUB_PYTHON         python with the repo's requirements (default ~/dev/pi-hub/.venv/bin/python)
 #   GATES_JOBS         browser scripts at once (default 4)
 #   GATES_PORT_BASE    first preview port; each browser gate has its own (default 8951)
+#   GATES_ONLY         comma-separated gate names to run (the rest show as not selected), e.g. GATES_ONLY=home-finish
 #   PREVIEW_UPSTREAM   the hub the previews read from (preview.py's default when unset)
 # Every server it starts is stopped by the PID it recorded; nothing is killed by name. The decisions are in tests/helpers/gates_plan.mjs.
 set -u

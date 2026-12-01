@@ -80,7 +80,12 @@ export function reuseDecision(prev, gate, { tree, dirty }) {
 }
 
 // One action per present gate: run, reused or skipped, each with the reason.
-export function makePlan({ gates, all, prev, tree, dirty, files }) {
+export function makePlan({ gates, all, prev, tree, dirty, files, only = null }) {
+  if (only) {   // GATES_ONLY=a,b: rerun just these (a flaky browser script, say); the rest are shown as not selected
+    return gates.map((g) => (only.includes(g.name)
+      ? { gate: g, action: "run", reason: "selected by GATES_ONLY" }
+      : { gate: g, action: "skipped", reason: "not selected by GATES_ONLY" }));
+  }
   if (all) return gates.map((g) => ({ gate: g, action: "run", reason: "--all" }));
   const diff = classifyDiff(files);
   return gates.map((g) => {
@@ -149,7 +154,8 @@ function planFor(argv) {
   const gates = presentGates((p) => fs.existsSync(p));
   const meta = { py: opt("--py"), base: Number(opt("--port-base", "8951")), tree: opt("--tree"), dirty: opt("--dirty") === "1", all: argv.includes("--all"), dir: opt("--dir", "out/gates") };
   const files = read(opt("--files", "/dev/null")).split("\n");
-  const plan = makePlan({ gates, all: meta.all, prev: readJson(path.join(meta.dir, "summary.json")), tree: meta.tree, dirty: meta.dirty, files });
+  const only = (process.env.GATES_ONLY || "").split(",").map((n) => n.trim()).filter(Boolean);
+  const plan = makePlan({ gates, all: meta.all, only: only.length ? only : null, prev: readJson(path.join(meta.dir, "summary.json")), tree: meta.tree, dirty: meta.dirty, files });
   return { gates, meta, plan };
 }
 

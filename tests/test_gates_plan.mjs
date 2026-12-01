@@ -87,6 +87,14 @@ test("--all ignores reuse and skips; otherwise the plan carries the reason", () 
   assert.equal(by["diff-check"].action, "run");
 });
 
+test("GATES_ONLY runs the named gates and shows the rest as not selected", () => {
+  const gates = presentGates(() => true);
+  const plan = makePlan({ gates, all: false, only: ["theme-switch", "literals"], prev: prevFor(), tree: "T1", dirty: false, files: [] });
+  const ran = plan.filter((p) => p.action === "run").map((p) => p.gate.name).sort();
+  assert.deepEqual(ran, ["literals", "theme-switch"]);
+  assert.ok(plan.filter((p) => p.action !== "run").every((p) => p.action === "skipped" && /not selected/.test(p.reason)));
+});
+
 test("home-finish is left out while its script does not exist, and ports follow the order", () => {
   const gates = presentGates((p) => !p.endsWith("home-finish.mjs"));
   assert.ok(!gates.some((g) => g.name === "home-finish"));
