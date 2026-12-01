@@ -139,5 +139,5 @@ main() {
   return "$rc"
 }
 
-# Sourced by tests/test_gates_sh.mjs for run_gate and stop_recorded; run directly it does the work.
+# Sourceable for run_gate and stop_recorded; run directly it does the work.
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; exit $?; fi
