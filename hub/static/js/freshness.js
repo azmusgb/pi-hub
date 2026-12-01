@@ -42,6 +42,7 @@ export async function refreshFreshness(page) {
     page.sourceData = data; page.sourceReceived = Date.now(); page.sourceError = false;
   } catch {
     page.sourceError = true;
-    if (!page.sourceData) page.freshness.querySelector("dl").textContent = "Couldn’t check source responses. We’ll keep trying.";
+    if (!page.sourceData) page.freshness.querySelector("dl").replaceChildren(
+      h("div", { dataset: { stale: "true" } }, h("dt", {}, "Source responses"), h("dd", {}, "Couldn’t check source responses. We’ll keep trying.")));
   } finally { page.sourceLoading = false; renderFreshness(page); }
 }
