@@ -236,8 +236,6 @@ body.wall .link-btn { display: none; }
 /* Fingers get bigger targets than mouse pointers. */
 @media (pointer: coarse) {
   .ghost.small { min-height: var(--ui-target); padding: var(--ui-s-2) var(--ui-s-3); }
-  .seg-btn { min-height: var(--ui-target); }
-  .tile-fav { min-width: var(--ui-target); min-height: var(--ui-target); }
   .item { padding: var(--ui-s-3) 0; }
 }
 
@@ -260,9 +258,9 @@ body.wall .link-btn { display: none; }
   .card, .band { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 
+/* The rest of the print rules (the rail, the foot, the toast, the shell) are in enhance.css. */
 @media print {
-  .ui-rail, .foot, .toast, button { display: none !important; }
-  .shell { display: block; }
+  button { display: none !important; }
   body { background: #fff; color: #000; }
 }
 
