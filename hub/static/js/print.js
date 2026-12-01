@@ -96,7 +96,8 @@ const UNREAD = "Couldn't read the printer just now. This page tries again in a f
 // never broken, and no advice about a printer nothing is known about. Paused is on, so it isn't told to be switched on.
 export function printerReading(d) {
   const st = typeof d?.printer?.state === "string" ? d.printer.state.trim() : "";
-  if (!st) return { state: "", ready: false, lamp: ["unknown", "Unknown"], source: { name: SOURCE, tone: "unknown", word: "couldn't check" }, help: UNREAD };
+  if (!st) return { state: "", ready: false, lamp: ["unknown", "Unknown"], source: { name: SOURCE, tone: "unknown", word: "couldn't check" },
+    help: "Print is off until the printer can be read." };
   if (st === "Ready" || st === "Printing") return { state: st, ready: true, lamp: ["ok", st, st === "Printing"], source: { name: SOURCE, tone: "ok" }, help: "" };
   return { state: st, ready: false, lamp: ["bad", st], source: { name: SOURCE, tone: "bad", word: st.toLowerCase() },
     help: st === "Paused" ? "The HP DeskJet is paused, so Print is off until it is resumed."
