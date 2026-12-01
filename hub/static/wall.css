@@ -232,7 +232,7 @@ body.wall.night { filter: brightness(0.55); }
 }
 .wall-board .kiosk-light-name strong { white-space: normal; overflow: visible; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wall-board .kiosk-light-name .meta { display: none; }
-/* On the wall and the desk the whole switch is the button and the state says what it is: no second "Turn Off". */
+/* On the wall and the desk the whole switch is the button and the state says what it is: no second "Turn off". */
 .wall-board .kiosk-light-action { display: none; }
 @media (orientation: landscape) and (max-height: 499px) {
   .wall-board {

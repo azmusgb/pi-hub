@@ -87,12 +87,12 @@ export function shopLight(accessories) {
 
 // Preset view configurations and modular pane definitions
 export const WALL_VIEWS = [
-  { id: "workshop", label: "🛠️ Workshop Focus", hero: "printer", side: ["needs", "extra", "controls", "network"], desc: "3D printer camera, telemetry, and workshop switch" },
-  { id: "ambient", label: "🏠 Ambient Home", hero: "printer", side: ["needs", "extra", "home_cards"], desc: "Glanceable overview cards for the house" },
-  { id: "media", label: "🎬 Media & Entertainment", hero: "media", side: ["needs", "extra", "controls"], desc: "Plex now playing, library, and room controls" },
-  { id: "agenda", label: "📅 Family & Agenda", hero: "calendar", side: ["needs", "extra", "controls", "network"], desc: "Today's calendar events, agenda, and weather" },
-  { id: "ops", label: "🖥️ System & Ops", hero: "ops", side: ["needs", "controls", "printer_mini"], desc: "Network latency waterfall, Pi health, and drives" },
-  { id: "custom", label: "⚙️ Custom Layout", hero: "custom", side: ["custom"], desc: "Personalized pane and widget selection" },
+  { id: "workshop", label: "🛠️ Workshop focus", hero: "printer", side: ["needs", "extra", "controls", "network"], desc: "3D printer camera, telemetry, and workshop switch" },
+  { id: "ambient", label: "🏠 Ambient home", hero: "printer", side: ["needs", "extra", "home_cards"], desc: "Glanceable overview cards for the house" },
+  { id: "media", label: "🎬 Media & entertainment", hero: "media", side: ["needs", "extra", "controls"], desc: "Plex now playing, library, and room controls" },
+  { id: "agenda", label: "📅 Family & agenda", hero: "calendar", side: ["needs", "extra", "controls", "network"], desc: "Today's calendar events, agenda, and weather" },
+  { id: "ops", label: "🖥️ System & ops", hero: "ops", side: ["needs", "controls", "printer_mini"], desc: "Network latency waterfall, Pi health, and drives" },
+  { id: "custom", label: "⚙️ Custom layout", hero: "custom", side: ["custom"], desc: "Personalized pane and widget selection" },
 ];
 
 export const DEFAULT_CUSTOM_CONFIG = {
@@ -101,11 +101,11 @@ export const DEFAULT_CUSTOM_CONFIG = {
 };
 
 export const HERO_OPTIONS = [
-  { id: "printer", label: "🖨️ Bambu 3D Printer & Camera", desc: "Live camera stream, telemetry HUD, and print progress" },
+  { id: "printer", label: "🖨️ Bambu 3D printer & camera", desc: "Live camera stream, telemetry HUD, and print progress" },
   { id: "media", label: "🎬 Media & Plex", desc: "Now playing, movie library stats, and theater controls" },
-  { id: "calendar", label: "📅 Family & Agenda", desc: "Daily schedule, upcoming appointments, and weather summary" },
-  { id: "ops", label: "🖥️ System & Network Ops", desc: "Network latency breakdown, Pi thermals, and drive health" },
-  { id: "weather", label: "⛅ Weather & Forecast", desc: "Current conditions, temperature trends, and forecast" },
+  { id: "calendar", label: "📅 Family & agenda", desc: "Daily schedule, upcoming appointments, and weather summary" },
+  { id: "ops", label: "🖥️ System & network ops", desc: "Network latency breakdown, Pi thermals, and drive health" },
+  { id: "weather", label: "⛅ Weather & forecast", desc: "Current conditions, temperature trends, and forecast" },
 ];
 
 export const SIDE_OPTIONS = [
@@ -147,7 +147,7 @@ export function resolveWallPanes(viewId, customConfig = null) {
     const cfg = getWallCustomConfig(customConfig);
     return {
       id: "custom",
-      label: "⚙️ Custom Layout",
+      label: "⚙️ Custom layout",
       hero: cfg.hero,
       side: cfg.side,
     };

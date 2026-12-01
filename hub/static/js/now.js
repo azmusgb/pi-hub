@@ -292,7 +292,7 @@ function workshopKioskConsole(d, cam, lab = null, onDone = null) {
       h("div", { class: "kiosk-links" },
         ...actionBtns,
         lab ? h("a", { class: `chip desk-lab${lab.judge ? " is-judge" : ""}`, ...go(lab.href) }, lab.label) : null,
-        h("a", { class: "chip", href: "/workshop", "data-link": true }, "Workshop History"),
+        h("a", { class: "chip", href: "/workshop", "data-link": true }, "Workshop history"),
         h("a", { class: "chip", href: toolUrl("bambuddy"), target: "_blank", rel: "noopener" }, "Open Bambuddy ↗"))),
     progressSection,
     h("div", { class: "kiosk-cam-slot" }, camContainer)
@@ -309,7 +309,7 @@ function workshopLightCard(light, w = {}) {
     h("strong", {}, light.name || "Workshop Light"),
     h("span", { class: "meta" }, "Govee Workbench Illumination"));
   const stateLabel = h("span", { class: "kiosk-light-state" }, label(light.on));
-  const btnAction = known ? h("span", { class: "chip kiosk-light-action" }, light.on ? "Turn Off" : "Turn On") : null;
+  const btnAction = known ? h("span", { class: "chip kiosk-light-action" }, light.on ? "Turn off" : "Turn on") : null;
 
   const toggleBtn = h("button", {
     type: "button",
@@ -324,7 +324,7 @@ function workshopLightCard(light, w = {}) {
         toggleBtn.classList.toggle("is-on", light.on);
         toggleBtn.setAttribute("aria-pressed", String(light.on));
         stateLabel.textContent = label(light.on);
-        btnAction.textContent = light.on ? "Turn Off" : "Turn On";
+        btnAction.textContent = light.on ? "Turn off" : "Turn on";
       } catch (e) {
         toast(e.message, "bad");
       }
@@ -377,7 +377,7 @@ function mediaHeroConsole(d) {
       ? { label: "Library ready", tone: "ok" }
       : { label: "Plex idle", tone: "none" };
 
-  const titleText = isPlaying ? (playing.title || "Now Playing") : (movies.count ? `${movies.count} Movies Available` : "Movie Library");
+  const titleText = isPlaying ? (playing.title || "Now playing") : (movies.count ? `${movies.count} movies available` : "Movie library");
   const subText = isPlaying
     ? [playing.user ? `Watched by ${playing.user}` : "Playing on Plex", playing.year ? ` · ${playing.year}` : ""]
     : [movies.drive ? `Drive: ${movies.drive}` : "Plex Media Server", movies.free ? ` · ${movies.free} free` : ""];
@@ -401,7 +401,7 @@ function mediaHeroConsole(d) {
             h("p", { class: "meta", style: "margin: 0; max-width: 28em;" }, playing.summary || "Playing on your home entertainment system."))
         : h("div", { style: "display: flex; flex-direction: column; align-items: center; gap: .75rem;" },
             h("span", { style: "font-size: 3.5rem; line-height: 1;" }, "🎞️"),
-            h("strong", { style: "font-size: 1.25rem;" }, "Ready for Movie Night"),
+            h("strong", { style: "font-size: 1.25rem;" }, "Ready for movie night"),
             h("p", { class: "meta", style: "margin: 0; max-width: 28em;" }, "Browse your Plex library, view recently added titles, and queue up films."))
     )
   );
@@ -426,12 +426,12 @@ function calendarHeroConsole(out) {
       h("div", { class: "kiosk-title" },
         h("div", { class: "kiosk-name" },
           h("span", { "aria-hidden": "true" }, "📅"),
-          h("h2", {}, "Family agenda"),
+          h("h2", {}, "Family & agenda"),
           h("span", { class: "kiosk-badge", dataset: { tone: "ok" } }, `${events.length} ${events.length === 1 ? "event" : "events"}`)),
         h("p", { class: "kiosk-pct", style: "font-size: clamp(1.4rem, 3.2vw, 2.2rem); margin: .2em 0;" }, dateStr),
         h("p", { class: "kiosk-sub" }, w?.now ? `${w.now.temp}° ${w.now.sky} · High ${w.days?.[0]?.high || w.now.temp}°` : "Upcoming household schedule")),
       h("div", { class: "kiosk-links" },
-        h("a", { class: "chip", href: "/lists", "data-link": true }, "Lists & Notes"))),
+        h("a", { class: "chip", href: "/lists", "data-link": true }, "Lists & notes"))),
     h("div", { class: "kiosk-cam-slot", style: "overflow-y: auto; padding: .25rem 0;" },
       h("ul", { style: "list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem;" }, ...eventRows))
   );
@@ -500,7 +500,7 @@ function weatherHeroConsole(out) {
           today.sunrise ? ` · 🌅 ${today.sunrise}  🌇 ${today.sunset}` : ""
         ].filter(Boolean))),
       h("div", { class: "kiosk-links" },
-        h("a", { class: "chip", href: "/weather", "data-link": true }, "Full Forecast"))),
+        h("a", { class: "chip", href: "/weather", "data-link": true }, "Full forecast"))),
     h("div", { class: "kiosk-cam-slot", style: "overflow-y: auto; padding: .5rem 0;" },
       h("ul", { class: "wall-hours", style: "display: grid; grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr)); gap: .5rem; margin: 0; padding: 0; list-style: none;" },
         hours.map((x) => h("li", { style: "display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .6rem .3rem; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--line);" },
@@ -533,7 +533,7 @@ function openWallConfigDialog(state, initialTab = "presets") {
     if (e.target === dialog) closeDialog();
   });
 
-  const title = h("h2", { id: "wall-config-title" }, "Wall Display Layout & Panes");
+  const title = h("h2", { id: "wall-config-title" }, "Wall display layout & panes");
   const closeBtn = h("button", {
     type: "button",
     class: "kiosk-btn",
@@ -554,7 +554,7 @@ function openWallConfigDialog(state, initialTab = "presets") {
     type: "button",
     class: `kiosk-btn ${activeTab === "custom" ? "active" : ""}`,
     onclick: () => switchTab("custom")
-  }, "⚙️ Customize Panes");
+  }, "⚙️ Customize panes");
 
   const tabsBar = h("div", { class: "wall-config-tabs", style: "display: flex; gap: .5rem; margin: .75rem 0;" },
     tabPresetsBtn, tabCustomBtn);
@@ -641,7 +641,7 @@ function openWallConfigDialog(state, initialTab = "presets") {
         closeDialog();
         load(state);
       }
-    }, "Save & Apply Custom Layout");
+    }, "Save & apply custom layout");
 
     const resetBtn = h("button", {
       type: "button",
