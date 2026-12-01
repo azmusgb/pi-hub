@@ -655,7 +655,7 @@ function openWallConfigDialog(state, initialTab = "presets") {
         closeDialog();
         load(state);
       }
-    }, "Reset to Defaults");
+    }, "Reset to defaults");
 
     const actions = h("div", { style: "display: flex; gap: .75rem; margin-top: 1.25rem; flex-wrap: wrap;" },
       applyBtn, resetBtn);
@@ -743,7 +743,7 @@ function wallToolbar(state) {
     const toWallBtn = h("button", {
       type: "button",
       class: "kiosk-btn",
-      title: "Switch to TV / Wall layout",
+      title: "Switch to TV / wall layout",
       onclick: () => switchWallLayoutMode(state, "wall")
     }, "📺 Wall mode");
     return [toggleViewBtn, toWallBtn, exit];
@@ -752,7 +752,7 @@ function wallToolbar(state) {
   const toDeskBtn = h("button", {
     type: "button",
     class: "kiosk-btn",
-    title: "Switch to iPad Desk companion layout",
+    title: "Switch to iPad desk companion layout",
     onclick: () => switchWallLayoutMode(state, "desk")
   }, "📱 Desk mode");
 
@@ -1262,7 +1262,7 @@ async function loadWall(state, d, out, home, cam, displayAccessories, controlsTi
     return;
   }
   if (viewId === "ambient") {
-    // Ambient Home: Home's cards (less Needs you, which has its own tile) in the house column.
+    // Ambient home: Home's cards (less Needs you, which has its own tile) in the house column.
     state.wallHouse.replaceChildren(h("div", { class: "home-cards" },
       ...homeCards({ now: d, home, needs }).filter((c) => c.key !== "needs").map((c) => homeCard(c, cam, () => load(state)))));
     return;
