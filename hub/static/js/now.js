@@ -1,8 +1,8 @@
-// Home: the one-line answer, then the dashboard (amendment A8: Today, Needs you, Systems; home-dashboard.js). The wall
-// display keeps its own layout and the house cards (home-cards.js).
+// Home: the head says one sentence, then the dashboard (amendment A40: Needs you, Today, everything else; home-dashboard.js).
+// The wall display keeps its own layout and the house cards (home-cards.js).
 import { api, clockTime, h, post, settle, toast, weatherIcon } from "./core.js";
 import { tile } from "./control.js";
-import { homeCards, labLink, needsSummary } from "./home-cards.js";
+import { homeCards, labLink } from "./home-cards.js";
 import { plainInternet, tileState, workshopDisplayLabel } from "./wording.js";
 import { resolveLink, toolUrl } from "./sections.js";
 import { setNeeds } from "./navigation.js";
@@ -856,20 +856,6 @@ function renderWallExtra(state, out) {
   else { state.wallExtra.removeAttribute("role"); state.wallExtra.removeAttribute("aria-label"); }
 }
 
-function outsideLine(o) {
-  const bits = [];
-  if (o?.weather) {
-    const w = o.weather, t = w.days[0];
-    bits.push(h("a", { class: "out-weather", href: "/weather", "data-link": true }, weatherIcon(w.now.icon, w.now.sky),
-      h("strong", {}, `${w.now.temp}°`), ` ${w.now.sky}, high ${t.high}°`));
-    if (w.alerts?.length) bits.push(h("a", { class: "out-alert", href: "/weather", "data-link": true }, w.alerts[0].event));
-    else if (w.soon) bits.push(h("span", { class: "out-soon" }, w.soon));
-  }
-  const next = o?.calendar?.find((e) => e.all_day || e.start * 1000 > Date.now() - 30 * 60000);
-  if (next) bits.push(h("span", { class: "out-next" }, "Next: ", h("strong", {}, next.all_day ? next.title : `${clockTime(next.start)} ${next.title}`)));
-  return bits.length ? h("p", { class: "outside" }, ...bits) : null;
-}
-
 const outward = (href) => /^https?:/.test(href);
 const go = (link) => { const href = resolveLink(link); return outward(href) ? { href, target: "_blank", rel: "noopener" } : { href, "data-link": true }; };
 
@@ -1108,7 +1094,6 @@ function openCameraModal(p) {
 
 export function mount(state) {
   state.summary = h("p", { class: "summary", "aria-live": "polite", dataset: { tone: "none" } }, "Checking the house…");
-  state.outside = h("div", { class: "outside-wrap" });
   state.eyebrow = h("p", { class: "hero-eyebrow" }, eyebrowLabel());
   
   if (isWallMode()) {
@@ -1132,15 +1117,12 @@ export function mount(state) {
     addEventListener("resize", state._onResize);
     state.root.append(state.wallBoard, state.summary);
   } else {
-    state.hero = h("section", { class: "home-context", "aria-label": "Around the house" }, state.summary, state.outside);
-    // Home is the dashboard (amendment A8): the Today band, Needs you and the Systems rack. The rail reaches every
-    // area, so Home carries no area cards or shortcut chips. The Home tab's badge counts Needs you once it answers.
+    // Home is the dashboard (amendment A40): Needs you, Today and what is fine. The rail reaches every area, so Home
+    // carries no area cards or shortcut chips. The Home tab's badge counts Needs you once it answers.
     state.homeMode = true;
     state.dash = h("div", { class: "home-dash" });
     mountDashboard(state, state.dash);
-    // Needs you leads (it is the page's one primary action), then the Assistant link, Systems and Today; the summary
-    // line and the weather close the page.
-    state.root.append(state.dash, state.hero);
+    state.root.append(state.dash);
   }
 
   if (state._eyebrowTimer) clearInterval(state._eyebrowTimer);
@@ -1169,8 +1151,6 @@ export async function load(state) {
   ]);
   
   // Setup steps live in Settings; Home carries no setup nags (control-room: "No setup nags").
-  state.outside.replaceChildren(...[outsideLine(out)].filter(Boolean));
-
   const favs = home.accessories.filter((a) => home.favourites.includes(a.id));
   const sortedAccessories = [...home.accessories].sort((a, b) => {
     const score = (x) => {
@@ -1189,7 +1169,6 @@ export async function load(state) {
   state.summary.dataset.tone = worst;
   state.facts = d.summary;  // what the Assistant button hands Local AI
   state.summary.hidden = !isWallMode() && d.issues.length > 0;
-  if (state.hero) state.hero.hidden = state.summary.hidden && state.outside.childElementCount === 0;
   if (state.eyebrow) state.eyebrow.textContent = eyebrowLabel();
 
 
@@ -1199,51 +1178,32 @@ export async function load(state) {
     return;
   }
 
-  // The line holds the hub's own words until Needs you answers (no count flashes up and goes).
-  const line = (text) => {
-    state.summary.textContent = text;
-    state.summary.hidden = !text;
-    if (state.hero) state.hero.hidden = state.summary.hidden && state.outside.childElementCount === 0;
-  };
-  // The dashboard's sources, each allowed 6 s (Needs you 4 s); one that doesn't answer is null and its lane or row says
-  // so. Storage, the self-check and the week change slowly: they are read once a minute (plan decision 8).
-  const slowDue = !state.slowAt || Date.now() - state.slowAt > 60_000;
-  const [today, recs, needs, slow] = await Promise.all([
+  // The dashboard's sources, each allowed 6 s (Needs you 4 s); one that doesn't answer is null and its section says so.
+  const [today, recs, needs] = await Promise.all([
     settle(api("/api/today"), 6000, null),
     settle(api("/api/records"), 6000, null),
     settle(api("/api/needs"), 4000, null),
-    slowDue
-      ? Promise.all([settle(api("/api/pi?hours=1"), 6000, null), settle(api("/api/system/backups"), 6000, null),
-        settle(api("/api/workshop"), 6000, null)]).then(([pi, backups, workshop]) => ({ pi, backups, workshop }))
-      : Promise.resolve(state.slow),
   ]);
-  // a slow read that failed is tried again on the next refresh, not held for a minute
-  if (slowDue) { state.slow = slow; state.slowAt = slow.pi && slow.backups && slow.workshop ? Date.now() : 0; }
   const records = Array.isArray(recs?.records) ? recs.records : null;
-  renderDashboard(state, { today, records, needs, now: d, ...slow }, () => load(state));
+  renderDashboard(state, { today, records, needs, now: d, outside: out }, () => load(state));
   // The Home badge counts the list Home shows. Needs you not answering is not "none": the badge says it couldn't check.
   setNeeds(needs ? problemsBadge(needs, state.probs || []) : null);
   const probs = state.probs || [];
   state.facts = probs.length
     ? `${probs.length} problem${probs.length === 1 ? "" : "s"}: ${probs.map((p) => p.title).slice(0, 3).join("; ")}`
     : d.summary;
-  line(needsSummary(needs, d.summary));
 }
 
 export function failed(state) {
   if (!isWallMode()) {
-    // Home: the page's notice (main.js, with Retry) is the one failure message, so the closing line adds no second
-    // one. The dashboard says in place that nothing answered, or keeps the load it has drawn (dashboardUnread).
-    state.summary.textContent = "";
-    state.summary.hidden = true;
-    if (state.hero) state.hero.hidden = !state.outside?.children.length;
+    // Home: the page's notice (main.js, with Retry) is the one failure message. The dashboard says in place that nothing
+    // answered, or keeps the load it has drawn (dashboardUnread).
     dashboardUnread(state, () => load(state));
     return;
   }
   state.summary.textContent = "Can't reach the Pi Hub right now. It will keep trying.";
   state.summary.dataset.tone = "bad";
   state.summary.hidden = false;
-  if (state.hero) state.hero.hidden = false;
 }
 
 // The wall: Needs you is fetched with the rest (it decides the first tile), then each tile is drawn in place.

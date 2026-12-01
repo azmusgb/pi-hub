@@ -10,7 +10,8 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1024, height: 800 }, colorScheme: 'light' });
 await ctx.addInitScript(() => { try { localStorage.setItem('hub-theme', 'light'); } catch { /* blocked */ } });
 const page = await ctx.newPage();
-await page.goto(BASE + '/', { waitUntil: 'load' });
+// /system, not Home: Home is a sentence and a ruler and draws a button only when something asks for one, /system always has its own.
+await page.goto(BASE + '/system', { waitUntil: 'load' });
 await page.waitForSelector('#theme-btn', { state: 'attached' });
 await page.waitForFunction(() => document.documentElement.dataset.theme === 'light' && document.querySelector('.btn'));
 await page.waitForTimeout(600);  // anything the page's own load started has finished

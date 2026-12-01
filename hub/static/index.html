@@ -83,6 +83,8 @@
     })();
   </script>
 
+  <!-- Archivo is vendored: fetched with the page, not after the first paint (A41 D4: no swap flash). -->
+  <link rel="preload" href="/static/ui/archivo-latin-ui.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/ui/tokens.css">
   <link rel="stylesheet" href="/static/ui/components.css">
   <link rel="stylesheet" href="/static/ui/needs.css">
@@ -139,6 +141,8 @@
 
   <!-- The kit's shell (ui/shell.js): navigation.js draws the rail and tab bar into this grid, first. -->
   <div class="ui-shell shell">
+    <!-- The rail's width, held until navigation.js draws the rail, so the page doesn't move sideways under the reader (A41 D3). -->
+    <div class="ui-rail rail-hold" data-rail-hold aria-hidden="true"><a><svg class="ui-rail-icon" viewBox="0 0 24 24"></svg><span class="ui-rail-label">Household</span></a></div>
     <div class="ui-shell-stage stage">
       <header class="ui-shell-head top" data-ui-shell-head>
         <div class="top-lead">

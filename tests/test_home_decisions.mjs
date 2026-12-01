@@ -34,7 +34,8 @@ function home(answers = []) {
   const state = {}, parent = env.root();
   mountDashboard(state, parent);
   let reloads = 0;
-  const draw = (n) => renderDashboard(state, { today: null, records: [], needs: n, now: {} }, () => { reloads += 1; });
+  const records = [{ id: "internet", state: "ok", severity: "ok" }];  // so All systems has a link for focus to move to
+  const draw = (n) => renderDashboard(state, { today: null, records, needs: n, now: {} }, () => { reloads += 1; });
   const group = () => state.hd.decisions.querySelector(".ui-decisions");
   const rows = () => [...state.hd.decisions.querySelectorAll(".ui-decision")];
   const option = (id, label) => rows().find((r) => r.dataset.decision === id)
@@ -48,7 +49,8 @@ test("a caller who isn't the owner gets no decisions key, and Home draws nothing
     k.draw(needs(undefined));
     assert.equal(k.group(), null);
     assert.equal(k.state.hd.decisions.hidden, true, "no empty slot either");
-    assert.match(text(k.state.hd.needs), /^Nothing needs you right now\.$/);
+    assert.equal(text(k.state.hd.needs), "", "nothing to say there");
+    assert.equal(k.state.hd.needsSection.hidden, true);
     k.draw(null);  // a failed read, never having been shown decisions: no hint that any exist
     assert.equal(k.group(), null);
   } finally { k.done(); }
@@ -64,7 +66,6 @@ test("the owner's open decisions draw under the condition rows, and never enter 
     assert.equal(k.state.hd.decisions.hidden, false);
     assert.equal(text(k.group().querySelector(".ui-decisions__title")), "Decisions (2)");
     assert.deepEqual(k.rows().map((r) => r.dataset.decision), ["a27-activity", "a30-listing"], "the hub's order");
-    assert.equal(text(k.state.hd.needsCount), "1", "the count is the conditions alone");
     assert.deepEqual(k.state.probs.map((p) => p.id ?? p.key), ["x"], "the badge's list holds no decision");
     assert.match(text(k.state.hd.needs), /E-026: Send it/);
   } finally { k.done(); }
@@ -78,7 +79,8 @@ test("open decisions and no conditions: Needs you doesn't also say nothing needs
     k.draw(owner([]));  // none open: nothing drawn, no empty group
     assert.equal(k.group(), null);
     assert.equal(k.state.hd.decisions.hidden, true);
-    assert.match(text(k.state.hd.needs), /Nothing needs you right now/);
+    assert.equal(text(k.state.hd.needs), "");
+    assert.equal(k.state.hd.needsSection.hidden, true);
   } finally { k.done(); }
 });
 
@@ -281,11 +283,11 @@ test("answering the last decision by keyboard: the next read keeps the group whi
     assert.equal(k.group(), node, "kept while focus is in it");
     assert.ok(node.contains(document.activeElement), "focus stays where the kit put it");
     assert.equal(text(node.querySelector(".ui-decisions__status")), "Recorded: Yes");
-    k.state.hd.root.querySelector(".hd-rack a.ui-row").focus();  // the owner moves on
+    k.state.hd.root.querySelector(".hd-sys a").focus();  // the owner moves on
     k.draw(owner([]));
     assert.equal(k.group(), null, "the first read after focus left drops it");
     assert.equal(k.state.hd.decisions.hidden, true);
-    assert.equal(document.activeElement, k.state.hd.root.querySelector(".hd-rack a.ui-row"), "focus is left alone");
+    assert.equal(document.activeElement, k.state.hd.root.querySelector(".hd-sys a"), "focus is left alone");
   } finally { k.done(); }
 });
 

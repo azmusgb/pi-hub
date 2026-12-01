@@ -3,9 +3,6 @@
 /* Home foundations migrated from pages.css.
    These intentionally precede later Home refinements to preserve cascade behavior. */
 
-/* Now: weather and next event, and Ask */
-.outside { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; margin: -0.6rem 0 0; color: var(--ui-muted); }
-.outside strong { color: var(--ui-text); }
 
 .wall-tile h2, .kiosk-light-head h2, .wall-favourites-head h2 {
   margin: 0;
@@ -227,11 +224,6 @@
 .wx-flake { fill: #e6eef5; stroke: none; }
 .wx-bolt { stroke: #f2c45c; stroke-width: 1.8; }
 .wx-line { stroke: #aab3ba; }
-.out-weather { display: inline-flex; align-items: center; min-height: var(--ui-target); gap: 0.35rem; color: var(--ui-muted); text-decoration: none; }
-.out-weather:hover strong { color: var(--ui-accent); }
-/* A link on its own in the outside row (not inside a sentence), so it is a full touch target. */
-.out-alert { display: inline-flex; align-items: center; min-height: calc(var(--ui-space) * 11); color: var(--ui-warn); font-weight: 700; text-decoration: none; }
-.out-soon { color: var(--ui-accent-text); }
 .wx-alert p { margin: 0.3rem 0 0; }
 /* Weather (A7): the sky's icon beside now, in the faceplate's aside. */
 .ui-faceplate__aside > .wx { width: clamp(4.5rem, 14vw, 7rem); height: clamp(4.5rem, 14vw, 7rem); }
@@ -292,13 +284,6 @@ body:not(.wall) .page-now { display: block; }
 
 /* Read Home in task order: alerts, actions, device status, context, Ask. */
 .page-now > div:has(> .band) { margin-bottom: 1.25rem; }
-.home-context { border-top: 1px solid var(--ui-line); margin-top: var(--ui-s-5); padding-top: var(--ui-s-4); }
-.home-context .summary { margin: 0 0 var(--ui-s-2); font-size: var(--ui-fs-4); color: var(--ui-muted); }
-.home-context .summary[hidden] { display: none; }
-.home-context .outside { margin: 0; }
-
-.home-context[hidden] { display: none; }
-
 .home-favourites .section-title { font-size: var(--ui-fs-4); }
 
 /* Improve hourly list */

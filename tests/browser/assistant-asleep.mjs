@@ -26,7 +26,7 @@ try {
           const links = await page.$$eval('.top-assistant, [data-ask-assistant]', (a) => a.map((x) => ({
             ask: x.hasAttribute('data-ask-assistant'), disabled: x.getAttribute('aria-disabled'), href: x.getAttribute('href'),
             name: x.getAttribute('aria-label'), text: x.textContent.trim(), tab: x.tabIndex, role: x.getAttribute('role') })));
-          const want = path === '/' ? 2 : 1;
+          const want = 1;  // the head's button: Home's own Ask block went with A40 D6
           if (links.length !== want) problems.push(`${where} ${path}: ${links.length} Assistant links, want ${want}`);
           for (const l of links) {
             const who = `${where} ${path} ${l.ask ? 'Ask link' : 'head button'}`;

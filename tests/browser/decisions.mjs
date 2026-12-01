@@ -69,10 +69,15 @@ for (const [width, height] of [[390, 844], [1366, 900]]) {
     };
 
     if ((await rows()).length !== 2) bad(`want 2 rows, got ${(await rows()).length}`);
-    // The count is the condition rows alone (the hub's records join them through the preview); decisions never add.
-    const [count, conditions] = await page.evaluate(() => [document.querySelector('.hd-needs__count').textContent,
+    // The sentence counts the condition rows alone (the hub's records join them through the preview); decisions never add.
+    const [said, conditions] = await page.evaluate(() => [document.getElementById('page-title').textContent,
       document.querySelectorAll('.hd-needs__list .ui-need').length]);
-    if (count !== String(conditions)) bad(`Needs you's count is "${count}" for ${conditions} condition rows`);
+    const asks = await page.evaluate(() => document.querySelectorAll('.hd-needs__list .ui-need:not([data-kind="heads_up"])').length);
+    // Total: the kit's words for any count (One to Twelve, then digits), so no number of asks goes unchecked.
+    const NUMBER = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+    const want = asks === 0 ? /^Home: (Two decisions are waiting|Nothing needs you)/
+      : asks === 1 ? /^Home: One thing needs you/ : new RegExp(`^Home: ${asks <= 12 ? NUMBER[asks - 1] : asks} things need you`);
+    if (!want.test(said)) bad(`the head says "${said}" for ${asks} asks (${conditions} condition rows)`);
     await axe('two open');
     await shot('open');
 

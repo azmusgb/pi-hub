@@ -49,12 +49,15 @@ test('on a phone the page strips, Search, Restart, the theme link and the Site m
   assert.match(readFileSync(new URL('../hub/static/ui/tokens.css', import.meta.url), 'utf8'), /--ui-target:44px;/);
 });
 
-test("Home's disclosures and the rack's kit row links are at least 44 px targets everywhere", () => {
+test("Home's disclosures, All systems rows and ruler marks are at least 44 px targets everywhere", () => {
   const home = css('home-dashboard.css');
-  // Both disclosures (Heads up, the other-things list) are one rule, .hd-summary.
+  // Both disclosures (Heads up, All systems) are one rule, .hd-summary.
   assert.match(home, /\.hd-summary \{[^}]*min-height: var\(--ui-target\)/);
-  assert.match(readFileSync(new URL('../hub/static/ui/components.css', import.meta.url), 'utf8'),
-    /\.ui-rows--grid \.ui-row\{[^}]*min-height:calc\(var\(--ui-space\)\*14\)/);
+  assert.match(home, /\.hd-sys__row \{[^}]*min-height: var\(--ui-target\)/);
+  // A41 D1: the ruler's rows are whole --ui-s-4 steps. Three steps are 48 px at the smallest root (1rem = 16 px), so a mark,
+  // which is as tall as its track, is still a full 44 px target at every size; the root only grows from there.
+  assert.match(home, /\.hd-ruler__track \{[^}]*height: calc\(var\(--ui-s-4\) \* 3\)/, 'a mark is as tall as its track, and as wide as max(its length, the target)');
+  assert.ok(3 * 16 >= 44, 'three steps at the smallest root are at least the 44 px target');
 });
 
 test('.timeline and the pill .meter each have one owner', () => {

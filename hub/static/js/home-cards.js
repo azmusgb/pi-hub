@@ -27,14 +27,6 @@ function needsCard(needs) {
   };
 }
 
-// Home's summary line. Needs you's count is said once on the card and once on the nav badge, so the line never repeats it
-// (IMG_1047, 28 Oct: "2" three times). With something listed it has nothing to add: "" and the page hides the line. With
-// nothing listed, or no answer, `fallback` (the hub's own line, "Everything's running") stands.
-export function needsSummary(needs, fallback) {
-  const n = Number.isInteger(needs?.count) ? needs.count : (needs?.items || []).length;
-  return needs && n ? "" : fallback;
-}
-
 // The hub's /lab page for the experiment printing now (the hub reads it from Local AI's lab list), or null.
 export function labLink(p) {
   const id = p?.lab?.experiment;
