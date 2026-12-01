@@ -175,10 +175,25 @@ test("stop_recorded stops the recorded PIDs and nothing else", async () => {
   } finally { mine.kill(); decoy.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("with no tests/browser/node_modules or no python, gates.sh stops with a message and exit 2", () => {
-  const r = spawnSync("bash", [path.resolve("tests/gates.sh")], { encoding: "utf8", env: { ...process.env, HUB_PYTHON: "/nonexistent/python", GATES_OUT: tmp() } });
-  assert.equal(r.status, 2);
-  assert.match(r.stderr, /node_modules is missing|no python at/);
+// The check runs in a folder made here, so it does not depend on where the suite runs: a release folder on the Pi is a
+// plain unpack (no git, no node_modules), a developer's is a worktree with both.
+test("gates.sh stops with a message and exit 2 outside a worktree, without node_modules, or without python", () => {
+  const run = (cwd, env = {}) => spawnSync("bash", [path.resolve("tests/gates.sh")], { cwd, encoding: "utf8", env: { ...process.env, GATES_OUT: tmp(), ...env } });
+  const plain = fs.mkdtempSync(path.join(os.tmpdir(), "gates-plain-"));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "gates-repo-"));
+  try {
+    let r = run(plain, { GIT_CEILING_DIRECTORIES: path.dirname(plain), HUB_PYTHON: "/nonexistent/python" });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /inside the pi-hub worktree/);
+    assert.equal(spawnSync("git", ["init", "-q", repo]).status, 0);
+    r = run(repo, { HUB_PYTHON: "/nonexistent/python" });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /node_modules is missing/);
+    fs.mkdirSync(path.join(repo, "tests/browser/node_modules"), { recursive: true });
+    r = run(repo, { HUB_PYTHON: "/nonexistent/python" });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /no python at/);
+  } finally { fs.rmSync(plain, { recursive: true, force: true }); fs.rmSync(repo, { recursive: true, force: true }); }
 });
 
 test("gates start longest first: recorded seconds win, then the static estimate, and home-finish leads", () => {
