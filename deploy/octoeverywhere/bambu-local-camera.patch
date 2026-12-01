@@ -1,0 +1,60 @@
+--- bambuwebcamhelper.py.orig	2026-12-01 18:41:27
++++ bambuwebcamhelper.py.new	2026-12-01 18:41:41
+@@ -1,5 +1,8 @@
++import json
+ import logging
++import os
+ import time
++import urllib.request
+ from typing import List, Optional
+ from urllib.parse import quote, urlsplit, urlunsplit
+ 
+@@ -20,8 +23,39 @@
+         self.Config = config
+         self.LastUrlUpdateTimeSec:float = 0.0
+         self.CachedStreamingUrl = None
++        # LOCAL-BRIDGE PATCH (pi-hub deploy/octoeverywhere): serve Bambu Cam from the Pi's x2d-camera-bridge so the
++        # connector never opens a second RTSP session or runs its own transcoder. Set OCTO_BAMBU_LOCAL_CAMERA=off to disable.
++        self.LocalBridgeBase = os.environ.get("OCTO_BAMBU_LOCAL_CAMERA_BASE", "http://127.0.0.1:8092").rstrip("/")
++        self.LocalBridgeEnabled = os.environ.get("OCTO_BAMBU_LOCAL_CAMERA", "on").lower() != "off"
++        self.LocalBridgeCheckedSec:float = 0.0
++        self.LocalBridgeHealthy = False
++        self.LocalBridgeBadSinceSec:Optional[float] = None
+ 
+ 
++    # LOCAL-BRIDGE PATCH. True while the local bridge is delivering fresh frames. A bridge that is down is only given up on
++    # after 20 s, so a bridge restart does not flip the camera to the printer's own RTSP stream (and start a transcoder).
++    def _IsLocalBridgeUsable(self) -> bool:
++        if self.LocalBridgeEnabled is False:
++            return False
++        now = time.time()
++        if now - self.LocalBridgeCheckedSec < 5.0:
++            return self.LocalBridgeHealthy or (self.LocalBridgeBadSinceSec is not None and now - self.LocalBridgeBadSinceSec < 20.0)
++        self.LocalBridgeCheckedSec = now
++        try:
++            with urllib.request.urlopen(self.LocalBridgeBase + "/x2d/health.json", timeout=1.5) as r:
++                h = json.loads(r.read(4096))
++            self.LocalBridgeHealthy = bool(h.get("ok")) and bool(h.get("ffmpegRunning")) and float(h.get("frameAgeMs", 1e9)) < 10000
++        except Exception:
++            self.LocalBridgeHealthy = False
++        if self.LocalBridgeHealthy:
++            self.LocalBridgeBadSinceSec = None
++            return True
++        if self.LocalBridgeBadSinceSec is None:
++            self.LocalBridgeBadSinceSec = now
++            self.Logger.warning("BambuWebcamHelper: local camera bridge is not healthy.")
++        return now - self.LocalBridgeBadSinceSec < 20.0
++
++
+     # !! Interface Function !!
+     # This must return an array of WebcamSettingItems.
+     # Index 0 is used as the default webcam.
+@@ -32,6 +66,8 @@
+         # We do support plugin local webcam items, which are webcams the user can setup from the website and are external webcams.
+         # Note! This webcam name is shown on to the user in the UI, so it should be a good name that indicates this is a Bambu built in webcam.
+         # Also, if the name changes, the default printer index might also change.
++        if self._IsLocalBridgeUsable():
++            return [WebcamSettingItem("Bambu Cam", self.LocalBridgeBase + "/x2d/hd.jpg", self.LocalBridgeBase + "/x2d/stream.mjpg", False, False, 0)]
+         return [WebcamSettingItem("Bambu Cam", None, self._GetStreamingUrl(), False, False, 0)]
+ 
+ 
