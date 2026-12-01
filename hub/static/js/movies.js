@@ -280,7 +280,7 @@ function librarySwitcher(sections, active, onChange) {
       "div",
       {
         class: "movie-libraries-chips",
-        role: "radiogroup",
+        role: "group",
         "aria-label": "Select movie library",
       },
       options.map((opt) => {
@@ -290,8 +290,6 @@ function librarySwitcher(sections, active, onChange) {
           {
             type: "button",
             class: `chip ${isSelected ? "is-active" : ""}`,
-            role: "radio",
-            "aria-checked": isSelected ? "true" : "false",
             "aria-pressed": isSelected ? "true" : "false",
             onclick: () => {
               if (isSelected) return;
