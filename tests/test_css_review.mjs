@@ -100,3 +100,12 @@ test("Pi Hub's own styles use only the contract's three weights and never draw c
   }
   assert.ok(weights >= 100, 'the weights were found');
 });
+
+// The wall is read from across a room. Its tile headings and badge were capitals at .78em and .7em; in sentence case
+// (DESIGN.md, Writing) they are 1em and .9em, so the lower-case letters are as tall as the capitals were (measured at
+// 1920 x 1080: x-height 11.4 and 10.2 px against cap heights of 11.6 and 10.4).
+test("the wall's tile headings and badge keep the letter height their capitals had", () => {
+  const home = css('home.css');
+  assert.match(home, /\.wall-tile h2, \.kiosk-light-head h2, \.wall-favourites-head h2 \{[^}]*font-size: 1em;/);
+  assert.match(home, /\.kiosk-badge \{ font-size: \.9em;/);
+});

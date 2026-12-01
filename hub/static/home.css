@@ -4,9 +4,11 @@
    These intentionally precede later Home refinements to preserve cascade behavior. */
 
 
+/* The wall's tile headings and its badge were capitals; in sentence case each is sized so its x-height is the height
+   the capitals had (1em and .9em, from .78em and .7em), so they read from across the room as before. */
 .wall-tile h2, .kiosk-light-head h2, .wall-favourites-head h2 {
   margin: 0;
-  font-size: .78em;
+  font-size: 1em;
   font-weight: 700;
   color: var(--ui-muted);
 }
@@ -52,7 +54,7 @@
 .kiosk-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .5em 1em; flex-wrap: wrap; }
 .kiosk-title { min-width: 0; flex: 1 1 14em; }
 .kiosk-name { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; }
-.kiosk-badge { font-size: .7em; font-weight: 700; padding: .15em .6em; border-radius: var(--ui-r-pill); white-space: nowrap;
+.kiosk-badge { font-size: .9em; font-weight: 700; padding: .15em .6em; border-radius: var(--ui-r-pill); white-space: nowrap;
   background: color-mix(in srgb, var(--ui-muted) 15%, transparent); color: var(--ui-muted); }
 .kiosk-badge[data-tone="ok"] { background: color-mix(in srgb, var(--ui-ok) 15%, transparent); color: var(--ui-ok); }
 .kiosk-badge[data-tone="warn"] { background: color-mix(in srgb, var(--ui-warn) 15%, transparent); color: var(--ui-warn); }
