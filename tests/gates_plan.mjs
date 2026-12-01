@@ -1,5 +1,6 @@
-// The decisions behind tests/gates.sh, kept out of bash so they can be checked without a browser:
-// which gates exist and what each reads, and the shape of out/gates/summary.json. gates.sh calls this file's CLI: `plan` (what to run) and `report` (the table,
+// The decisions behind tests/gates.sh, kept out of bash so tests/test_gates_plan.mjs can check them without a browser:
+// which gates exist and what each reads, which a clean same-tree result lets us reuse, which a diff lets us skip, and
+// the shape of out/gates/summary.json. gates.sh calls this file's CLI: `plan` (what to run) and `report` (the table,
 // summary.json and the exit code).
 import fs from "node:fs";
 import path from "node:path";
@@ -46,9 +47,47 @@ export function commandFor(gate, { py, port }) {
   return gate.cmd.replace("{PY}", `'${py}'`).replace("{BASE}", `http://127.0.0.1:${port}`);
 }
 
-// One action per present gate. (Reuse and diff-aware skips come in the next commit: every gate runs.)
-export function makePlan({ gates }) {
-  return gates.map((g) => ({ gate: g, action: "run", reason: "every gate runs" }));
+// What a diff against origin/main allows. Anything not clearly one of the two safe shapes runs everything.
+export function classifyDiff(files) {
+  const list = files.filter(Boolean);
+  if (!list.length) return { skip: [], reason: "no diff against origin/main: running everything" };
+  const kindOf = (f) => {
+    const base = f.split("/").pop();
+    if (f === "hub/static/sw.js" || /baseline.*\.json$/.test(base) || base === ".kit-literals-allow.json") return "full";
+    if (f.startsWith("deploy/") || /^tests\/[^/]+$/.test(f)) return "full";
+    if (f.startsWith("tests/browser/") && !f.endsWith(".py")) return "static";
+    if (f.startsWith("hub/static/")) return "static";
+    if (f.endsWith(".py") && !f.startsWith("tests/")) return "py";
+    return "other";
+  };
+  const kinds = new Set(list.map(kindOf));
+  if (kinds.size === 1 && kinds.has("static")) return { skip: ["pytest"], reason: "only hub/static and tests/browser changed: pytest skipped" };
+  if (kinds.size === 1 && kinds.has("py")) return { skip: ["browser"], reason: "only python outside hub/static changed: browser gates skipped" };
+  return { skip: [], reason: "the diff touches more than one kind of file, or a file that can break any gate: running everything" };
+}
+
+// A gate is reused when the last summary has it green for this same clean tree, and it does not read live data.
+export function reuseDecision(prev, gate, { tree, dirty }) {
+  if (dirty) return { reuse: false, why: "working tree is dirty" };
+  if (gate.live) return { reuse: false, why: "reads live data" };
+  if (gate.reusable === false) return { reuse: false, why: "always run" };
+  if (!prev || prev.schema !== SCHEMA) return { reuse: false, why: "no earlier summary" };
+  if (prev.dirty) return { reuse: false, why: "earlier run was on a dirty tree" };
+  if (prev.tree !== tree) return { reuse: false, why: "tree changed since the earlier run" };
+  const r = prev.gates && prev.gates[gate.name];
+  if (!r || r.exit !== 0 || (r.status !== "ran" && r.status !== "reused")) return { reuse: false, why: "no green result for this tree" };
+  return { reuse: true, why: "green for this tree" };
+}
+
+// One action per present gate: run, reused or skipped, each with the reason.
+export function makePlan({ gates, all, prev, tree, dirty, files }) {
+  if (all) return gates.map((g) => ({ gate: g, action: "run", reason: "--all" }));
+  const diff = classifyDiff(files);
+  return gates.map((g) => {
+    if (diff.skip.includes(g.group)) return { gate: g, action: "skipped", reason: diff.reason };
+    const r = reuseDecision(prev, g, { tree, dirty });
+    return r.reuse ? { gate: g, action: "reused", reason: r.why } : { gate: g, action: "run", reason: r.why };
+  });
 }
 
 export function lastLine(text) {
