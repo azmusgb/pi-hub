@@ -160,3 +160,58 @@ for (const [what, broken] of [
     } finally { p.dom.uninstall(); }
   });
 }
+
+// "Paused" is lpstat's "disabled": the hub's print queue for the DeskJet, not the DeskJet itself (hub/printing.py). The
+// plate says so beside the lamp, and the help under the form says only what it means for Print.
+test('Print: Paused is explained on the plate as the hub\'s print queue, and the help does not repeat it', async () => {
+  const p = await page({ '/api/print': answer('Paused') });
+  try {
+    const caption = text(p.state.root.querySelector('.ui-faceplate__caption'));
+    assert.equal(caption, "The hub's print queue is paused. Print is off until the queue is resumed.");
+    assert.equal(p.help, 'Print is off while the print queue is paused.');
+    assert.notEqual(p.help, caption);
+    assert.doesNotMatch(`${caption} ${p.help}`, /DeskJet/, 'the queue is paused, not the printer');
+    assert.equal(text(p.source), 'The printer: paused');
+    assert.equal(tone(p.source), 'bad');
+  } finally { p.dom.uninstall(); }
+});
+
+// With no printer found, lpstat's job list fails the same way and comes back empty: that is not a count of 0
+// (DESIGN.md: never invent a number). Jobs it did list are real lines and stay.
+test('Print: Not found with no jobs listed draws no count; jobs that were listed are still counted', async () => {
+  const none = await page({ '/api/print': answer('Not found') });
+  try {
+    const plate = none.state.root.querySelector('.ui-faceplate');
+    assert.equal(text(plate.querySelector('.ui-readout')), '—');
+    assert.doesNotMatch(text(plate), /\b0\b|waiting to print/, 'an unread queue is not "0 waiting to print"');
+  } finally { none.dom.uninstall(); }
+  const two = await page({ '/api/print': { ...answer('Not found'), jobs: { waiting: [{ id: 'HP-41', number: '41', when: 'now' }, { id: 'HP-42', number: '42', when: 'now' }], done: [] } } });
+  try {
+    assert.equal(text(two.state.root.querySelector('.ui-readout')), '2 waiting to print', 'a true reading is not blanked');
+  } finally { two.dom.uninstall(); }
+  const ready = await page({ '/api/print': answer('Ready') });
+  try {
+    assert.equal(text(ready.state.root.querySelector('.ui-readout')), '0 waiting to print', 'a found printer with an empty queue is a real 0');
+  } finally { ready.dom.uninstall(); }
+});
+
+// The help is role="status": writing the same words again every 10 s refresh can be announced again.
+test('Print: a refresh with the same answer does not write the help line again; a changed answer writes it once', async () => {
+  let next = answer('Paused');
+  const p = await page((url) => (url.startsWith('/api/print') ? next : undefined));
+  try {
+    const help = p.state.root.querySelector('#print-help');
+    let own;
+    for (let o = Object.getPrototypeOf(help); o && !own; o = Object.getPrototypeOf(o)) own = Object.getOwnPropertyDescriptor(o, 'textContent');
+    const writes = [];
+    Object.defineProperty(help, 'textContent', { configurable: true, get() { return own.get.call(this); }, set(v) { writes.push(v); own.set.call(this, v); } });
+    const { load } = await import('../hub/static/js/print.js');
+    await load(p.state);
+    await load(p.state);
+    assert.deepEqual(writes, [], 'the same words are not written again');
+    next = answer('Ready');
+    await load(p.state);
+    await load(p.state);
+    assert.deepEqual(writes, ['Choose a PDF, photo or text file to enable Print.']);
+  } finally { p.dom.uninstall(); }
+});

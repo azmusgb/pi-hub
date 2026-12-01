@@ -16,14 +16,16 @@ export function mount(state) {
   state.sending = false;
   state.help = "Checking the printer…";
   const help = h("p", { id: "print-help", class: "meta", role: "status" }, state.help);
+  // The help is a status: it is written only when its words change, so a refresh doesn't announce the same line again.
   state.updateButton = () => {
     const f = file.files?.[0];
     const valid = f && f.size > 0 && f.size <= 25 * 1024 * 1024 && /\.(pdf|jpe?g|png|txt)$/i.test(f.name);
     button.disabled = state.sending || !state.ready || !valid;
-    if (!state.ready) help.textContent = state.help;
-    else if (!f) help.textContent = "Choose a PDF, photo or text file to enable Print.";
-    else if (!valid) help.textContent = "Choose a non-empty PDF, JPG, PNG or text file up to 25 MB.";
-    else help.textContent = state.sending ? "Sending your file…" : "Ready to print your selected file.";
+    const says = !state.ready ? state.help
+      : !f ? "Choose a PDF, photo or text file to enable Print."
+        : !valid ? "Choose a non-empty PDF, JPG, PNG or text file up to 25 MB."
+          : state.sending ? "Sending your file…" : "Ready to print your selected file.";
+    if (help.textContent !== says) help.textContent = says;
   };
   file.addEventListener("change", () => {
     const f = file.files?.[0];
@@ -93,14 +95,17 @@ const UNREAD = "Couldn't read the printer just now. This page tries again in a f
 
 // What one answer from /api/print says about the printer, read once: the faceplate's lamp, the Sources line and the
 // form's help all come from here, so they can't disagree. No answer, or one with no state, is unknown: never ready,
-// never broken, and no advice about a printer nothing is known about. Paused is on, so it isn't told to be switched on.
+// never broken, and no advice about a printer nothing is known about. Paused is lpstat's "disabled": the hub's print
+// queue, not the DeskJet, so the plate says that (`caption`) and nothing is told to be switched on.
 export function printerReading(d) {
   const st = typeof d?.printer?.state === "string" ? d.printer.state.trim() : "";
   if (!st) return { state: "", ready: false, lamp: ["unknown", "Unknown"], source: { name: SOURCE, tone: "unknown", word: "couldn't check" },
     help: "Print is off until the printer can be read." };
   if (st === "Ready" || st === "Printing") return { state: st, ready: true, lamp: ["ok", st, st === "Printing"], source: { name: SOURCE, tone: "ok" }, help: "" };
+  const paused = st === "Paused";
   return { state: st, ready: false, lamp: ["bad", st], source: { name: SOURCE, tone: "bad", word: st.toLowerCase() },
-    help: st === "Paused" ? "The HP DeskJet is paused, so Print is off until it is resumed."
+    caption: paused ? "The hub's print queue is paused. Print is off until the queue is resumed." : null,
+    help: paused ? "Print is off while the print queue is paused."
       : "Printer unavailable. Check that the HP DeskJet is on and connected to your home network." };
 }
 
@@ -111,6 +116,8 @@ export function printerPlate(d) {
   if (!reading.state) return faceplate({ name: "HP DeskJet 4200", lamp: reading.lamp, readout: "—", caption: UNREAD, actions: [scan] });
   const ink = Array.isArray(d.ink) ? d.ink : [];
   const waiting = d.jobs?.waiting?.length || 0;
+  // With no printer found the job list fails the same way and comes back empty: not a count of 0. Listed jobs are real.
+  const counted = reading.state !== "Not found" || waiting > 0;
   const meters = ink.length ? h("div", { class: "ink" }, ink.map((i) => h("div", { class: "ink-row" },
     h("span", {}, INK_NAME[i.name] || i.name),
     h("span", { class: "ink-bar", role: "meter", "aria-label": `${INK_NAME[i.name] || i.name} ink`, "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": i.level },
@@ -119,8 +126,9 @@ export function printerPlate(d) {
   return faceplate({
     name: "HP DeskJet 4200",
     lamp: reading.lamp,
-    readout: String(waiting), unit: "waiting to print", size: "md",
-    caption: ink.some((i) => i.level < 15) ? "Ink is low. Order a cartridge soon."
+    ...(counted ? { readout: String(waiting), unit: "waiting to print", size: "md" } : { readout: "—" }),
+    caption: reading.caption ? reading.caption
+      : ink.some((i) => i.level < 15) ? "Ink is low. Order a cartridge soon."
       : ink.length ? null : "Ink levels show once the printer answers.",
     extra: [meters],
     actions: [scan],
