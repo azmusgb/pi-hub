@@ -145,6 +145,8 @@ for (const [what, broken] of [
     try {
       choose(p.state);
       const { load } = await import('../hub/static/js/print.js');
+      const was = { help: text(p.state.root.querySelector('#print-help')) };  // what the Paused answer drew
+      assert.match(was.help, /paused/i);
       const { renderSources } = await import('../hub/static/js/sources.js');
       next = broken;
       await assert.rejects(load(p.state), 'the page says it could not draw the answer');
@@ -153,8 +155,7 @@ for (const [what, broken] of [
       const lamp = p.state.root.querySelector('.ui-faceplate__nameplate .ui-chip');
       const seen = { lamp: [tone(lamp), text(lamp)], source: text(foot.querySelector('.ui-chip')), help: text(p.state.root.querySelector('#print-help')),
         printOff: p.button.disabled, queueOpen: p.state.queue.open === true };
-      assert.deepEqual(seen, { lamp: ['bad', 'Paused'], source: 'The printer: paused',
-        help: 'The HP DeskJet is paused, so Print is off until it is resumed.', printOff: true, queueOpen: false },
+      assert.deepEqual(seen, { lamp: ['bad', 'Paused'], source: 'The printer: paused', help: was.help, printOff: true, queueOpen: false },
       'every place still shows the last answer that was drawn: never Ready beside an older plate');
     } finally { p.dom.uninstall(); }
   });
