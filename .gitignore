@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 
 .playwright-cli/
+
+# tests/gates.sh output (per-gate logs, exit codes, summary.json)
+out/
