@@ -28,7 +28,7 @@ body.wall .shell { display: block; }
 button { font: inherit; color: inherit; cursor: pointer; }
 .primary {
   border: 0; border-radius: 12px; padding: var(--ui-s-3) var(--ui-s-4); min-height: var(--ui-target);
-  background: var(--ui-accent); color: var(--ui-on-accent); font-weight: 800;
+  background: var(--ui-accent); color: var(--ui-on-accent); font-weight: 600;
 }
 /* Light theme: the deeper accent under white text; dark keeps dark text on the light accent. */
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .primary { background: var(--ui-accent-text); } }
@@ -44,7 +44,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20;
   max-width: min(92vw, 480px); padding: var(--ui-s-3) var(--ui-s-4); border-radius: var(--ui-r-4);
   background: var(--ui-surface-2); color: var(--ui-text); border: 1px solid var(--ui-line-2); box-shadow: var(--ui-shadow-2);
-  font-size: var(--ui-fs-3); font-weight: 500;
+  font-size: var(--ui-fs-3); font-weight: 400;
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity var(--ui-dur-2) var(--ui-ease), transform var(--ui-dur-2) var(--ui-ease), visibility var(--ui-dur-2);
 }
@@ -277,7 +277,7 @@ body.wall .link-btn { display: none; }
 /* .nights and .people-bars are in movies.css. */
 .night { display: grid; grid-template-rows: 1fr auto; gap: var(--ui-s-1); height: 100%; text-align: center; }
 .night i { align-self: end; display: block; min-height: 3px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, var(--ui-accent), var(--ui-accent-text)); }
-.night b { font-weight: 500; font-size: var(--ui-fs-1); color: var(--ui-muted); }
+.night b { font-weight: 400; font-size: var(--ui-fs-1); color: var(--ui-muted); }
 .people-bars li { display: grid; grid-template-columns: 6rem 1fr 2rem; gap: var(--ui-s-2); align-items: center; }
 .check { display: inline-flex; align-items: center; gap: var(--ui-s-2); min-height: var(--ui-target); cursor: pointer; }
 .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--ui-accent); flex: none; }

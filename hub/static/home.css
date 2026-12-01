@@ -59,7 +59,7 @@
 .kiosk-badge[data-tone="ok"] { background: color-mix(in srgb, var(--ui-ok) 15%, transparent); color: var(--ui-ok); }
 .kiosk-badge[data-tone="warn"] { background: color-mix(in srgb, var(--ui-warn) 15%, transparent); color: var(--ui-warn); }
 .kiosk-badge[data-tone="bad"] { background: color-mix(in srgb, var(--ui-bad) 15%, transparent); color: var(--ui-bad); }
-.kiosk-pct { margin: .1em 0 0; font-size: 2.4em; font-weight: 800; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.kiosk-pct { margin: .1em 0 0; font-size: 2.4em; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 .kiosk-sub { margin: .3em 0 0; color: var(--ui-muted); font-size: .9em; overflow-wrap: anywhere; }
 .kiosk-done { font-size: 2em; }
 .kiosk-done-label { font-size: .45em; font-weight: 600; letter-spacing: 0; color: var(--ui-muted); }
@@ -102,7 +102,7 @@
   background: rgba(0, 0, 0, 0.75);
   backdrop-filter: blur(4px);
   color: #ff4d4f;
-  font-weight: 800;
+  font-weight: 700;
   font-size: 0.7rem;
   padding: 2px var(--ui-s-2);
   border-radius: var(--ui-r-1);
@@ -184,7 +184,7 @@
 .kiosk-light-toggle-btn.is-on .kiosk-light-bulb { opacity: 1; }
 .kiosk-light-name { display: flex; flex-direction: column; flex: 1; min-width: 0; text-align: left; }
 .kiosk-light-name strong, .kiosk-light-name .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kiosk-light-name .meta { font-size: .75em; color: var(--ui-muted); font-weight: 500; }
+.kiosk-light-name .meta { font-size: .75em; color: var(--ui-muted); font-weight: 400; }
 .kiosk-light-state { font-size: .8em; font-weight: 700; padding: .2em .6em; border-radius: var(--ui-r-pill); white-space: nowrap;
   background: color-mix(in srgb, var(--ui-muted) 20%, transparent); color: var(--ui-muted); }
 .kiosk-light-toggle-btn.is-on .kiosk-light-state { background: color-mix(in srgb, var(--ui-accent) 12%, transparent); color: var(--ui-accent-text); }

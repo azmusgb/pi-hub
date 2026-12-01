@@ -80,7 +80,7 @@
    the kit's two-column plate, they collapsed to a sliver at tablet widths. */
 .ws-now .ui-faceplate--plate :is(.ws-detail, .ws-last-print) { grid-column: 1 / -1; }
 .ws-cam { margin: 0; display: grid; gap: var(--ui-s-2); align-content: start; }
-.ws-cam-word { margin: 0; font-weight: 650; color: var(--ui-unknown); }
+.ws-cam-word { margin: 0; font-weight: 700; color: var(--ui-unknown); }
 .ws-now .ui-faceplate .meta, .ws-cam figcaption { margin: 0; font-size: var(--ui-fs-2); color: var(--ui-muted); }
 /* The camera is 16:9 and at most ~40% of the screen high, so the next section stays in view. */
 .ws-cam-placeholder { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--ui-r-4); background: var(--ui-surface-2); }
@@ -161,7 +161,7 @@
 /* Viewing tools (A20 D4) */
 .ws-view-tools { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin-top: var(--ui-s-2); }
 .ws-tool-btn { min-height: 36px; padding: var(--ui-s-1) 0.65rem; border-radius: var(--ui-r-4); border: 1px solid var(--ui-line);
-  background: var(--ui-surface); font-size: var(--ui-fs-2); font-weight: 550; cursor: pointer; color: var(--ui-text); }
+  background: var(--ui-surface); font-size: var(--ui-fs-2); font-weight: 600; cursor: pointer; color: var(--ui-text); }
 .ws-tool-btn:hover { border-color: var(--ui-accent); }
 .ws-tool-btn[aria-pressed="true"] { background: var(--ui-accent); color: var(--ui-on-accent); border-color: var(--ui-accent); }
 

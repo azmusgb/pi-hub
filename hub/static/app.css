@@ -77,7 +77,7 @@ body::before {
 .brand#page-title {
   margin: 0;
   font-size: var(--ui-fs-6);
-  font-weight: 800; letter-spacing: -.03em; line-height: 1.1;
+  font-weight: 700; letter-spacing: -.03em; line-height: 1.1;
 }
 .top-sub { margin: var(--ui-s-1) 0 0; font-size: var(--ui-fs-3); color: var(--ui-muted); max-width: 46ch; }
 .top-sub:empty { display: none; }
@@ -90,7 +90,7 @@ body::before {
   border: none !important; background: transparent !important;
   font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;
   font-size: var(--ui-fs-3) !important;
-  font-weight: 500; letter-spacing: -.01em; line-height: 1.1; color: var(--ui-muted) !important;
+  font-weight: 400; letter-spacing: -.01em; line-height: 1.1; color: var(--ui-muted) !important;
 }
 
 #view {

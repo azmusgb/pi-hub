@@ -2,7 +2,7 @@
 .feature { min-width: 0; }
 .feature-intro { margin: var(--ui-s-1) 0 var(--ui-s-5); max-width: 66ch; }
 .feature-kicker { font-size: var(--ui-fs-1); font-weight: 700; letter-spacing: .13em; color: var(--ui-accent-text); margin: 0 0 .65rem; }
-.feature-lead { font-size: clamp(1.3rem, 2.2vw, 1.85rem); line-height: 1.2; font-weight: 650; letter-spacing: -.03em; margin: 0 0 .6rem; text-wrap: balance; }
+.feature-lead { font-size: clamp(1.3rem, 2.2vw, 1.85rem); line-height: 1.2; font-weight: 700; letter-spacing: -.03em; margin: 0 0 .6rem; text-wrap: balance; }
 .feature-message { font-size: .9rem; line-height: 1.5; margin: var(--ui-s-3) 0 1.1rem; }
 .feature-message:empty { display: none; }
 .feature-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-s-2); }
@@ -36,7 +36,7 @@
 .night-suggestion button { min-height:var(--ui-target); }
 .project-feature { margin-bottom:var(--ui-s-5); }
 .project-add { margin:var(--ui-s-4) 0 var(--ui-s-5); border:1px solid var(--ui-line-2); border-radius:var(--ui-r-4); padding:0 var(--ui-s-4); }
-.project-add > summary { min-height:48px; display:list-item; padding:.85rem 0; cursor:pointer; font-weight:650; }
+.project-add > summary { min-height:48px; display:list-item; padding:.85rem 0; cursor:pointer; font-weight:600; }
 .project-add[open] { padding-bottom:var(--ui-s-4); }
 .project-board { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:var(--ui-s-4); align-items:start; }
 .project-lane { min-width:0; padding-top:.65rem; border-top:3px solid var(--ui-line-2); }

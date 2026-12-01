@@ -270,7 +270,7 @@
 
 .movie-hero-title {
   font-size: clamp(1.75rem, 1.5rem + 2vw, 2.75rem);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -.03em;
   line-height: 1.05;
   margin: 0 0 var(--ui-s-2);
@@ -526,7 +526,7 @@
 
 .catalog-select {
   font-size: var(--ui-fs-2);
-  font-weight: 500;
+  font-weight: 400;
   padding: var(--ui-s-2) var(--ui-s-3);
   border-radius: var(--ui-r-4);
   border: 1px solid var(--ui-line-2);
@@ -591,7 +591,6 @@
 
 .poster-badge.poster-rating {
   color: #facc15;
-  font-weight: 800;
 }
 
 .poster-badge.poster-cert {
