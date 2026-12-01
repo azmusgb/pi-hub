@@ -56,7 +56,7 @@ export function poster(item, machine) {
   const left = remainingMinutes(item);
   const rawRating = Number(item?.rating);
   const rating = Number.isFinite(rawRating) && rawRating > 0 ? rawRating : null;
-  const cert = item?.content_rating || null;
+  const cert = item?.content_rating ? String(item.content_rating).toUpperCase() : null;
 
   const subtitle = [
     item?.year,

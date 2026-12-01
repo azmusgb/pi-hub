@@ -119,7 +119,7 @@ export function band(p, cam = null) {
       width: 140,
       height: 79
     }),
-    h("span", { class: "band-cam-live" }, "● LIVE")
+    h("span", { class: "band-cam-live" }, "● Live")
   ) : null;
 
   const layerValue = p.layer_num != null
@@ -236,7 +236,7 @@ function workshopKioskConsole(d, cam, lab = null, onDone = null) {
       },
       onerror: (e) => e.target.replaceWith(noPicture()),
     }) : noPicture(),
-    (cam && cam.ok) ? h("span", { class: "kiosk-cam-badge" }, "● LIVE") : null,
+    (cam && cam.ok) ? h("span", { class: "kiosk-cam-badge" }, "● Live") : null,
     camHud
   );
 
@@ -372,10 +372,10 @@ function mediaHeroConsole(d) {
   const playing = movies.playing?.[0];
   const isPlaying = Boolean(playing);
   const badge = isPlaying
-    ? { label: "NOW PLAYING", tone: "ok" }
+    ? { label: "Now playing", tone: "ok" }
     : movies.plex_running
-      ? { label: "LIBRARY READY", tone: "ok" }
-      : { label: "PLEX IDLE", tone: "none" };
+      ? { label: "Library ready", tone: "ok" }
+      : { label: "Plex idle", tone: "none" };
 
   const titleText = isPlaying ? (playing.title || "Now Playing") : (movies.count ? `${movies.count} Movies Available` : "Movie Library");
   const subText = isPlaying
@@ -426,8 +426,8 @@ function calendarHeroConsole(out) {
       h("div", { class: "kiosk-title" },
         h("div", { class: "kiosk-name" },
           h("span", { "aria-hidden": "true" }, "📅"),
-          h("h2", {}, "Family Agenda"),
-          h("span", { class: "kiosk-badge", dataset: { tone: "ok" } }, `${events.length} ${events.length === 1 ? "EVENT" : "EVENTS"}`)),
+          h("h2", {}, "Family agenda"),
+          h("span", { class: "kiosk-badge", dataset: { tone: "ok" } }, `${events.length} ${events.length === 1 ? "event" : "events"}`)),
         h("p", { class: "kiosk-pct", style: "font-size: clamp(1.4rem, 3.2vw, 2.2rem); margin: .2em 0;" }, dateStr),
         h("p", { class: "kiosk-sub" }, w?.now ? `${w.now.temp}° ${w.now.sky} · High ${w.days?.[0]?.high || w.now.temp}°` : "Upcoming household schedule")),
       h("div", { class: "kiosk-links" },
@@ -458,8 +458,8 @@ function opsHeroConsole(d) {
       h("div", { class: "kiosk-title" },
         h("div", { class: "kiosk-name" },
           h("span", { "aria-hidden": "true" }, "🖥️"),
-          h("h2", {}, "System & Network Ops"),
-          h("span", { class: "kiosk-badge", dataset: { tone: net.status === "bad" ? "bad" : "ok" } }, net.status === "bad" ? "ISSUES" : "ONLINE")),
+          h("h2", {}, "System & network ops"),
+          h("span", { class: "kiosk-badge", dataset: { tone: net.status === "bad" ? "bad" : "ok" } }, net.status === "bad" ? "Issues" : "Online")),
         h("p", { class: "kiosk-pct", style: "font-size: clamp(1.3rem, 3vw, 2rem); margin: .2em 0;" }, plainInternet(net)),
         h("p", { class: "kiosk-sub" }, [
           Number.isFinite(pi.temp) ? `Pi temp: ${Math.round(pi.temp)}°C` : "",
@@ -492,8 +492,8 @@ function weatherHeroConsole(out) {
       h("div", { class: "kiosk-title" },
         h("div", { class: "kiosk-name" },
           h("span", { "aria-hidden": "true" }, "⛅"),
-          h("h2", {}, "Weather & Forecast"),
-          h("span", { class: "kiosk-badge", dataset: { tone: "ok" } }, now.sky || "CURRENT")),
+          h("h2", {}, "Weather & forecast"),
+          h("span", { class: "kiosk-badge", dataset: { tone: "ok" } }, now.sky || "Current")),
         h("p", { class: "kiosk-pct", style: "font-size: clamp(1.4rem, 3.5vw, 2.5rem); margin: .2em 0;" }, `${now.temp ?? "—"}° ${now.sky || ""}`),
         h("p", { class: "kiosk-sub" }, [
           today.high !== undefined ? `High ${today.high}° · Low ${today.low}°` : "",
@@ -662,10 +662,10 @@ function openWallConfigDialog(state, initialTab = "presets") {
 
     contentArea.replaceChildren(
       h("div", { class: "wall-custom-section" },
-        h("h3", {}, "1. Main Hero Display (Left Pane)"),
+        h("h3", {}, "1. Main hero display (left pane)"),
         h("div", { style: "display: grid; gap: .25rem;" }, ...heroRadios)),
       h("div", { class: "wall-custom-section" },
-        h("h3", {}, "2. Side Stack Tiles (Right Panes)"),
+        h("h3", {}, "2. Side stack tiles (right panes)"),
         h("div", { style: "display: grid; gap: .25rem;" }, ...sideCheckboxes)),
       actions
     );

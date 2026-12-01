@@ -40,16 +40,16 @@ export async function runPrinterAction(action, buttons, onDone, deps = DEPS) {
   onDone?.();
 }
 
-// The wall's badge: what the printer is doing in a word or two (not "IDLE" whenever it isn't printing).
+// The wall's badge: what the printer is doing in a word or two (not "Idle" whenever it isn't printing).
 export function kioskBadge(p) {
   const s = p?.state;
-  if (s === "printing") return { label: "PRINTING", tone: "ok" };
-  if (s === "paused") return { label: "PAUSED", tone: "warn" };
-  if (s === "error") return { label: "NEEDS ATTENTION", tone: "bad" };
-  if (s === "stopped") return (p.actions || []).includes("clear") ? { label: "CLEAR THE PLATE", tone: "warn" } : { label: "STOPPED", tone: "text-3" };
-  if (s === "finished") return (p.actions || []).includes("clear") ? { label: "CLEAR THE PLATE", tone: "warn" } : { label: "FINISHED", tone: "ok" };
-  if (s === "idle") return { label: "IDLE", tone: "text-3" };
-  return { label: "NO STATUS", tone: "text-3" };
+  if (s === "printing") return { label: "Printing", tone: "ok" };
+  if (s === "paused") return { label: "Paused", tone: "warn" };
+  if (s === "error") return { label: "Needs attention", tone: "bad" };
+  if (s === "stopped") return (p.actions || []).includes("clear") ? { label: "Clear the plate", tone: "warn" } : { label: "Stopped", tone: "text-3" };
+  if (s === "finished") return (p.actions || []).includes("clear") ? { label: "Clear the plate", tone: "warn" } : { label: "Finished", tone: "ok" };
+  if (s === "idle") return { label: "Idle", tone: "text-3" };
+  return { label: "No status", tone: "text-3" };
 }
 
 // The first action is the primary button, except Pause: it interrupts a print, so it is never the page's brightest
