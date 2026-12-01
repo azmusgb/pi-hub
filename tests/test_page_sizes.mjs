@@ -199,6 +199,36 @@ test('Media shows at most six sections and folds the drive, requests, surprise p
   });
 });
 
+// The library chips are toggle buttons (appliance-ui DESIGN.md: a selected chip carries aria-pressed). They were
+// role="radio" with aria-checked and aria-pressed together, which axe fails as aria-allowed-attr, and they claimed a
+// radio group without its arrow keys.
+test('Media\'s library chips are toggle buttons in a named group: aria-pressed, one selected, no radio role', async () => {
+  await withStorage(fakeStorage(), async () => {
+    const sections = [{ key: '1', title: 'Movies' }, { key: '2', title: 'Kids' }, { key: '3', title: 'Documentaries' }];
+    const dom = install({ fetch: { '/api/me': { role: 'owner' }, ...MEDIA, '/api/movies': { ...MEDIA['/api/movies'], sections } } });
+    dom.document.createElementNS ||= (ns, tag) => dom.document.createElement(tag);
+    try {
+      const m = await import('../hub/static/js/movies.js');
+      const state = { root: dom.root(), context: new URLSearchParams('') };
+      m.mount(state);
+      await m.load(state);
+      const switcher = state.body.querySelector('.movie-libraries');
+      assert.ok(switcher, 'the switcher is drawn when there is more than one library');
+      const group = switcher.querySelector('.movie-libraries-chips');
+      assert.equal(group.getAttribute('role'), 'group');
+      assert.ok((group.getAttribute('aria-label') || '').trim(), 'the group has an accessible name');
+      const chips = group.querySelectorAll('button');
+      assert.deepEqual(chips.map((c) => text(c)), ['All Libraries', 'Movies (Pi Drive)', 'Kids', 'Documentaries']);
+      for (const n of [switcher, ...switcher.querySelectorAll('*')]) {
+        assert.notEqual(n.getAttribute('role'), 'radio', `${text(n)}: no radio role`);
+        assert.notEqual(n.getAttribute('role'), 'radiogroup', 'no radio group');
+        assert.equal(n.getAttribute('aria-checked'), null, `${text(n)}: no aria-checked`);
+      }
+      assert.deepEqual(chips.map((c) => c.getAttribute('aria-pressed')), ['true', 'false', 'false', 'false']);
+    } finally { dom.uninstall(); }
+  });
+});
+
 // ---- Settings -----------------------------------------------------------------------------------------------
 
 const SETTINGS = {
