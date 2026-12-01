@@ -1,5 +1,5 @@
 {
-  "kit": "2.39.0",
+  "kit": "2.40.0",
   "files": {
     "hub/static/ambient.css": {
       "colour": 22,
@@ -22,7 +22,7 @@
     "hub/static/enhance.css": {
       "colour": 22,
       "type": 9,
-      "space": 24,
+      "space": 23,
       "radius": 2,
       "shadow": 1,
       "motion": 7,
@@ -80,10 +80,10 @@
       "layer": 4
     },
     "hub/static/pages.css": {
-      "colour": 11,
-      "type": 15,
+      "colour": 10,
+      "type": 14,
       "space": 1,
-      "radius": 12,
+      "radius": 11,
       "shadow": 3,
       "motion": 1,
       "layer": 1,

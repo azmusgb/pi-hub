@@ -97,9 +97,6 @@ a:focus-visible, button:focus-visible, [role="button"]:focus-visible { outline-o
   background: #1a1206; animation: pulse 2s infinite;
 }
 
-/* ---------- Clock ---------- */
-.clock { display: inline-flex; flex-direction: column; align-items: flex-end; gap: .1rem; line-height: 1.1; }
-
 /* ---------- Home eyebrow ---------- */
 .hero-eyebrow {
   font-size: .6875rem; font-weight: 700; letter-spacing: .16em;
@@ -189,7 +186,6 @@ kbd {
   padding: var(--ui-s-2) 1.2rem;
   letter-spacing: -.02em;
 }
-[data-wall] .top { padding-bottom: var(--ui-s-4); }
 [data-wall] .brand#page-title { font-size: clamp(2rem, 3vw, 3rem); }
 
 /* The ⌘K palette is the kit's (/static/ui/palette.css). */
@@ -257,16 +253,6 @@ kbd {
 .brand#page-title {
   font-size: var(--ui-fs-6) !important;
   letter-spacing: -.03em;
-}
-
-/* Quieter clock */
-.clock {
-  font-size: var(--ui-fs-3) !important;
-  background: transparent !important;
-  border: none !important;
-  padding: 0 !important;
-  color: var(--ui-muted) !important;
-  font-weight: 500;
 }
 
 /* Systematize severity colors across the app */
@@ -448,7 +434,6 @@ dialog.movie-upload::backdrop { background: rgb(0 0 0 / .45); }
 /* Wi-Fi card: the QR code and the name wrap instead of pushing a 320 px phone sideways. */
 .wifi-content { flex-wrap: wrap; }
 .wifi-content > * { min-width: 0; }
-.wifi-qr { max-width: 100%; height: auto; aspect-ratio: 1; }
 /* Touch: every control at least 44 px tall (Apple HIG, WCAG 2.5.5); a text link becomes a 44 px target without
    changing how it reads. Desktop with a mouse keeps the compact sizes. */
 @media (pointer: coarse) {

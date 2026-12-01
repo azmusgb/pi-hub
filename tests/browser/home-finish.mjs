@@ -168,18 +168,30 @@ for (const [width, height] of SIZES) {
           // A disclosure opens over dur-2 on its content's height and opacity (where the browser can animate it), and closes the same way.
           const disc = await page.$('.hd-rest__all > summary');
           if (disc && await page.evaluate(() => CSS.supports('selector(::details-content)'))) {
-            const sample = () => page.evaluate(() => { const cs = getComputedStyle(document.querySelector('.hd-rest__all'), '::details-content'); return { opacity: parseFloat(cs.opacity), size: parseFloat(cs.blockSize) }; });
-            const closed = await sample();
-            await disc.click();
-            await page.waitForTimeout(90);  // part-way through the 220 ms
-            const mid = await sample();
-            await page.waitForTimeout(350);
-            const open = await sample();
-            if (!(closed.opacity === 0 && closed.size === 0 && mid.opacity > 0 && mid.opacity < 1 && mid.size > 0 && mid.size < open.size && open.opacity === 1)) bad(`the disclosure does not open over dur-2 on height and opacity: ${JSON.stringify({ closed, mid, open })}`);
-            await disc.click();
-            await page.waitForTimeout(90);
-            const closing = await sample();
-            if (!(closing.opacity < 1 && closing.size > 0)) bad(`the disclosure does not close over dur-2: ${JSON.stringify(closing)}`);
+            // Sampled on animation frames inside the page, not on timers: a loaded machine delays a timer past the 220 ms, but a
+            // frame that lands part-way through is still part-way through. A cycle that painted no frame inside the transition
+            // (the machine stalled) is tried again; a disclosure that never animates shows no intermediate frame in any try.
+            const cycle = () => page.evaluate(() => new Promise((resolve) => {
+              const el = document.querySelector('.hd-rest__all'), sum = el.querySelector('summary');
+              const read = () => { const cs = getComputedStyle(el, '::details-content'); return { opacity: parseFloat(cs.opacity), size: parseFloat(cs.blockSize) }; };
+              const run = () => new Promise((done) => {
+                const t0 = performance.now(), frames = [];
+                sum.click();
+                const tick = () => { frames.push(read()); if (performance.now() - t0 < 700) requestAnimationFrame(tick); else done(frames); };
+                requestAnimationFrame(tick);
+              });
+              (async () => { const closed = read(); const opening = await run(); const open = read(); const closing = await run(); resolve({ closed, opening, open, closing, shut: read() }); })();
+            }));
+            let verdict = null;
+            for (let attempt = 0; attempt < 3; attempt++) {
+              const r = await cycle();
+              const mid = r.opening.find((f) => f.opacity > 0 && f.opacity < 1 && f.size > 0 && f.size < r.open.size);
+              const closing = r.closing.find((f) => f.opacity < 1 && f.size > 0);
+              verdict = { r, ok: r.closed.opacity === 0 && r.closed.size === 0 && !!mid && r.open.opacity === 1 && !!closing && r.shut.opacity === 0 };
+              if (verdict.ok) break;
+              if (r.closed.opacity !== 0 || r.shut.opacity !== 0) break;  // not a timing miss: the end states are wrong
+            }
+            if (!verdict.ok) bad(`the disclosure does not open and close over dur-2 on height and opacity: ${JSON.stringify({ closed: verdict.r.closed, open: verdict.r.open, shut: verdict.r.shut, openingFrames: verdict.r.opening.length, closingFrames: verdict.r.closing.length })}`);
           }
           for (const x of m.loops) bad(`repeats: ${x.el} ${x.what}`);
           for (const x of m.borders) bad(`hairline: ${x.el} ${x.what}`);

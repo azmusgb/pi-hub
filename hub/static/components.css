@@ -447,8 +447,9 @@ input:focus-visible {
   display: grid;
   place-items: center;
   gap: var(--ui-s-2);
-  padding: var(--ui-s-7) var(--ui-s-5);
+  padding: var(--ui-s-7) var(--ui-s-4);
   text-align: center;
+  background: var(--ui-surface);
   border: 1px dashed var(--ui-line-2);
   border-radius: var(--ui-r-4);
   color: var(--ui-muted);

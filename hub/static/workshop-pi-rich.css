@@ -4,6 +4,7 @@
 /* Workshop */
 .cam-img {
   width: 100%;
+  max-width: 760px;
   height: auto;
   aspect-ratio: 16 / 9;
   object-fit: cover;

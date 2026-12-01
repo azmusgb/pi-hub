@@ -14,15 +14,18 @@ export function mount(state) {
   const button = h("button", { type: "submit", class: "primary", disabled: true, "aria-describedby": "print-help" }, "Print");
   state.ready = false;
   state.sending = false;
-  const help = h("p", { id: "print-help", class: "meta", role: "status" }, "Checking the printer…");
+  state.help = "Checking the printer…";
+  const help = h("p", { id: "print-help", class: "meta", role: "status" }, state.help);
+  // The help is a status: it is written only when its words change, so a refresh doesn't announce the same line again.
   state.updateButton = () => {
     const f = file.files?.[0];
     const valid = f && f.size > 0 && f.size <= 25 * 1024 * 1024 && /\.(pdf|jpe?g|png|txt)$/i.test(f.name);
     button.disabled = state.sending || !state.ready || !valid;
-    if (!state.ready) help.textContent = "Printer unavailable. Check that the HP DeskJet is on and connected to your home network.";
-    else if (!f) help.textContent = "Choose a PDF, photo or text file to enable Print.";
-    else if (!valid) help.textContent = "Choose a non-empty PDF, JPG, PNG or text file up to 25 MB.";
-    else help.textContent = state.sending ? "Sending your file…" : "Ready to print your selected file.";
+    const says = !state.ready ? state.help
+      : !f ? "Choose a PDF, photo or text file to enable Print."
+        : !valid ? "Choose a non-empty PDF, JPG, PNG or text file up to 25 MB."
+          : state.sending ? "Sending your file…" : "Ready to print your selected file.";
+    if (help.textContent !== says) help.textContent = says;
   };
   file.addEventListener("change", () => {
     const f = file.files?.[0];
@@ -87,17 +90,34 @@ function job(j, cancellable, state) {
 
 const INK_NAME = { "Colour": "Tri-color", "Color": "Tri-color", "Black": "Black" };
 
-// The faceplate from /api/print, pure so it is tested without a page. No answer is unknown, never ready.
+const SOURCE = "The printer";
+const UNREAD = "Couldn't read the printer just now. This page tries again in a few seconds.";
+
+// What one answer from /api/print says about the printer, read once: the faceplate's lamp, the Sources line and the
+// form's help all come from here, so they can't disagree. No answer, or one with no state, is unknown: never ready,
+// never broken, and no advice about a printer nothing is known about. Paused is lpstat's "disabled": the hub's print
+// queue, not the DeskJet, so the plate says that (`caption`) and nothing is told to be switched on.
+export function printerReading(d) {
+  const st = typeof d?.printer?.state === "string" ? d.printer.state.trim() : "";
+  if (!st) return { state: "", ready: false, lamp: ["unknown", "Unknown"], source: { name: SOURCE, tone: "unknown", word: "couldn't check" },
+    help: "Print is off until the printer can be read." };
+  if (st === "Ready" || st === "Printing") return { state: st, ready: true, lamp: ["ok", st, st === "Printing"], source: { name: SOURCE, tone: "ok" }, help: "" };
+  const paused = st === "Paused";
+  return { state: st, ready: false, lamp: ["bad", st], source: { name: SOURCE, tone: "bad", word: st.toLowerCase() },
+    caption: paused ? "The hub's print queue is paused. Print is off until the queue is resumed." : null,
+    help: paused ? "Print is off while the print queue is paused."
+      : "Printer unavailable. Check that the HP DeskJet is on and connected to your home network." };
+}
+
+// The faceplate from /api/print, pure so it is tested without a page.
 export function printerPlate(d) {
   const scan = h("a", { class: "ui-btn", href: toolUrl("scan"), target: "_blank", rel: "noopener" }, "Scan a document ↗");
-  if (!d?.printer) {
-    return faceplate({ name: "HP DeskJet 4200", lamp: ["unknown", "Not answering"], readout: "—",
-      caption: "The hub can't reach the printer just now. Check that the HP DeskJet is on and connected to your home network.", actions: [scan] });
-  }
-  const st = d.printer.state || "Unknown";
-  const ready = st === "Ready" || st === "Printing";
+  const reading = printerReading(d);
+  if (!reading.state) return faceplate({ name: "HP DeskJet 4200", lamp: reading.lamp, readout: "—", caption: UNREAD, actions: [scan] });
   const ink = Array.isArray(d.ink) ? d.ink : [];
   const waiting = d.jobs?.waiting?.length || 0;
+  // With no printer found the job list fails the same way and comes back empty: not a count of 0. Listed jobs are real.
+  const counted = reading.state !== "Not found" || waiting > 0;
   const meters = ink.length ? h("div", { class: "ink" }, ink.map((i) => h("div", { class: "ink-row" },
     h("span", {}, INK_NAME[i.name] || i.name),
     h("span", { class: "ink-bar", role: "meter", "aria-label": `${INK_NAME[i.name] || i.name} ink`, "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": i.level },
@@ -105,32 +125,43 @@ export function printerPlate(d) {
     h("span", { class: "ink-pct" }, `${i.level}%`)))) : null;
   return faceplate({
     name: "HP DeskJet 4200",
-    lamp: ready ? ["ok", st, st === "Printing"] : ["bad", st],
-    readout: String(waiting), unit: "waiting to print", size: "md",
-    caption: ink.some((i) => i.level < 15) ? "Ink is low. Order a cartridge soon."
+    lamp: reading.lamp,
+    ...(counted ? { readout: String(waiting), unit: "waiting to print", size: "md" } : { readout: "—" }),
+    caption: reading.caption ? reading.caption
+      : ink.some((i) => i.level < 15) ? "Ink is low. Order a cartridge soon."
       : ink.length ? null : "Ink levels show once the printer answers.",
     extra: [meters],
     actions: [scan],
   });
 }
 
-export async function load(state) {
-  const [d] = await Promise.all([api("/api/print"), fillNeedsHere(state.needs, "/print")]);
-  if (!state.hadWaiting && d.jobs.waiting.length) state.queue.open = true;
-  state.hadWaiting = d.jobs.waiting.length > 0;
-  state.ready = ["Ready", "Printing"].includes(d.printer.state);
+function setReading(state, reading) {
+  state.ready = reading.ready;
+  state.help = reading.help;
+  state.sources = [reading.source];
   state.updateButton();
-  state.sources = [{ name: "The printer", tone: "ok" }];
-  state.printer.replaceChildren(printerPlate(d));
-  state.status.replaceChildren(...[
-    d.jobs.waiting.length ? lampRows(d.jobs.waiting.map((j) => job(j, true, state))) : empty("Nothing waiting to print."),
-    ...(d.jobs.done.length ? [h("h3", { class: "sub" }, "Recently printed"), lampRows(d.jobs.done.map((j) => job(j, false, state)))] : []),
-  ].filter(Boolean));
 }
 
+export async function load(state) {
+  const [d] = await Promise.all([api("/api/print"), fillNeedsHere(state.needs, "/print")]);
+  // Everything that can throw on a malformed answer is built first: the form calls load() itself after a send or a
+  // cancel, where failed() doesn't run, so an answer lands whole or changes nothing.
+  const reading = printerReading(d);
+  const plate = printerPlate(d);
+  const rows = [
+    d.jobs.waiting.length ? lampRows(d.jobs.waiting.map((j) => job(j, true, state))) : empty("Nothing waiting to print."),
+    ...(d.jobs.done.length ? [h("h3", { class: "sub" }, "Recently printed"), lampRows(d.jobs.done.map((j) => job(j, false, state)))] : []),
+  ].filter(Boolean);
+  const waiting = d.jobs.waiting.length > 0;
+  if (!state.hadWaiting && waiting) state.queue.open = true;
+  state.hadWaiting = waiting;
+  setReading(state, reading);
+  state.printer.replaceChildren(plate);
+  state.status.replaceChildren(...rows);
+}
+
+// The hub didn't answer, so nothing is known about the printer: unknown, not broken.
 export function failed(state) {
-  state.ready = false;
-  state.updateButton();
-  state.sources = [{ name: "The printer", tone: "bad", word: "isn't answering" }];
+  setReading(state, printerReading(null));
   state.printer.replaceChildren(printerPlate(null));
 }
