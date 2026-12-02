@@ -66,9 +66,8 @@ elif name == 'timeout':
         sys.exit(subprocess.run(args[1:]).returncode)
     with open(os.environ['CALLS'], 'a') as calls: calls.write('timeout ' + ' '.join(args) + '\n')
     if 'pytest' in args and os.environ.get('FAIL') == 'interrupt':  # the release is told to stop while the Python tests run
-        import signal, subprocess
-        runner = int(subprocess.run(['ps', '-o', 'ppid=', '-p', str(os.getppid())], capture_output=True, text=True).stdout)
-        os.kill(runner, signal.SIGTERM)
+        import signal
+        os.kill(int(os.environ['RUNNER_PID']), signal.SIGTERM)
     if 'node' in args and os.environ.get('FAIL') == 'js':
         print('ok 1 - one that passes\nnot ok 2 - the one that fails\n' + 'ok 3 - later ones\n' * 20)
         sys.exit(1)
@@ -133,6 +132,7 @@ def release(release_template, tmp_path):
     script = re.sub(r'/[a-z]+/(?:local/)?', lambda m: str(root) + m[0]
                     if m[0] in ['/srv/', '/opt/', '/var/', '/usr/local/', '/etc/'] else m[0], script)
     script = script.replace('/tmp/pi-hub-gate.json', str(tmp_path / 'gate.json'))
+    script = script.replace('set -euo pipefail', 'set -euo pipefail\nexport RUNNER_PID=$$', 1)  # so a stub can signal the runner
     # The release times its tests with bash's $SECONDS (the JavaScript run first, then the Python one); each reset starts from JS_START / PY_START instead of 0,
     # so a test can say how long the tests "took" (plus the second or so they really take).
     script = script.replace('SECONDS=0', 'SECONDS=${JS_START:-0}', 1).replace('SECONDS=0', 'SECONDS=${PY_START:-0}', 1)
