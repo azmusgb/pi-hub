@@ -35,8 +35,8 @@
       "radius": 1
     },
     "hub/static/household-features.css": {
-      "type": 15,
-      "space": 18,
+      "type": 11,
+      "space": 13,
       "radius": 3
     },
     "hub/static/index.html": {
