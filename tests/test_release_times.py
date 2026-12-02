@@ -230,3 +230,30 @@ def test_a_check_as_new_as_the_kept_one_is_taken():
     lab(main=main(fetched_at=T - 5))
     r = lab(main=main("behind", github_main=B, behind=BEHIND, fetched_at=T - 5), head=B, at=T + 100, now=T + 110)
     assert (r["state"], r["detail"]["upstream_sha"]) == ("behind", B)
+
+
+# ---- a check of GitHub main that doesn't say when it was made decides nothing either ----
+
+@pytest.mark.parametrize("state,github_main,behind", [("current", A, None), ("behind", B, BEHIND)])
+def test_a_first_main_without_fetched_at_is_unknown(state, github_main, behind):
+    r = lab(main=main(state, github_main=github_main, behind=behind, fetched_at=None), head=github_main)
+    d = r["detail"]
+    assert (r["state"], d["main"]["state"], d["main"]["reason"], d["drift_state"], d["drift_reason"]) == \
+        ("unknown", "unknown", "no_check_time", "unknown", "no_check_time")
+    assert r["headline"] == "aaaaaaa is running; whether it is GitHub main's latest isn't known: " \
+                            "the check didn't say when it was made"
+
+
+def test_a_main_without_fetched_at_keeps_the_stored_main_for_the_same_commit():
+    lab(main=main(fetched_at=T - 5))
+    r = lab(main=main("behind", github_main=B, behind=BEHIND, fetched_at=None), head=B, at=T + 100, now=T + 110)
+    d = r["detail"]
+    assert (r["state"], r["headline"], d["main"]["fetched_at"], d["head"], d["drift_state"]) == \
+        ("live", "aaaaaaa is live", T - 5, None, "current")
+    assert (d["observed_at"], d["reported_at"]) == (T + 100, T + 110), "the report still counts"
+
+
+def test_a_main_without_fetched_at_for_a_new_commit_is_unknown():
+    lab(main=main(fetched_at=T - 5))
+    r = lab(commit=B, main=main(github_main=B, live=B, fetched_at=None), at=T + 100, now=T + 110)
+    assert (r["state"], r["detail"]["main"]["reason"], r["detail"]["upstream_sha"]) == ("unknown", "no_check_time", A)
