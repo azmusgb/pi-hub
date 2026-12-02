@@ -94,10 +94,16 @@ candidate_run() {  # work trust junit command
   prof="(version 1)(allow default)"
   prof="$prof(deny file-write*)(allow file-write* (subpath \"$work\") (literal \"/dev/null\") (literal \"/dev/dtracehelper\") (literal \"/dev/tty\") (regex #\"^/dev/fd/\"))"
   prof="$prof(deny file-read* (subpath \"/Users\") (subpath \"/private/var/root\") (subpath \"$trust\") (subpath \"$HOME\"))(allow file-read* (subpath \"$work\")"
-  local IFS=:
-  for r in ${CANDIDATE_READ:-}; do [ -n "$r" ] && prof="$prof (subpath \"$r\")"; done
+  local IFS=: meta=""
+  for r in ${CANDIDATE_READ:-}; do
+    [ -n "$r" ] || continue
+    prof="$prof (subpath \"$r\")"
+    # Reaching an allowed root means stat-ing the directories above it: that shows they exist, not what they hold.
+    while [ "$r" != "/" ]; do r=$(dirname "$r"); meta="$meta (literal \"$r\")"; done
+  done
   unset IFS
-  prof="$prof)(deny file-read* file-write* (subpath \"$trust\") (subpath \"$HOME/.ssh\"))"
+  meta="$meta (literal \"$(dirname "$work")\") (literal \"$HOME\")"
+  prof="$prof)(allow file-read-metadata$meta)(deny file-read* file-write* (subpath \"$trust\") (subpath \"$HOME/.ssh\"))"
   # Operations are named one by one: a (deny network*) followed by allows did not block outbound connections on this macOS.
   prof="$prof(deny network-outbound)(allow network-outbound (remote ip \"localhost:*\") (remote unix-socket (subpath \"$work\")))"
   prof="$prof(deny network-bind)(allow network-bind (local ip \"localhost:*\") (local unix-socket (subpath \"$work\")))(allow network-inbound (local ip \"localhost:*\") (local unix-socket (subpath \"$work\")))"
@@ -172,7 +178,9 @@ release_evidence() {
   local pyroot noderoot
   pyroot=$("$py" -c 'import os, sys; print(os.path.realpath(sys.prefix)); print(os.path.realpath(sys.base_prefix))') || return 2
   noderoot=$(cd "$(dirname "$(command -v node)")/.." && pwd -P) || return 2
-  export CANDIDATE_READ="$(printf '%s' "$pyroot" | tr '\n' ':')$noderoot"
+  # The venv's python is a symlink that may go through another symlink (uv's cpython-3.13 -> cpython-3.13.x): that name is read too.
+  local pylink; pylink=$(readlink "$py" 2>/dev/null) && pylink=$(dirname "$(dirname "$pylink")") || pylink=""
+  export CANDIDATE_READ="$(printf '%s' "$pyroot" | tr '\n' ':')$noderoot${pylink:+:$pylink}"
 
   local started finished suites i n suite tmpl cmd secs rc t0 kind
   started=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)
