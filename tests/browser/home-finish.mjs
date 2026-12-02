@@ -295,6 +295,58 @@ for (const [name, build, width, height] of [['long_mark', FIXTURES.long_mark, 10
   await ctx.close();
 }
 
+// Leaving after a long name (review of 1ad7a80, A41 D1): the longest-worded mark, then the shortest, then out of the
+// ruler, by keyboard (to the first mark, then Shift+Tab) and by mouse (to the page's head). The words go back to their own lines (no gap of
+// empty lines above the ruler) and what the reader went to (the control focus reached, or the ruler the mouse left)
+// moves 0 px. Only where the page can't scroll up by what they give back may the words keep their room.
+for (const width of [320, 390, 1024]) {
+  for (const how of ['keyboard', 'mouse']) {
+    const height = width < 700 ? 844 : 900;
+    const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: 'light', serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    const bad = (m) => problems.push(`leaving Today after a long name (busy_long ${width}x${height}, ${how}): ${m}`);
+    await routeHome(page, CASES.busy_long());
+    await page.goto(`${BASE}/`, { waitUntil: 'load' });
+    try { await page.waitForSelector('.hd[data-loaded] .hd-ruler__hit', { timeout: 20000 }); } catch { bad('no mark'); await ctx.close(); continue; }
+    await page.waitForTimeout(1500);
+    const ends = await page.evaluate(() => {
+      const hits = [...document.querySelectorAll('.hd-ruler__hit')], len = (e) => e.getAttribute('aria-label').length;
+      const order = [...hits.keys()].sort((a, b) => len(hits[b]) - len(hits[a]));
+      return [order[0], order[order.length - 1]];
+    });
+    for (const i of ends) {
+      if (how === 'keyboard') await page.evaluate((i) => document.querySelectorAll('.hd-ruler__hit')[i].focus(), i);
+      else {
+        const at = await page.evaluate((i) => { const h = document.querySelectorAll('.hd-ruler__hit')[i]; scrollTo(0, scrollY + h.getBoundingClientRect().top - innerHeight / 2); const r = h.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, i);
+        await frames(page);
+        await page.mouse.move(at.x, at.y);
+      }
+      await frames(page);
+    }
+    const lines = () => { const d = document.querySelector('.hd-day__detail'); return Math.round(d.getBoundingClientRect().height / parseFloat(getComputedStyle(d).lineHeight)); };
+    const before = await page.evaluate(([src]) => ({ lines: eval(src)(),
+      ruler: document.querySelector('.hd-ruler').getBoundingClientRect().top }), [lines.toString()]);
+    if (how === 'keyboard') { await page.locator('.hd-ruler__hit').first().focus(); await frames(page); }
+    const tops = await page.evaluate(() => [...document.querySelectorAll('a[href], button, summary, textarea, [tabindex="0"]')].map((e) => e.getBoundingClientRect().top));
+    if (how === 'keyboard') await page.keyboard.press('Shift+Tab');
+    else await page.mouse.move(2, 2);
+    await frames(page);
+    const after = await page.evaluate(([src]) => {
+      const d = document.querySelector('.hd-day__detail'), held = d.style.minHeight;
+      d.style.minHeight = ''; const own = eval(src)(); d.style.minHeight = held;
+      const all = [...document.querySelectorAll('a[href], button, summary, textarea, [tabindex="0"]')], el = document.activeElement;
+      return { lines: eval(src)(), own, held, y: scrollY, i: all.indexOf(el), top: el.getBoundingClientRect().top, what: el.tagName.toLowerCase(), inRuler: !!el.closest('.hd-day__plot'), ruler: document.querySelector('.hd-ruler').getBoundingClientRect().top };
+    }, [lines.toString()]);
+    if (how === 'keyboard' && (after.i < 0 || after.inRuler)) { bad(`Shift+Tab from the first mark left focus on ${after.what}${after.inRuler ? ' in the ruler' : ''}`); await ctx.close(); continue; }
+    const moved = how === 'keyboard' ? after.top - tops[after.i] : after.ruler - before.ruler;
+    if (before.lines <= after.own) bad(`the short mark's words took ${before.lines} lines while held, no more than their own ${after.own}: nothing was tested`);
+    if (Math.abs(moved) > 0.5) bad(`${how === 'keyboard' ? `the ${after.what} focus reached` : 'the ruler'} moved ${moved.toFixed(1)} px`);
+    if (after.lines !== after.own && after.y >= (before.lines - after.own) * 30) bad(`the words kept ${after.lines} lines, not their own ${after.own}, on a page scrolled ${after.y} px`);
+    pointed++;
+    await ctx.close();
+  }
+}
+
 // A turned tablet (review of 4948792): a tap that doesn't focus (iOS) gives the page room for the long name's third line,
 // and turning the tablet must not leave that room, measured in px for the old width, under the foot (it left 367 px).
 {

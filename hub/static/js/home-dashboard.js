@@ -8,6 +8,7 @@ import { composeHome, conditionTitle, homePrinterCard, homeReading, printerNote,
 import { decisionsState, drawDecisions } from "./home-decisions.js";
 import { RECORDS } from "./home-reading.js";
 import { dayRuler, downWords, drawRuler, markWhen, nextEvent, noDay, sweepOnce } from "./home-day.js";
+import { holdPlace } from "./hold-place.js";
 import { needMark, needTitle, needsOrder } from "./home-needs.js";
 import { coveredIds, drawRest, systemRows, unreported } from "./home-rest.js";
 import { mergeProblems, renderProblems } from "./control-room.js";
@@ -102,12 +103,14 @@ function refocus(hd, spot) {
 
 // A mark's words sit above the ruler, and the ruler is under the reader's pointer or focus (A41 D3). drawRuler scrolls the
 // page back by whatever the words moved the mark, which does nothing where the page can't scroll: words that take fewer
-// lines than the last, at the page's top, or more lines on a page that fits the window. So the words keep the tallest room
-// they have had (min-height, from the measured height), and a page too short to scroll back by what they grew is made that
-// much taller than the window (the shell's own minimum height would swallow room added inside Home). Leaving the ruler
-// (a mouse or focus going, or a press elsewhere: a tap that doesn't focus) shrinks nothing on screen: the page keeps the
-// room down to its window's bottom, so it doesn't drop back under what the reader went to. Both go whole when the window's
-// width changes (a turned tablet: px measured for the old width) or Home is left. A height-only resize is a phone's toolbar.
+// lines than the last, at the page's top, or more lines on a page that fits the window. So while the reader is in the
+// ruler the words keep the tallest room they have had (min-height, from the measured height), and a page too short to
+// scroll back by what they grew is made that much taller than the window (the shell's own minimum height would swallow
+// room added inside Home). Leaving the ruler (a mouse or focus going, or a press elsewhere: a tap that doesn't focus) gives
+// the words their own height back (A41 D1: no gap of empty lines) and scrolls by what that moved the reader's mark: the
+// control focus went to, what was pressed, else the ruler. Where the page can't scroll up that far the words keep their
+// room. The page's room is trimmed to its window, so it doesn't drop back. Both go whole when the window's width changes
+// (a turned tablet: px measured for the old width) or Home is left. A height-only resize is a phone's toolbar.
 function keepRoom(hd, change) {
   const was = hd.detail.getBoundingClientRect().height;
   hd.detail.style.minHeight = `${was}px`;
@@ -116,8 +119,17 @@ function keepRoom(hd, change) {
   if (grew > 0 && window.scrollY + grew > page.scrollHeight - page.clientHeight) page.style.minHeight = `${page.clientHeight + window.scrollY + grew}px`;
 }
 const letGo = (hd) => { hd.detail.style.minHeight = ""; document.documentElement.style.minHeight = ""; };
-function trimRoom() {
-  const page = document.documentElement;
+function leaveRuler(hd, to) {
+  const held = hd.detail.style.minHeight, page = document.documentElement;
+  const mark = to?.getBoundingClientRect && to !== document.body && to !== page && to.isConnected && !hd.plot.contains(to) ? to : hd.plot;
+  if (held) {
+    const top = mark.getBoundingClientRect().top;
+    holdPlace(() => { hd.detail.style.minHeight = ""; }, () => {
+      const by = mark.getBoundingClientRect().top - top;
+      if (by < 0 && window.scrollY + by < 0) { hd.detail.style.minHeight = held; return 0; }  // can't scroll up that far
+      return by;
+    });
+  }
   if (page.style.minHeight) page.style.minHeight = `${window.scrollY + page.clientHeight}px`;
 }
 function letRoomGo(hd) {
@@ -126,10 +138,10 @@ function letRoomGo(hd) {
   hd.plot.addEventListener("pointerleave", (e) => {
     if (e.pointerType === "touch") return;
     mouseIn = false;
-    if (!hd.plot.contains(document.activeElement)) trimRoom();
+    if (!hd.plot.contains(document.activeElement)) leaveRuler(hd, null);
   });
-  hd.plot.addEventListener("focusout", (e) => { if (!mouseIn && !hd.plot.contains(e.relatedTarget)) trimRoom(); });
-  const pressed = (e) => { if (!hd.plot.contains(e.target)) trimRoom(); };
+  hd.plot.addEventListener("focusout", (e) => { if (!mouseIn && !hd.plot.contains(e.relatedTarget)) leaveRuler(hd, e.relatedTarget); });
+  const pressed = (e) => { if (!hd.plot.contains(e.target)) leaveRuler(hd, e.target); };
   const resized = () => { if (window.innerWidth !== width) { width = window.innerWidth; letGo(hd); } };
   document.addEventListener("pointerdown", pressed, { passive: true });
   window.addEventListener?.("resize", resized, { passive: true });
