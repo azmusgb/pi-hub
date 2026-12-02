@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { install } from "./helpers/fake_dom.mjs";
-import { holdPlace } from "../hub/static/js/hold-place.js";
+import { holdMark, holdPlace } from "../hub/static/js/hold-place.js";
 
 const withWindow = (scrollY, fn) => {
   const env = install();
@@ -52,4 +52,40 @@ test("no stylesheet under hub/static makes scrolling smooth", () => {
   assert.ok(css.length > 10, "the stylesheets were found");
   const smooth = css.filter((f) => /scroll-behavior\s*:\s*smooth/.test(readFileSync(new URL(f, dir), "utf8")));
   assert.deepEqual(smooth, []);
+});
+
+// The router's refresh (main.js holdScroll) holds the reader's mark with `atTop: false`: a page at its very top stays at
+// its top when a notice or a redraw above the mark changes height (QA finding: nothing pinned it).
+test("a refresh leaves a page at its very top where it is, and scrolls one the reader has scrolled", () => {
+  const page = (scrollY) => {
+    let top = 100;
+    let scrolled = [];
+    withWindow(scrollY, (s) => {
+      const root = globalThis.document.createElement("main");
+      root.getBoundingClientRect = () => ({ top });
+      globalThis.document.body.append(root);
+      holdMark(root, { control: null, page: 100, controlTop: 0 }, () => { top = 130; });
+      scrolled = s.map((x) => x.a);
+    });
+    return scrolled;
+  };
+  assert.deepEqual(page(0), [], "at the top: the notice shows above, nothing scrolls");
+  assert.deepEqual(page(240), [[0, 30]], "scrolled: the page moves back by what the change pushed it");
+});
+
+test("a refresh holds the focused control, or the new copy focus went to, before the page's own top", () => {
+  withWindow(300, (scrolled) => {
+    const root = globalThis.document.createElement("main");
+    let pageTop = 0, controlTop = 400;
+    root.getBoundingClientRect = () => ({ top: pageTop });
+    const control = globalThis.document.createElement("button");
+    control.getBoundingClientRect = () => ({ top: controlTop });
+    root.append(control);
+    globalThis.document.body.append(root);
+    holdMark(root, { control, page: 0, controlTop: 400 }, () => { pageTop = 50; controlTop = 420; });
+    const copy = globalThis.document.createElement("button");
+    copy.getBoundingClientRect = () => ({ top: 390 });
+    holdMark(root, { control, page: 0, controlTop: 400 }, () => { control.remove(); root.append(copy); copy.focus(); });
+    assert.deepEqual(scrolled.map((s) => s.a), [[0, 20], [0, -10]]);
+  });
 });
