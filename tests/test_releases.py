@@ -619,3 +619,99 @@ def test_the_same_report_with_a_main_is_applied_once(capsys):
     again = releases.put("print-lab", releases.valid("print-lab", body, T + 20), T + 20)
     assert again["as_of"] == first["as_of"] and again["detail"]["main"]["reason"] == "other_commit"
     assert capsys.readouterr().err.count("the report's main was dropped") == 1
+
+
+# ---- the record's named times and shas: a deployment, an observation, a report and an upstream check apart ----
+
+NEW = ("deployed_sha", "deployed_at", "observed_at", "reported_at", "upstream_sha", "upstream_checked_at",
+       "verified_at", "drift_state", "drift_reason")
+
+
+def fields(r):
+    return {k: r["detail"].get(k) for k in NEW}
+
+
+def test_a_first_deploy_names_each_field():
+    r = lab(main=main(), now=T + 10)
+    assert fields(r) == {"deployed_sha": A, "deployed_at": T, "observed_at": T, "reported_at": T + 10,
+                         "upstream_sha": A, "upstream_checked_at": T - 60, "verified_at": None,
+                         "drift_state": "current", "drift_reason": None}
+    assert (r["detail"]["commit"], r["detail"]["last"]["at"], r["detail"]["main"]["state"]) == (A, T, "current")
+
+
+def test_a_same_commit_re_report_moves_observed_and_reported_not_deployed():
+    lab(main=main())
+    r = lab(main=main("behind", github_main=B, behind=BEHIND, fetched_at=T + 800), head=B, at=T + 900, now=T + 910)
+    f = fields(r)
+    assert (f["deployed_at"], f["observed_at"], f["reported_at"]) == (T, T + 900, T + 910)
+    assert (f["upstream_sha"], f["upstream_checked_at"], f["drift_state"]) == (B, T + 800, "behind")
+
+
+def test_a_new_commit_moves_deployed_sha_and_deployed_at():
+    lab(main=main())
+    r = lab(commit=B, main=main(github_main=B, live=B, fetched_at=T + 850), at=T + 900, now=T + 910)
+    assert (fields(r)["deployed_sha"], fields(r)["deployed_at"], fields(r)["observed_at"]) == (B, T + 900, T + 900)
+
+
+def test_a_dirty_re_deploy_moves_deployed_at_and_is_drift():
+    put(target="netmon", mechanism="netmon-deploy", dirty=True)
+    r = put(target="netmon", mechanism="netmon-deploy", dirty=True, at=T + 5, now=T + 20)
+    assert (fields(r)["deployed_at"], fields(r)["drift_state"], fields(r)["drift_reason"]) == (T + 5, "drift", "dirty")
+
+
+def test_an_unknown_check_keeps_the_last_good_upstream_and_says_why():
+    lab(main=main("behind", github_main=B, behind=BEHIND), head=B)
+    r = lab(main=main("unknown", github_main=C, live=A, fetched_at=T + 500, reason="fetch_failed"), at=T + 900,
+            now=T + 910)
+    f = fields(r)
+    assert (f["upstream_sha"], f["upstream_checked_at"]) == (B, T - 60), "the last good check, not the unknown one's"
+    assert (f["drift_state"], f["drift_reason"]) == ("unknown", "fetch_failed")
+    assert (f["deployed_at"], f["observed_at"]) == (T, T + 900)
+
+
+def test_an_invalid_main_is_an_unknown_drift_state_with_its_reason():
+    r = lab(main={**main(), "state": "ahead"})
+    assert (fields(r)["drift_state"], fields(r)["drift_reason"], fields(r)["upstream_sha"]) == ("unknown", "invalid_main", None)
+
+
+def test_without_main_head_is_the_upstream_comparison_for_drift_state():
+    assert (fields(put(head=A))["drift_state"], fields(put(head=A))["upstream_sha"]) == ("current", None)
+    r = put(head=B, at=T + 1, now=T + 11)
+    assert fields(r)["drift_state"] == "behind"
+    r = put(at=T + 2, now=T + 12)
+    assert (fields(r)["drift_state"], fields(r)["drift_reason"]) == ("unknown", "no_upstream")
+
+
+def test_not_publishing_yet_is_unknown_with_no_times():
+    releases.seed(T)
+    f = fields(records.get("release:netmon"))
+    assert f == {**{k: None for k in NEW}, "drift_state": "unknown", "drift_reason": "not_reported"}
+
+
+def test_a_failed_deploy_is_not_an_observation():
+    put()
+    r = put(commit=B, result="failed", at=T + 5, now=T + 20)
+    assert (fields(r)["deployed_sha"], fields(r)["deployed_at"], fields(r)["observed_at"], fields(r)["reported_at"]) \
+        == (A, T, T, T + 20)
+
+
+def test_a_roll_back_is_a_transition_and_an_observation():
+    put()
+    put(commit=B, at=T + 5, now=T + 15)
+    r = put(commit=C, result="rolled-back", running=A, at=T + 9, now=T + 19)
+    assert (fields(r)["deployed_sha"], fields(r)["deployed_at"], fields(r)["observed_at"]) == (A, T + 9, T + 9)
+
+
+def test_probe_drift_is_drift_state_drift(tmp_path):
+    put()
+    releases.verify_pi_hub(T + 20, release_dirs(tmp_path, B))
+    r = releases.verify_pi_hub(T + 20 + releases.PROBE_LAG, release_dirs(tmp_path, B))
+    assert (fields(r)["drift_state"], fields(r)["drift_reason"]) == ("drift", "drifted")
+    assert fields(r)["verified_at"] is None, "a commit probe is not a live check of behaviour"
+
+
+def test_firmware_ahead_is_drift_and_behind_is_behind():
+    put(target="firmware", mechanism="ota-hook", version="12.7.0")
+    assert fields(records.get("release:firmware"))["drift_state"] == "behind"
+    r = releases.verify_firmware(T + 20, {"sourceSha": C, "version": "12.8.0"})
+    assert (fields(r)["drift_state"], fields(r)["drift_reason"]) == ("drift", "ahead")

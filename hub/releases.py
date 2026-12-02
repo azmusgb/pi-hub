@@ -4,6 +4,9 @@ Each target's deploy writes its record when it finishes (spec §4, D1 + D7 amend
 INBOX, which the hub reads every loop pass: the hub only reads it (ProtectSystem keeps it out), so the writer keeps its own
 last few reports and a report read twice is a no-op. Probes only verify: a mismatch makes the record `drifted`, never a
 new commit. Release records are facts about the last deploy, not readings, so they are never marked stale.
+
+A record's detail names its times apart (docs/operations.md, Release records): deployed_at moves only when what runs
+changes; observed_at and reported_at move with every report; upstream_* only with a good check of GitHub main.
 """
 import hashlib
 import hmac
@@ -286,11 +289,41 @@ def _main_headline(running, main):
             f"{_short(main['github_main'])}" + (f" ({listed})" if listed else ""))
 
 
+FIRMWARE_DRIFT = {"live": ("current", None), "behind": ("behind", None), "ahead": ("drift", "ahead")}
+
+
+def _drift(target, state, detail):
+    """drift_state and drift_reason: where what runs stands against its upstream. current | behind | unknown | drift
+    (a probe mismatch, a deploy from uncommitted changes, or a display ahead of what is published). The upstream is
+    `main` when the target reports one, else `head`; with neither it is unknown (no_upstream)."""
+    running = detail.get("commit")
+    if not running:
+        return "unknown", "not_reported"
+    if state == "drifted":
+        return "drift", "drifted"
+    if target == "firmware":
+        return FIRMWARE_DRIFT.get(state, ("unknown", "not_reported"))
+    if detail.get("dirty"):
+        return "drift", "dirty"
+    main = detail.get("main")
+    if main:
+        return (main["state"], None) if main["state"] != "unknown" else ("unknown", main.get("reason") or "unknown")
+    if not detail.get("head"):
+        return "unknown", "no_upstream"
+    return ("current", None) if _same(detail["head"], running) else ("behind", None)
+
+
 def _build(target, detail, prev, now, source):
-    """The stored record for `detail`, with severity, headline and since."""
+    """The stored record for `detail`, with severity, headline and since, and the derived names (deployed_sha,
+    drift_state, drift_reason; verified_at stays None: no source checks a release's behaviour yet)."""
     label, last, running = TARGETS[target], detail.get("last") or {}, detail.get("commit")
     firmware = target == "firmware"
     state = _firmware_state(running, detail) if firmware else _state(running, detail.get("head"), detail)
+    detail["drift_state"], detail["drift_reason"] = _drift(target, state, detail)
+    detail["deployed_sha"] = running
+    detail.setdefault("verified_at", None)
+    for key in ("deployed_at", "observed_at", "reported_at", "upstream_sha", "upstream_checked_at"):
+        detail.setdefault(key, None)
     severity = "attention" if last.get("result") in ("failed", "rolled-back") else SEVERITY[state]
     cause = last.get("message") or ""
     shown = (detail.get("display") or {}).get("commit")
@@ -362,10 +395,12 @@ def put(target, report, now):
             if not _keeps_deployed_at(detail, running, report):
                 detail["deployed_at"] = report["at"]
             running = report["commit"]
+            detail["observed_at"] = report["at"]
         elif report.get("running"):
             if not _same(report["running"], running):
                 detail["previous"], detail["deployed_at"] = running, report["at"]
             running = report["running"]
+            detail["observed_at"] = report["at"]
         if report["result"] == "deployed":
             # dirty: deployed from a working tree with uncommitted changes (netmon), so the commit is only its base
             detail["version"], detail["dirty"] = report.get("version"), report.get("dirty", False)
@@ -377,6 +412,9 @@ def put(target, report, now):
             detail["main"] = main
         else:
             detail.pop("main", None)
+        if main and main["state"] != "unknown":  # an unknown check leaves the last good one in place
+            detail["upstream_sha"], detail["upstream_checked_at"] = main["github_main"], main["fetched_at"]
+        detail["reported_at"] = now
         detail.update(target=target, label=TARGETS[target], commit=running, mechanism=report["mechanism"], head=head,
                       last={k: report[k] for k in ("commit", "result", "at", "message", "tests") if k in report})
         detail.pop("drift_from", None)  # a deploy says what runs now; the next probe checks it again

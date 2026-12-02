@@ -120,6 +120,19 @@ when it finishes. Probes only check it. Targets: `pi-hub`, `localai`, `firmware`
   - `ahead`: the firmware only. The display runs a newer version than the published Stable one (a USB flash, say).
   - `unknown`: not publishing yet.
   - `drifted`: `/opt/pi-hub/current` points at another release than the record says.
+- **A record's times and shas** (`detail`, beside the older names, which stay):
+
+  | Field | Means | Set by |
+  |---|---|---|
+  | `deployed_sha` | What runs: the same as `commit` | every build of the record |
+  | `deployed_at` | When that started running: a new commit or version, a dirty re-deploy, or a roll-back. A report of the commit already running (clean, same version) leaves it | a report that changes what runs |
+  | `observed_at` | When the target last said it runs `deployed_sha` (the report's own `at`) | a `deployed` report, or one with `running`; never a `failed` one without it |
+  | `reported_at` | When the hub received the last report | every report applied |
+  | `upstream_sha`, `upstream_checked_at` | GitHub main and when it was fetched (`main.github_main`, `main.fetched_at`) | a `main` of `current` or `behind`; an `unknown` one leaves the last good values |
+  | `verified_at` | When a live check last confirmed the release's behaviour | nothing yet: always null (unknown). A probe's commit match is `verified.at`, not this |
+  | `drift_state`, `drift_reason` | `current`, `behind`, `unknown` or `drift` against the upstream (`main`, else `head`), and why when unknown or drift: `not_reported`, `no_upstream`, `main`'s reason (`fetch_failed`, `invalid_main`, `other_commit`, ...), `dirty`, `drifted`, `ahead` | every build of the record |
+
+  `last.at`, `head` and `main` keep their meanings. A record written before these fields has none until its next report.
 - **What reaches Needs you:** a failed or rolled-back last deploy, and `drifted`. The next good deploy clears them.
   `behind` and `unknown` show on Versions only.
 - **Check it:**

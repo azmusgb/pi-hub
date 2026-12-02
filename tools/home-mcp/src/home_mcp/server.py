@@ -61,11 +61,17 @@ def _shaped(data: dict, errors: list[dict], path: str, lists: tuple[str, ...] = 
 def _release(r: dict) -> dict[str, Any]:
     """One release:<target> record (platform step 3), trimmed: what the target's own deploy reported and what Pi Hub
     derived from it, with the latest verification when a probe has checked it, and, for a target that reports it
-    (print-lab), `main`: where its checkout stands against GitHub main (state current, behind or unknown)."""
+    (print-lab), `main`: where its checkout stands against GitHub main (state current, behind or unknown). The named
+    fields (deployed_sha, observed_at, reported_at, upstream_sha, upstream_checked_at, verified_at, drift_state,
+    drift_reason) come alongside the old names when the record has them (docs/operations.md, Release records)."""
     d = _obj(r.get("detail"))
     last, verified = _obj(d.get("last")), _obj(d.get("verified"))
     main = d.get("main")
     extra = {"main": {**main, "fetched_at": hub.iso(main.get("fetched_at"))}} if isinstance(main, dict) else {}
+    if "drift_state" in d:  # the named fields; a record written before them has none, and reads as before
+        extra.update({**_pick(d, ("deployed_sha", "upstream_sha", "drift_state", "drift_reason")),
+                      **{k: hub.iso(d.get(k)) for k in ("observed_at", "reported_at", "upstream_checked_at",
+                                                        "verified_at")}})
     return {
         "target": d.get("target") or str(r.get("id", ""))[len("release:"):],
         **_pick(r, ("state", "severity", "headline")),
