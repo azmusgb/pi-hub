@@ -97,7 +97,8 @@ when it finishes. Probes only check it. Targets: `pi-hub`, `localai`, `firmware`
   code, the failing test ids (at most 50, with the total; `null` with a reason when the log names none), a 4 KB log tail
   redacted by home-mcp's `redact.py` from the live release (`null` with a reason when that can't be loaded), timings
   and whether the rollback worked. The hub reads it into the record's `last.evidence`, or `unknown` with the reason
-  when the file is missing, too large, off its digest or not valid; home-mcp's `releases` shows it. Writing it never
+  when the file is missing, not a regular file (a link, FIFO or folder is never followed or waited on), too large,
+  off its digest or not valid; home-mcp's `releases` shows it. Writing it never
   changes whether a release passes.
 - **The display firmware:** the OTA publish hook (`deploy/bambuhelper-post-receive`, the hook of
   `pi:/srv/bambuhelper-smart-display.git`) drops a report in the same inbox after each publish. A live Pi Hub release

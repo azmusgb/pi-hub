@@ -5,11 +5,13 @@ INBOX, which the hub reads every loop pass: the hub only reads it (ProtectSystem
 last few reports and a report read twice is a no-op. Probes only verify: a mismatch makes the record `drifted`, never a
 new commit. Release records are facts about the last deploy, not readings, so they are never marked stale.
 """
+import errno
 import hashlib
 import hmac
 import json
 import os
 import re
+import stat
 import sys
 import threading
 from datetime import datetime
@@ -157,6 +159,24 @@ def _evidence_fields(body):
     return {k: body[k] for k in keys if k in body}
 
 
+def _read_regular(path, limit):
+    """Up to `limit` bytes of a regular file in one read, or None for a link, FIFO, directory or device. It never follows
+    a link or waits on a FIFO: the evidence is read under _lock, inside inbox processing."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as e:
+        if e.errno == errno.ELOOP:  # the last component is a link
+            return None
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        with os.fdopen(fd, "rb", closefd=False) as f:
+            return f.read(limit)
+    finally:
+        os.close(fd)
+
+
 def _evidence(pointer, folder):
     """The failure evidence a Pi report points at, read and checked against its digest. When it can't be trusted it is
     {"state": "unknown", "reason": …}: never dropped, never shown as no failures."""
@@ -167,11 +187,12 @@ def _evidence(pointer, folder):
         return {"state": "unknown", "reason": "the report's evidence pointer isn't valid"}
     ref = {"file": name, "sha256": digest}
     try:
-        with open(os.path.join(folder, name), "rb") as f:
-            data = f.read(EVIDENCE_MAX + 1)
+        data = _read_regular(os.path.join(folder, name), EVIDENCE_MAX + 1)
     except OSError as e:
         return {**ref, "state": "unknown", "reason": f"the evidence file couldn't be read ({e.strerror or 'error'})"}
-    if len(data) > EVIDENCE_MAX:
+    if data is None:
+        why = "the evidence file isn't a regular file"
+    elif len(data) > EVIDENCE_MAX:
         why = f"the evidence file is too large (over {EVIDENCE_MAX} bytes)"
     elif not hmac.compare_digest(hashlib.sha256(data).hexdigest(), digest):
         why = "the evidence file doesn't match the report's digest"

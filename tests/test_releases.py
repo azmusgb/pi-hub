@@ -445,11 +445,12 @@ EVIDENCE = {"schema": "release-failure.v1", "target": "pi-hub", "sha": B, "stage
 NAME = "pi-hub-bbbbbbbbbb-1.json"
 
 
-def failed_with_evidence(tmp_path, data=None, name=NAME, digest=None):
+def failed_with_evidence(tmp_path, data=None, name=NAME, digest=None, place=None):
+    """`place(path, data)` puts something other than a plain file at the evidence path."""
     folder = tmp_path / "failures"
     folder.mkdir(exist_ok=True)
     data = json.dumps(EVIDENCE).encode() if data is None else data
-    (folder / NAME).write_bytes(data)
+    (place or (lambda path, data: path.write_bytes(data)))(folder / NAME, data)
     pointer = {"file": name, "sha256": digest or hashlib.sha256(data).hexdigest()}
     drop(tmp_path / "inbox", "pi-hub-2-x.json",
          {"target": "pi-hub", **report(commit=B, result="failed", message="Tests failed; nothing changed."), "evidence": pointer})
@@ -488,6 +489,43 @@ def test_evidence_that_cannot_be_trusted_is_unknown_with_a_reason(tmp_path, data
     assert ev["state"] == "unknown" and why in ev["reason"], ev
     assert "failing_tests" not in ev and "log_tail" not in ev
     assert records.get("release:pi-hub")["detail"]["last"]["result"] == "failed"  # the failure itself is still recorded
+
+
+def _symlink_to_file(path, data):
+    real = path.parent.parent / "elsewhere.json"
+    real.write_bytes(data)
+    path.symlink_to(real)
+
+
+def _symlink_to_fifo(path, data):
+    fifo = path.parent.parent / "fifo"
+    os.mkfifo(fifo)
+    path.symlink_to(fifo)
+
+
+@pytest.mark.parametrize("place", [
+    _symlink_to_file,  # even when the target matches the digest: the hub never follows a link out of failures/
+    _symlink_to_fifo,
+    lambda path, data: path.mkdir(),
+    lambda path, data: os.mkfifo(path),
+], ids=["symlink-to-matching-file", "symlink-to-fifo", "directory", "fifo"])
+def test_evidence_that_is_not_a_regular_file_is_unknown_and_never_blocks(tmp_path, place):
+    import threading
+    out = {}
+    worker = threading.Thread(target=lambda: out.update(ev=failed_with_evidence(tmp_path, place=place)), daemon=True)
+    worker.start()
+    worker.join(5)
+    try:
+        assert not worker.is_alive(), "reading the evidence blocked inbox processing"
+    finally:
+        fifo = next((p for p in (tmp_path / "fifo", tmp_path / "failures" / NAME) if p.is_fifo()), None)
+        if fifo is not None and worker.is_alive():  # a reader stuck opening the FIFO gets EOF: a failure can't hang the suite
+            os.close(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK))
+        worker.join(5)
+    ev = out["ev"]
+    assert ev["state"] == "unknown" and "isn't a regular file" in ev["reason"], ev
+    assert "failing_tests" not in ev and "log_tail" not in ev
+    assert records.get("release:pi-hub")["detail"]["last"]["result"] == "failed"
 
 
 def test_a_report_without_evidence_has_none(tmp_path):
