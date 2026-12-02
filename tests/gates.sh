@@ -197,7 +197,11 @@ release_evidence() {
     secs=$(( $(date +%s) - t0 ))
     echo "release: $suite exit $rc in ${secs}s: $(grep -E '^ℹ pass|passed|failed' "$work/$kind.log" | tail -1)"
     # A failing suite names its failing tests, so a flake is identified, not just counted.
-    [ "$rc" = 0 ] || grep -E '^(FAILED|ERROR) |^✖ |^not ok ' "$work/$kind.log" | head -15 | sed 's/^/release:   /'
+    if [ "$rc" != 0 ]; then
+      grep -E '^(FAILED|ERROR) |^✖ |^not ok ' "$work/$kind.log" | head -15 | sed 's/^/release:   /'
+      # A suite that fails without naming a test (it never started, or was killed) shows the end of its log instead.
+      grep -qE '^(FAILED|ERROR) |^✖ |^not ok ' "$work/$kind.log" || tail -8 "$work/$kind.log" | sed 's/^/release:   | /'
+    fi
     eval "${kind}_rc=$rc ${kind}_secs=$secs"
     printf -v "${kind}_tmpl" '%s' "$tmpl"
   done
