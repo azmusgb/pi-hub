@@ -93,7 +93,7 @@ release_evidence() {
   command -v node >/dev/null && command -v ssh-keygen >/dev/null || { echo "node and ssh-keygen are needed" >&2; return 2; }
 
   local work; work=$(mktemp -d "${TMPDIR:-/tmp}/pi-hub-release.XXXXXX") || return 2
-  trap 'rm -rf "$work"' EXIT
+  trap "rm -rf '$work'" EXIT
   mkdir "$work/src" && git archive "$commit" | tar -x -C "$work/src" || { echo "could not export $commit" >&2; return 2; }
   local src="$work/src" py=${PI_HUB_VALIDATION_PYTHON:-}
   if [ -z "$py" ]; then

@@ -111,7 +111,9 @@ def gates_record(args):
         except OSError:
             return ""
     node, py = read(args.node_log), read(args.pytest_log)
-    last = (py.strip().splitlines() or [""])[-1]
+    # pytest's own summary ("2390 passed, 14 skipped, 780 warnings in 80.19s"), not the last line: warnings print after it.
+    summaries = [ln for ln in py.splitlines() if re.search(r"\d+ (passed|failed|error|skipped)", ln) and re.search(r" in [\d.]+s", ln)]
+    last = summaries[-1] if summaries else ""
     pyc = {k: count_of(last, rf"(\d+) {k}") for k in ("passed", "failed", "skipped")}
     pyc["failed"] += count_of(last, r"(\d+) errors?")
     nodec = {"passed": count_of(node, r"^ℹ pass (\d+)"), "failed": count_of(node, r"^ℹ fail (\d+)"), "skipped": count_of(node, r"^ℹ skipped (\d+)")}

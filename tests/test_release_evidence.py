@@ -283,7 +283,7 @@ def test_the_cli_exits_nonzero_and_names_the_reason(env, capsys):
 
 
 def test_counts_come_from_the_logs_and_a_run_with_no_summary_counts_zero(tmp_path, capsys):
-    (tmp_path / "py.log").write_text("....\n2 failed, 2388 passed, 14 skipped, 780 warnings in 80.19s (0:01:20)\n")
+    (tmp_path / "py.log").write_text("....\n2 failed, 2388 passed, 14 skipped, 780 warnings in 80.19s (0:01:20)\n\n-- Docs: https://docs.pytest.org\n  warnings.warn(\n")
     (tmp_path / "node.log").write_text("ℹ tests 1017\nℹ pass 1017\nℹ fail 0\nℹ skipped 0\n")
     args = ["gates", "--node-log", str(tmp_path / "node.log"), "--node-exit", "0", "--node-secs", "20",
             "--pytest-log", str(tmp_path / "py.log"), "--pytest-exit", "1", "--pytest-secs", "80"]
