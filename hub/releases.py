@@ -54,8 +54,8 @@ MAIN_PR = 10 ** 7  # the highest PR number taken
 MAIN_WORDS = {"fetch_failed": "couldn't fetch GitHub main", "no_github_main": "GitHub main isn't known on the Mac",
               "log_failed": "couldn't compare it with GitHub main", "not_a_commit": "the running commit couldn't be read",
               "invalid_main": "the report about it wasn't valid", "other_commit": "the report was about another commit",
-              "older_check": "the check was older than the last one",
-              "no_check_time": "the check didn't say when it was made"}
+              "older_check": "the report's check of GitHub main was older than the one kept",
+              "no_check_time": "the report didn't say when it checked GitHub main"}
 
 for _t, _label in TARGETS.items():
     records.LABELS[PREFIX + _t] = _label + " deploy"
