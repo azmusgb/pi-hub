@@ -48,6 +48,10 @@ update (a follow-up wires it into the hub's health). Then re-read the new upstre
 
 Nothing reapplies the patch automatically.
 
+The Pi's nightly self-check (`deploy/pi-hub-selfcheck.py`) runs this `--check` from `/home/bjrmc/oe-camera-patch/` (where the
+artifact is installed) whenever the drop-in opts in, and fails "Camera override applied" with the file's state if the patch is
+gone, which sends the usual phone alert. A check that cannot run also fails.
+
 ## Known behaviour
 
 - After a bridge restart the connector's local reader retried for about 3 s and reconnected, but Gadget's upload counter paused
