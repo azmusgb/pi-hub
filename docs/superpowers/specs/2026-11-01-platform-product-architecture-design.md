@@ -1241,10 +1241,16 @@ Changes to this baseline after it was frozen. Each one is reviewed on its own an
   no silent backfill. D1-D7 as recommended. Proposed 30 Nov 2026; approved when merged. Amends A31 (D3 and its "Not
   decided here").
 - **A43. Claims, leases and the D2 merge authorization, reopened** (`2026-12-02-amendment-a43-claims-and-authorizations.md`):
-  claims on scope atoms (objective, task, PR, branch, path, release target) in A35's ledger. Acquisition is atomic,
-  leases renew from A35 freshness, stale claims are taken over explicitly, fences are bumped, checkpoints are kept,
-  and requests are idempotent and compare-and-set. Fences are mistake guards, not a security boundary. Reopens A35 D11:
-  LocalAI and appliance-ui are now public, so Pi Hub's GitHub App, `owner-authorized` pinned to its `app_id`,
-  `enforce_admins` and session tokens without administration can protect all four repos. Adds one baseline §10 row:
-  a Pi release proceeds and is recorded when its claim can't be checked. Proposed 2 Dec 2026; approved when merged.
-  Amends A35 (§6.1, §7.4, §11, D11) and baseline §10.
+  claims on scope atoms (objective, task, PR, branch, path, release target, shared contract) in A35's ledger.
+  Acquisition is atomic, leases are configurable and observable, a stale claim is taken over only after Pi Hub verifies
+  GitHub's current heads and records a reason, fences are bumped, and requests are idempotent (namespaced, payload-bound,
+  late events change nothing). Claims and fences are mistake guards, not a security boundary; the boundaries are named
+  (GitHub protection with restricted tokens, root-owned Pi hooks, App-held keys). Reopens A35 D11, approved in direction
+  on 2 Dec: an authorization binds repo, PR, base, head SHA and policy version (two hours by default), and a Pi Hub
+  merge executor, staged from shadow mode, checks it with expiry, required checks, protected paths and freshness before
+  merging at the exact SHA. Workflow, deploy, gate, policy and authorization changes need a scoped owner authorization.
+  Trusted CI for pi-hub and LocalAI is GitHub Actions. **Changes baseline §10:** a Pi release is no longer
+  unconditionally independent of Pi Hub's database and of GitHub (it needs a claim check or an explicit `recover`, and
+  proof the tip is on `main`, else the owner's emergency file), and merges stop while Pi Hub is down; three rows are
+  added and a fail-closed versus controlled-recovery table covers every consequential operation. Proposed 2 Dec 2026;
+  approved when merged. Amends A35 (§6.1, §7.4, §9.4, §11, D11) and baseline §10.
