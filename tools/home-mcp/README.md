@@ -10,7 +10,7 @@ Typed, bounded tools for the home systems, served to Claude Code over stdio. Des
 | `hub_now` | The hub's summary, issues, printer headline, network status and open needs |
 | `printer_status(recent=5)` | The X2D's live state, recent prints (0-20), week totals, display, low spools |
 | `pi_health` | Pi temperature, power, memory, services, storage, updates, failing self-checks, open outages, backups |
-| `source_freshness(only_problems=False)` | Each data source's state, age and whether it is stale |
+| `source_freshness(only_problems=False)` | Each data source's state, age and whether it is stale (`null` when the age is unknown) |
 | `recent_alerts(limit=20, since_hours, tag)` | Alert history, newest first (limit 1-100) |
 | `releases()` | What is live where: Pi Hub's `release:<target>` records for all six targets, the canonical deployment state |
 | `deploy_state(target, intended)` | Deploy preflight for `pi-hub` or `localai`: `ready`, `blockers`, `warnings`, the target's `record` from Pi Hub, and `live` read from the target as verification (a mismatch is a warning) |

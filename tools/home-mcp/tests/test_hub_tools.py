@@ -180,6 +180,82 @@ async def test_source_freshness_marks_stale_and_filters():
     assert sorted(r["key"] for r in problems["readings"]) == ["cam", "plex"]
 
 
+async def test_source_freshness_unknown_age_is_unknown_not_fresh():
+    # A reading the hub couldn't time (no checked_at) or with no allowed age is unknown: never "stale": False.
+    fixtures = {**FIXTURES, "/api/freshness": {"as_of": NOW, "readings": [
+        {"key": "netmon", "label": "Network", "state": "current", "checked_at": None, "max_age": 120, "reading": "OK"},
+        {"key": "weather", "label": "Weather", "state": "current", "checked_at": NOW - 10, "max_age": None, "reading": "Clear"},
+        {"key": "calendar", "label": "Calendar", "state": "not_configured", "checked_at": None, "max_age": None, "reading": None},
+    ]}}
+    d = await data(build_server(serve(fixtures)), "source_freshness")
+    by_key = {r["key"]: r for r in d["readings"]}
+    assert by_key["netmon"]["stale"] is None and by_key["weather"]["stale"] is None
+    problems = await data(build_server(serve(fixtures)), "source_freshness", {"only_problems": True})
+    assert sorted(r["key"] for r in problems["readings"]) == ["netmon", "weather"]
+
+
+async def test_pi_health_unreadable_backups_are_unknown_not_none():
+    # The hub answered but couldn't read the backup ages: unknown, never an empty list that reads as "no backups".
+    fixtures = {**FIXTURES, "/api/system/backups": {"repos": [], "available": False}}
+    d = await data(build_server(serve(fixtures)), "pi_health")
+    assert d["backups"] is None
+    assert {"source": "pi-hub /api/system/backups", "error": "unavailable", "detail": "the hub could not read the backup ages"} in d["errors"]
+
+
+async def test_pi_health_carries_the_hubs_backup_verdict():
+    # The hub's backups record (state ok/behind/unknown, as hub/things/network.py builds it) rides along, so no caller
+    # judges raw hours. /api/freshness can't serve: its rows only say whether a record is current, never "behind".
+    behind = {"id": "backups", "state": "behind", "severity": "attention", "source": "pi_status", "stale": False,
+              "as_of": NOW - 30, "headline": "The Mac hasn't backed up for 3 days", "detail": {"machines": []}}
+    fixtures = {**FIXTURES, "/api/records": {**FIXTURES["/api/records"], "records": [*FIXTURES["/api/records"]["records"], behind]}}
+    d = await data(build_server(serve(fixtures)), "pi_health")
+    assert d["backups_verdict"] == {"state": "behind", "headline": "The Mac hasn't backed up for 3 days", "stale": False}
+    # No backups record: unknown, not fine.
+    assert (await data(build_server(serve()), "pi_health"))["backups_verdict"] is None
+
+
+def _with_backups_record(**rec):
+    base = {"id": "backups", "severity": "ok", "source": "pi_status", "stale": False, "as_of": NOW - 30, "headline": "h"}
+    return {**FIXTURES, "/api/records": {**FIXTURES["/api/records"], "records": [*FIXTURES["/api/records"]["records"], {**base, **rec}]}}
+
+
+# Availability, freshness and health stay separate: the hub's record state is passed through as the hub set it
+# (home-mcp never classifies backups itself), and its staleness rides beside it, never folded into it.
+@pytest.mark.parametrize("state,stale", [("ok", True), ("behind", True), ("behind", False), ("unknown", False), ("someday-new", False)])
+async def test_pi_health_backup_verdict_keeps_state_and_staleness_apart(state, stale):
+    d = await data(build_server(serve(_with_backups_record(state=state, stale=stale, headline="x"))), "pi_health")
+    assert d["backups_verdict"] == {"state": state, "headline": "x", "stale": stale}
+
+
+@pytest.mark.parametrize("records", [{"status": 500}, {"body": {"records": "nope"}}, {"body": ["not", "an", "object"]}])
+async def test_pi_health_failed_or_malformed_records_leave_the_verdict_unknown(records):
+    if "status" in records:
+        server = build_server(serve(status={"/api/records": records["status"]}))
+    else:
+        server = build_server(serve({**FIXTURES, "/api/records": records["body"]}))
+    d = await data(server, "pi_health")
+    assert d["backups_verdict"] is None and d["ok"] is False
+    assert any(e["source"] == "pi-hub /api/records" for e in d["errors"])
+    assert d["backups"][0]["hours_ago"] == 1  # the ages themselves still came through
+
+
+async def test_pi_health_valid_empty_backup_inventory_is_an_empty_list():
+    # The hub read the ages and there are none: a real empty list, no error. Only unknown is null.
+    d = await data(build_server(serve({**FIXTURES, "/api/system/backups": {"repos": [], "available": True}})), "pi_health")
+    assert d["backups"] == [] and d["ok"] is True and "errors" not in d
+
+
+@pytest.mark.parametrize("answer", [{"status": 502}, {"body": {"repos": []}}, {"body": {"available": True}}])
+async def test_pi_health_failed_or_malformed_backups_are_unknown(answer):
+    if "status" in answer:
+        server = build_server(serve(status={"/api/system/backups": answer["status"]}))
+    else:
+        server = build_server(serve({**FIXTURES, "/api/system/backups": answer["body"]}))
+    d = await data(server, "pi_health")
+    assert d["backups"] is None and d["ok"] is False
+    assert any(e["source"] == "pi-hub /api/system/backups" for e in d["errors"])
+
+
 async def test_recent_alerts_sorts_filters_and_limits():
     d = await data(build_server(serve()), "recent_alerts", {"limit": 2})
     assert [a["title"] for a in d["alerts"]] == ["Newest", "Display offline"] and d["total"] == 3
@@ -200,7 +276,7 @@ async def test_unreachable_hub_is_a_structured_failure():
     d = await data(build_server(factory(handler)), "pi_health")
     assert d["ok"] is False and d["services"] == [] and d["health"] is None
     assert {e["error"] for e in d["errors"]} == {"unreachable"}
-    assert len(d["errors"]) == 2
+    assert len(d["errors"]) == 3  # /api/pi, /api/system/backups, /api/records (backups verdict)
 
 
 async def test_timeout_and_bad_json_are_named():
