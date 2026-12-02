@@ -39,6 +39,35 @@ logged or returned.
 `deploy_state` and `service_logs` use SSH with your existing keys. MCP clients start stdio servers without
 `SSH_AUTH_SOCK`; on macOS the server recovers the agent socket from launchd so agent-held keys still work.
 
+## Pinned install
+
+The `uv sync` setup above runs whatever branch the checkout has. Sessions call `deploy_state` before every deploy, so
+the server the owner's sessions use is installed from a merged commit instead, outside any checkout:
+
+```sh
+scripts/install-pinned.sh [COMMIT] [--fetch] [--allow-unmerged]   # COMMIT default origin/main
+scripts/install-pinned.sh --status                                # current, previous and their RELEASE files
+scripts/install-pinned.sh --rollback                              # current back to previous (again to go forward)
+```
+
+- It refuses a commit that isn't in `origin/main` unless `--allow-unmerged` (a loud warning, and `merged=no` in
+  `RELEASE`). `--fetch` runs `git fetch origin` first; without it the last fetched `origin/main` is used.
+- `git archive` of `tools/home-mcp` (plus `docs/contracts` and `docs/missions`, which the mission CLI reads) goes to
+  `~/.local/share/home-mcp/releases/<sha>.tmp`; there it builds a venv with `uv sync --frozen` and runs this suite. Any
+  failure deletes the `.tmp` and leaves `current` alone. On success the release gets a `RELEASE` file (sha, source,
+  installed_at, test counts, Python) and `current` is switched by one rename; the release it replaced becomes
+  `previous`. The newest 3 releases are kept, plus current and previous. Installing the current commit again does
+  nothing. A second run while one is going exits 3 (the lock is `~/.local/share/home-mcp/.lock`).
+- The venv is relocatable and its editable install names `releases/<sha>`, so the stable path
+  `~/.local/share/home-mcp/current/.venv/bin/python` runs the release `current` points at, after any switch. A running
+  server keeps its code until Claude Code restarts it (a new session, or `/mcp` reconnect).
+- It never edits `~/.claude.json`. Point the `home` server at it once, by hand:
+  `claude mcp remove -s user home && claude mcp add -s user home -- ~/.local/share/home-mcp/current/.venv/bin/python -m home_mcp`
+- Nothing secret is copied: the server still reads its key from `HOME_MCP_HUB_KEY` or the Keychain when it runs. The
+  venv links to the Python 3.12 uv chose (named in `RELEASE`); removing that Python breaks the release.
+- `HOME_MCP_INSTALL_ROOT` moves the install root; `tests/test_install_pinned.py` installs into a temp one from a
+  throwaway clone (about 45 s).
+
 ## Mission reporting (A35 M1a)
 
 `home-mission` is a CLI in this package. Unlike the MCP tools, which are read-only, it **writes**: to a local spool

@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { GATES, RELEASE_SUITES, SCHEMA, buildSummary, classifyDiff, countsOf, lastLine, makePlan, orderPlan, portFor, presentGates, renderTable, reuseDecision } from "./helpers/gates_plan.mjs";
+import { GATES, PI_TEST_ENV, RELEASE_SUITES, SCHEMA, buildSummary, classifyDiff, countsOf, lastLine, makePlan, orderPlan, portFor, presentGates, renderTable, reuseDecision } from "./helpers/gates_plan.mjs";
 
 const gate = (name) => GATES.find((g) => g.name === name);
 const prevFor = (over = {}) => ({
@@ -217,6 +217,18 @@ test("gates start longest first: recorded seconds win, then the static estimate,
 
 test("every gate has a static estimate", () => {
   for (const g of GATES) assert.ok(g.est > 0, `${g.name} has no est`);
+});
+
+test("both suites run the way the Pi's release runs them: umask 0002 and the en-GB locale", () => {
+  // c322013 (#426) passed here and was refused by the Pi: 33 fixture files came out group-writable under the Pi's umask 0002.
+  // a35eb6d failed there because the Pi's Node writes clock times in en-GB.
+  for (const name of ["pytest", "node-tests"]) {
+    const g = GATES.find((x) => x.name === name);
+    assert.ok(g.cmd.startsWith(PI_TEST_ENV), `${name} runs under the Pi's test environment: ${g.cmd}`);
+  }
+  const r = spawnSync("bash", ["-c", `umask 0022; LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8; ${PI_TEST_ENV} umask; node -e 'console.log(Intl.DateTimeFormat().resolvedOptions().locale)'`], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split("\n"), ["0002", "en-GB"]);
 });
 
 test("the release profile covers exactly the suites the validation policy requires, the JavaScript tests first", () => {

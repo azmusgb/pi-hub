@@ -2,6 +2,7 @@
 // cards, and say unknown (never fine) when their source doesn't answer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './helpers/kit.mjs';  // the kit's phrases, as index.html gives them to the page (Versions' "Not reported")
 import { install, text } from './helpers/fake_dom.mjs';
 
 const chip = (p) => p.querySelector('.ui-faceplate__nameplate .ui-chip');
@@ -84,7 +85,7 @@ test('Versions: the faceplate counts the parts live; a drifted part needs a look
     const plate = onePlateNoCards(state, 'Versions');
     assert.equal(text(plate.querySelector('.ui-readout')), '1 of 2 live');
     assert.equal(chip(plate).className, 'ui-chip ui-chip--warn');
-    assert.deepEqual(state.root.querySelectorAll('[data-target] .ui-chip').map(text), ['Live', 'Drifted', 'Unknown']);
+    assert.deepEqual(state.root.querySelectorAll('[data-target] .ui-chip').map(text), ['Live', 'Drifted', 'Not reported']);
     const { versionsPlate } = await import('../hub/static/js/versions.js');
     assert.equal(chip(versionsPlate(null)).className, 'ui-chip ui-chip--unknown');
     assert.equal(chip(versionsPlate([])).className, 'ui-chip ui-chip--unknown');

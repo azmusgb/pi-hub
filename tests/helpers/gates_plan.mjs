@@ -15,9 +15,13 @@ export const SCHEMA = 1;
 // endpoints they name and let the rest through; wall --stub answers every endpoint the wall reads).
 // `est`: a rough duration in seconds, the order gates start in when no run has recorded one (longest first).
 // `reusable: false`: cheap or tied to something other than the tree (git diff --check reads the working diff).
+// The two suites run in the environment the Pi's release (deploy/pi-hub-release) gives them, as far as a Mac can: its login umask
+// 0002 (c322013 passed here at 0022 and failed on the Pi, its fixtures group-writable) and its en-GB locale (a35eb6d failed on
+// the Pi, whose Node writes 23:00). Not mirrored: the Pi runs them as root, on Python 3.13 and 3 xdist workers.
+export const PI_TEST_ENV = "umask 0002; export LANG=en_GB.UTF-8 LC_ALL=en_GB.UTF-8; ";
 export const GATES = [
-  { name: "pytest", est: 120, kind: "static", group: "pytest", live: false, cmd: "HUB_NO_SAMPLER=1 {PY} -m pytest -q -p no:cacheprovider tests" },
-  { name: "node-tests", est: 60, kind: "static", group: "node", live: false, cmd: "node --test tests/*.mjs" },
+  { name: "pytest", est: 120, kind: "static", group: "pytest", live: false, cmd: `${PI_TEST_ENV}HUB_NO_SAMPLER=1 {PY} -m pytest -q -p no:cacheprovider tests` },
+  { name: "node-tests", est: 60, kind: "static", group: "node", live: false, cmd: `${PI_TEST_ENV}node --test tests/*.mjs` },
   { name: "literals", est: 5, kind: "static", group: "node", live: false, cmd: "node hub/static/ui/literals.mjs hub/static" },
   { name: "kit-verify", est: 5, kind: "static", group: "node", live: false, cmd: "node hub/static/ui/verify.mjs hub/static/ui" },
   { name: "sprawl", est: 30, kind: "static", group: "node", live: false, cmd: "python3 -I tools/sprawl.py . --ref HEAD --out out/gates/sprawl-report --baseline .sprawl-baseline.json" },
@@ -216,4 +220,4 @@ function main([cmd, ...argv]) {
   return 2;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) process.exit(main(process.argv.slice(2)));
+if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) process.exit(main(process.argv.slice(2)));

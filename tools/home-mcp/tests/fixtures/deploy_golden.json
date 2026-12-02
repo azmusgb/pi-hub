@@ -25,6 +25,14 @@
     "sha": null,
     "status": null
    },
+   "merged_not_live": {
+    "commits": null,
+    "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "live": null,
+    "prs": null,
+    "reason": "unread",
+    "state": "unknown"
+   },
    "ok": false,
    "pc_checkout": {
     "clean": true,
@@ -68,6 +76,14 @@
     "sha": null,
     "status": null
    },
+   "merged_not_live": {
+    "commits": null,
+    "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "live": null,
+    "prs": null,
+    "reason": "unread",
+    "state": "unknown"
+   },
    "ok": false,
    "pc_checkout": {
     "clean": true,
@@ -104,6 +120,7 @@
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "HEALTHY"
    },
+   "merged_not_live": null,
    "ok": true,
    "pc_checkout": {
     "clean": false,
@@ -147,6 +164,7 @@
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "HEALTHY"
    },
+   "merged_not_live": null,
    "ok": false,
    "pc_checkout": {
     "clean": null,
@@ -189,6 +207,14 @@
     "previous": null,
     "sha": null,
     "status": null
+   },
+   "merged_not_live": {
+    "commits": null,
+    "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "live": null,
+    "prs": null,
+    "reason": "unread",
+    "state": "unknown"
    },
    "ok": false,
    "pc_checkout": {
@@ -233,6 +259,7 @@
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "HEALTHY"
    },
+   "merged_not_live": null,
    "ok": false,
    "pc_checkout": {
     "clean": true,
@@ -276,6 +303,14 @@
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "HEALTHY"
    },
+   "merged_not_live": {
+    "commits": null,
+    "github_main": null,
+    "live": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "prs": null,
+    "reason": "unread",
+    "state": "unknown"
+   },
    "ok": false,
    "pc_checkout": {
     "clean": true,
@@ -310,6 +345,7 @@
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "HEALTHY"
    },
+   "merged_not_live": null,
    "ok": true,
    "pc_checkout": {
     "clean": true,
@@ -346,6 +382,7 @@
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "HEALTHY"
    },
+   "merged_not_live": null,
    "ok": true,
    "pc_checkout": {
     "clean": true,
@@ -380,6 +417,7 @@
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "HEALTHY"
    },
+   "merged_not_live": null,
    "ok": true,
    "pc_checkout": {
     "clean": true,
@@ -418,6 +456,7 @@
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "HEALTHY"
    },
+   "merged_not_live": null,
    "ok": true,
    "pc_checkout": {
     "clean": true,
@@ -462,6 +501,7 @@
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "HEALTHY"
    },
+   "merged_not_live": null,
    "ok": false,
    "pc_checkout": {
     "clean": true,
@@ -504,6 +544,14 @@
     "previous": null,
     "sha": null,
     "status": null
+   },
+   "merged_not_live": {
+    "commits": null,
+    "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "live": null,
+    "prs": null,
+    "reason": "unread",
+    "state": "unknown"
    },
    "ok": false,
    "pc_checkout": {
@@ -548,6 +596,14 @@
     "sha": null,
     "status": null
    },
+   "merged_not_live": {
+    "commits": null,
+    "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "live": null,
+    "prs": null,
+    "reason": "unread",
+    "state": "unknown"
+   },
    "ok": false,
    "pc_checkout": {
     "clean": true,
@@ -584,6 +640,7 @@
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "HEALTHY"
    },
+   "merged_not_live": null,
    "ok": true,
    "pc_checkout": {
     "clean": true,
@@ -623,6 +680,7 @@
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "HEALTHY"
    },
+   "merged_not_live": null,
    "ok": true,
    "pc_checkout": {
     "clean": true,
@@ -668,6 +726,14 @@
     "sha": null,
     "status": null
    },
+   "merged_not_live": {
+    "commits": null,
+    "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "live": null,
+    "prs": null,
+    "reason": "unread",
+    "state": "unknown"
+   },
    "ok": false,
    "pc_checkout": {
     "clean": true,
@@ -702,6 +768,7 @@
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "HEALTHY"
    },
+   "merged_not_live": null,
    "ok": true,
    "pc_checkout": {
     "clean": true,
@@ -740,6 +807,7 @@
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "HEALTHY"
    },
+   "merged_not_live": null,
    "ok": true,
    "pc_checkout": {
     "clean": true,
@@ -777,6 +845,7 @@
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "ROLLED_BACK"
    },
+   "merged_not_live": null,
    "ok": true,
    "pc_checkout": {
     "clean": true,
@@ -810,6 +879,14 @@
     "previous": "cccccccccccccccccccccccccccccccccccccccc",
     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "status": "HEALTHY"
+   },
+   "merged_not_live": {
+    "commits": null,
+    "github_main": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "live": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "prs": null,
+    "reason": "log_failed",
+    "state": "unknown"
    },
    "ok": true,
    "pc_checkout": {
@@ -859,6 +936,14 @@
     "status": "live"
    },
    "local_checkout_clean": true,
+   "merged_not_live": {
+    "commits": null,
+    "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "live": "cccccccccccccccccccccccccccccccccccccccc",
+    "prs": null,
+    "reason": "log_failed",
+    "state": "unknown"
+   },
    "ok": true,
    "ready": false,
    "source": "deploy_state pi-hub",
@@ -892,6 +977,7 @@
     "status": "live"
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": true,
    "ready": true,
    "source": "deploy_state pi-hub",
@@ -934,6 +1020,7 @@
     "status": null
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": false,
    "ready": false,
    "source": "deploy_state pi-hub",
@@ -985,6 +1072,7 @@
     "status": "live"
    },
    "local_checkout_clean": false,
+   "merged_not_live": null,
    "ok": true,
    "ready": true,
    "source": "deploy_state pi-hub",
@@ -1024,6 +1112,7 @@
     "status": "live"
    },
    "local_checkout_clean": false,
+   "merged_not_live": null,
    "ok": true,
    "ready": true,
    "source": "deploy_state pi-hub",
@@ -1069,6 +1158,7 @@
     "status": "live"
    },
    "local_checkout_clean": null,
+   "merged_not_live": null,
    "ok": false,
    "ready": false,
    "source": "deploy_state pi-hub",
@@ -1107,6 +1197,7 @@
     "status": "live"
    },
    "local_checkout_clean": false,
+   "merged_not_live": null,
    "ok": true,
    "ready": true,
    "source": "deploy_state pi-hub",
@@ -1143,6 +1234,7 @@
     "status": "live"
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": true,
    "ready": true,
    "source": "deploy_state pi-hub",
@@ -1178,6 +1270,7 @@
     "status": "live"
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": true,
    "ready": true,
    "source": "deploy_state pi-hub",
@@ -1218,6 +1311,14 @@
     "status": "live"
    },
    "local_checkout_clean": true,
+   "merged_not_live": {
+    "commits": null,
+    "github_main": null,
+    "live": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "prs": null,
+    "reason": "unread",
+    "state": "unknown"
+   },
    "ok": false,
    "ready": false,
    "source": "deploy_state pi-hub",
@@ -1260,6 +1361,7 @@
     "status": null
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": false,
    "ready": false,
    "source": "deploy_state pi-hub",
@@ -1293,6 +1395,7 @@
     "status": "live"
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": true,
    "ready": true,
    "source": "deploy_state pi-hub",
@@ -1329,6 +1432,7 @@
     "status": "live"
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": true,
    "ready": false,
    "source": "deploy_state pi-hub",
@@ -1364,6 +1468,7 @@
     "status": "live"
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": true,
    "ready": true,
    "source": "deploy_state pi-hub",
@@ -1399,6 +1504,7 @@
     "status": "live"
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": true,
    "ready": false,
    "source": "deploy_state pi-hub",
@@ -1430,6 +1536,14 @@
     "status": "live"
    },
    "local_checkout_clean": true,
+   "merged_not_live": {
+    "commits": null,
+    "github_main": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "live": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "prs": null,
+    "reason": "log_failed",
+    "state": "unknown"
+   },
    "ok": true,
    "ready": true,
    "source": "deploy_state pi-hub",
@@ -1463,6 +1577,7 @@
     "status": "live"
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": true,
    "ready": false,
    "source": "deploy_state pi-hub",
@@ -1498,6 +1613,7 @@
     "status": null
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": true,
    "ready": false,
    "source": "deploy_state pi-hub",
@@ -1531,6 +1647,7 @@
     "status": "live"
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": true,
    "ready": true,
    "source": "deploy_state pi-hub",
@@ -1573,6 +1690,14 @@
     "status": null
    },
    "local_checkout_clean": true,
+   "merged_not_live": {
+    "commits": null,
+    "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "live": null,
+    "prs": null,
+    "reason": "unread",
+    "state": "unknown"
+   },
    "ok": false,
    "ready": false,
    "source": "deploy_state pi-hub",
@@ -1613,6 +1738,14 @@
     "status": null
    },
    "local_checkout_clean": true,
+   "merged_not_live": {
+    "commits": null,
+    "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "live": null,
+    "prs": null,
+    "reason": "unread",
+    "state": "unknown"
+   },
    "ok": false,
    "ready": false,
    "source": "deploy_state pi-hub",
@@ -1646,6 +1779,7 @@
     "status": "failed"
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": true,
    "ready": false,
    "source": "deploy_state pi-hub",
@@ -1682,6 +1816,7 @@
     "status": "live"
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": true,
    "ready": false,
    "source": "deploy_state pi-hub",
@@ -1718,6 +1853,7 @@
     "status": "live"
    },
    "local_checkout_clean": true,
+   "merged_not_live": null,
    "ok": true,
    "ready": false,
    "source": "deploy_state pi-hub",
@@ -1746,6 +1882,7 @@
      "status": "HEALTHY"
     },
     "live_is": "verification: read from the target itself and checked against record",
+    "merged_not_live": null,
     "ok": true,
     "pc_checkout": {
      "clean": true,
@@ -1793,6 +1930,7 @@
     },
     "live_is": "verification: read from the target itself and checked against record",
     "local_checkout_clean": true,
+    "merged_not_live": null,
     "ok": true,
     "ready": true,
     "record": null,
@@ -1829,6 +1967,7 @@
     },
     "live_is": "verification: read from the target itself and checked against record",
     "local_checkout_clean": true,
+    "merged_not_live": null,
     "ok": true,
     "ready": true,
     "record": {
@@ -1839,6 +1978,7 @@
      "last": {
       "at": "<time>",
       "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "evidence": null,
       "message": "Tests passed.",
       "result": "deployed"
      },
@@ -1887,6 +2027,14 @@
     },
     "live_is": "verification: read from the target itself and checked against record",
     "local_checkout_clean": true,
+    "merged_not_live": {
+     "commits": null,
+     "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "live": "cccccccccc",
+     "prs": null,
+     "reason": "release_not_local",
+     "state": "unknown"
+    },
     "ok": true,
     "ready": false,
     "record": {
@@ -1897,6 +2045,7 @@
      "last": {
       "at": "<time>",
       "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "evidence": null,
       "message": "Tests passed.",
       "result": "deployed"
      },
@@ -1942,6 +2091,7 @@
     },
     "live_is": "verification: read from the target itself and checked against record",
     "local_checkout_clean": true,
+    "merged_not_live": null,
     "ok": true,
     "ready": true,
     "record": null,
@@ -2109,7 +2259,7 @@
      "read_only_hint": true,
      "title": null
     },
-    "description": "What is live where: Pi Hub's release:<target> records, the canonical deployment state that each target's\n        own deploy writes (pi-hub, localai, firmware, netmon, mac-watch, x2d-bridge-mac). Each has its state (live,\n        behind, ahead, unknown, drifted), commit, the last deploy's result and message, and the latest verification by\n        a probe. Read this first; deploy_state's live readings only verify it.",
+    "description": "What is live where: Pi Hub's release:<target> records, the canonical deployment state that each target's\n        own deploy writes (pi-hub, localai, firmware, netmon, mac-watch, x2d-bridge-mac). Each has its state (live,\n        behind, ahead, unknown, drifted), commit, the last deploy's result and message, and the latest verification by\n        a probe. A failed Pi Hub release's last.evidence says why: the stage, exit code, failing tests (null with a\n        reason when not known), a redacted log tail and whether the rollback worked; state unknown means Pi Hub\n        couldn't read it. Read this first; deploy_state's live readings only verify it.",
     "input": {
      "properties": {},
      "title": "releasesArguments",

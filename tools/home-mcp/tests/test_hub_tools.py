@@ -392,3 +392,112 @@ async def test_deploy_state_without_a_record_or_the_hub_says_so():
     assert d["record"] is None and "Pi Hub has no release:localai record" in d["warnings"]
     d = await data(build_server(serve(status={"/api/records": 503}), runner=FakeHosts()), "deploy_state", {"target": "localai"})
     assert d["record"] is None and any("couldn't read Pi Hub's release:localai record" in w for w in d["warnings"])
+
+
+# A failed Pi release's evidence (deploy/pi-hub-release writes it; Pi Hub reads it into last.evidence). Evidence that
+# can't be read is "unknown" with its reason; failing tests are names or null with a reason, never an empty list.
+READ = {"state": "read", "file": "pi-hub-bbbbbbbbbb-1.json", "sha256": "f" * 64, "sha": "b" * 40, "stage": "tests",
+        "exit_code": 1, "failing_tests": ["tests/test_a.py::test_one"], "failing_tests_total": 1,
+        "log_tail": "FAILED tests/test_a.py::test_one", "rollback": {"attempted": False, "ok": None},
+        "timings": {"python_s": 400}}
+
+
+def _failed_release(evidence, mechanism="pi-hub-release", result="failed"):
+    last = {"commit": "b" * 40, "result": result, "at": NOW - 30, "message": "Tests failed; nothing changed."}
+    if evidence is not ...:
+        last["evidence"] = evidence
+    rec = {"id": "release:pi-hub", "state": "live", "severity": "attention", "source": mechanism, "stale": False,
+           "as_of": NOW, "headline": "Pi Hub deploy failed: aaaaaaa is still running", "disagree": "",
+           "detail": {"target": "pi-hub", "commit": "a" * 40, "mechanism": mechanism, "last": last}}
+    return serve({**FIXTURES, "/api/records": {"as_of": NOW, "events": [], "records": [rec]}})
+
+
+async def _evidence(evidence, **kw):
+    d = await data(build_server(_failed_release(evidence, **kw)), "releases")
+    assert d["ok"] is True
+    return d["releases"][0]["last"]["evidence"]
+
+
+async def test_releases_carries_the_failure_evidence():
+    ev = await _evidence(READ)
+    assert (ev["state"], ev["stage"], ev["exit_code"], ev["failing_tests"]) == ("read", "tests", 1, ["tests/test_a.py::test_one"])
+    assert ev["log_tail"].startswith("FAILED") and ev["file"] == READ["file"] and ev["rollback"]["attempted"] is False
+
+
+async def test_failing_tests_not_known_stay_null_with_their_reason():
+    ev = await _evidence({**READ, "failing_tests": None, "failing_tests_total": None,
+                          "failing_tests_reason": "the log names no failing test (exit 1)"})
+    assert ev["state"] == "read" and ev["failing_tests"] is None and ev["failing_tests_reason"].startswith("the log")
+
+
+async def test_evidence_pi_hub_could_not_read_is_unknown_with_its_reason():
+    ev = await _evidence({"state": "unknown", "file": READ["file"], "sha256": READ["sha256"],
+                          "reason": "the evidence file isn't valid JSON"})
+    assert ev == {"state": "unknown", "reason": "the evidence file isn't valid JSON", "file": READ["file"]}
+
+
+@pytest.mark.parametrize("evidence", [
+    "not an object",
+    {"state": "weird"},
+    {**READ, "failing_tests": []},  # an empty list would read as "none failed"
+    {**READ, "failing_tests": "tests/test_a.py::test_one"},
+    {**READ, "failing_tests": None},  # null with no reason
+    {"state": "unknown"},
+])
+async def test_a_malformed_evidence_record_is_unknown_never_empty(evidence):
+    ev = await _evidence(evidence)
+    assert ev["state"] == "unknown" and ev["reason"] and "failing_tests" not in ev
+
+
+async def test_a_failed_pi_release_without_evidence_says_so():
+    ev = await _evidence(...)
+    assert ev["state"] == "missing" and ev["reason"]
+
+
+async def test_a_deployed_release_or_another_mechanism_has_no_evidence():
+    assert await _evidence(..., result="deployed") is None
+    assert await _evidence(..., mechanism="safe-deploy") is None
+
+
+LAB_MAIN = {"state": "unknown", "reason": "fetch_failed", "github_main": "b" * 40, "live": "a" * 40,
+            "behind": {"commits": 3, "prs": [12, 13], "prs_more": 0}, "fetched_at": NOW - 900, "error": "timeout"}
+
+
+def _fixtures_with_lab(main):
+    lab = {"id": "release:print-lab", "state": "unknown", "severity": "info", "source": "lab-pull", "stale": False,
+           "as_of": NOW, "headline": "aaaaaaa is running; whether it is GitHub main's latest isn't known",
+           "disagree": "", "detail": {"target": "print-lab", "label": "Print lab", "commit": "a" * 40,
+                                      "mechanism": "lab-pull", "deployed_at": NOW - 3600, "main": main}}
+    recs = [*FIXTURES["/api/records"]["records"], lab]
+    return {**FIXTURES, "/api/records": {**FIXTURES["/api/records"], "records": recs}}
+
+
+async def test_releases_carry_where_a_checkout_stands_against_github_main():
+    d = await data(build_server(serve(_fixtures_with_lab(LAB_MAIN))), "releases")
+    lab = next(r for r in d["releases"] if r["target"] == "print-lab")
+    assert lab["state"] == "unknown", "an unknown main is never reported as live"
+    assert lab["main"] == {**LAB_MAIN, "fetched_at": hub.iso(NOW - 900)}
+    assert "main" not in d["releases"][0], "a target that doesn't report main has none"
+
+
+async def test_a_release_main_that_isnt_an_object_is_left_out():
+    d = await data(build_server(serve(_fixtures_with_lab("behind"))), "releases")
+    assert "main" not in next(r for r in d["releases"] if r["target"] == "print-lab")
+
+
+async def test_releases_carry_the_named_times_and_drift_state():
+    fx = _fixtures_with_lab(LAB_MAIN)
+    lab = fx["/api/records"]["records"][-1]
+    lab["detail"] = {**lab["detail"], "deployed_sha": "a" * 40, "observed_at": NOW - 60, "reported_at": NOW - 55,
+                     "upstream_sha": "b" * 40, "upstream_checked_at": NOW - 900, "upstream_behind": 4,
+                     "verified_at": None, "drift_state": "unknown", "drift_reason": "fetch_failed"}
+    d = await data(build_server(serve(fx)), "releases")
+    r = next(x for x in d["releases"] if x["target"] == "print-lab")
+    assert {k: r[k] for k in ("deployed_sha", "deployed_at", "observed_at", "reported_at", "upstream_sha",
+                              "upstream_checked_at", "upstream_behind", "verified_at", "drift_state",
+                              "drift_reason")} == {
+        "deployed_sha": "a" * 40, "deployed_at": hub.iso(NOW - 3600), "observed_at": hub.iso(NOW - 60),
+        "reported_at": hub.iso(NOW - 55), "upstream_sha": "b" * 40, "upstream_checked_at": hub.iso(NOW - 900),
+        "upstream_behind": 4, "verified_at": None, "drift_state": "unknown", "drift_reason": "fetch_failed"}
+    assert r["commit"] == "a" * 40 and r["main"]["state"] == "unknown", "the old names stay"
+    assert "drift_state" not in d["releases"][0], "a record from a hub without them reads as before"
