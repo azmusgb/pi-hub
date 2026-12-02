@@ -21,6 +21,30 @@ SERVICES = {"plexmediaserver": "Plex", "homebridge": "Homebridge", "pi-hub": "Pi
             "caddy": "Front gate"}
 
 
+# The OctoEverywhere camera override (deploy/octoeverywhere) is an opt-in patch to a third-party file; a connector update removes it.
+CAMERA_DROPIN = "/etc/systemd/system/octoeverywhere-bambu.service.d/local-camera.conf"
+CAMERA_PATCH_CHECK = "/home/bjrmc/oe-camera-patch/apply-local-camera.sh"
+
+
+def camera_override(dropin=CAMERA_DROPIN, script=CAMERA_PATCH_CHECK):
+    """None when the owner has not opted in. Otherwise (ok, detail): ok only while the connector file is the patched one.
+    A check that cannot run is a failure, never a pass."""
+    try:
+        with open(dropin) as f:
+            if "OCTO_BAMBU_CAMERA_OVERRIDE=on" not in f.read():
+                return None
+    except OSError:
+        return None
+    try:
+        r = subprocess.run([script, "--check"], capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, f"could not run the patch check ({type(e).__name__})"
+    if r.returncode == 0:
+        return True, "applied"
+    state = (r.stdout.strip().splitlines() or ["unknown"])[0]
+    return False, f"connector file is '{state}', not patched: the camera runs its own transcoder"
+
+
 def fetch(path, timeout=20):
     t = time.time()
     try:
@@ -88,6 +112,9 @@ def main(gate=False):
         add("Paperless backed up from the PC", hours < 50, f"{hours:.0f} h ago")
     except (OSError, ValueError, KeyError, TypeError):
         add("Paperless backed up from the PC", False, "never")
+    cam = camera_override()
+    if cam is not None:
+        add("Camera override applied", cam[0], cam[1])
     with open("/sys/class/thermal/thermal_zone0/temp") as f:
         temp = int(f.read()) / 1000
     add("Temperature", temp < 80, f"{temp:.0f} °C")
