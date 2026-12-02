@@ -108,8 +108,9 @@ function refocus(hd, spot) {
 // scroll back by what they grew is made that much taller than the window (the shell's own minimum height would swallow
 // room added inside Home). Leaving the ruler (a mouse or focus going, or a press elsewhere: a tap that doesn't focus) gives
 // the words their own height back (A41 D1: no gap of empty lines) and scrolls by what that moved the reader's mark: the
-// control focus went to, what was pressed, else the ruler. Where the page can't scroll up that far the words keep their
-// room. The page's room is trimmed to its window, so it doesn't drop back. Both go whole when the window's width changes
+// control focus went to, what was pressed, what the mouse went to (else what is under it), else the ruler. The page keeps
+// its window's height through the shrink, so at its end the browser doesn't clamp the scroll and move that mark. Where the
+// page can't scroll up that far the words keep their room. After, the page's room is trimmed to its window. Both go whole when the window's width changes
 // (a turned tablet: px measured for the old width) or Home is left. A height-only resize is a phone's toolbar.
 function keepRoom(hd, change) {
   const was = hd.detail.getBoundingClientRect().height;
@@ -123,6 +124,7 @@ function leaveRuler(hd, to) {
   const held = hd.detail.style.minHeight, page = document.documentElement;
   const mark = to?.getBoundingClientRect && to !== document.body && to !== page && to.isConnected && !hd.plot.contains(to) ? to : hd.plot;
   if (held) {
+    page.style.minHeight = `${window.scrollY + page.clientHeight}px`;
     const top = mark.getBoundingClientRect().top;
     holdPlace(() => { hd.detail.style.minHeight = ""; }, () => {
       const by = mark.getBoundingClientRect().top - top;
@@ -138,7 +140,7 @@ function letRoomGo(hd) {
   hd.plot.addEventListener("pointerleave", (e) => {
     if (e.pointerType === "touch") return;
     mouseIn = false;
-    if (!hd.plot.contains(document.activeElement)) leaveRuler(hd, null);
+    if (!hd.plot.contains(document.activeElement)) leaveRuler(hd, e.relatedTarget || document.elementFromPoint?.(e.clientX, e.clientY));
   });
   hd.plot.addEventListener("focusout", (e) => { if (!mouseIn && !hd.plot.contains(e.relatedTarget)) leaveRuler(hd, e.relatedTarget); });
   const pressed = (e) => { if (!hd.plot.contains(e.target)) leaveRuler(hd, e.target); };

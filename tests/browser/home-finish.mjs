@@ -295,13 +295,17 @@ for (const [name, build, width, height] of [['long_mark', FIXTURES.long_mark, 10
   await ctx.close();
 }
 
-// Leaving after a long name (review of 1ad7a80, A41 D1): the longest-worded mark, then the shortest, then out of the
-// ruler, by keyboard (to the first mark, then Shift+Tab) and by mouse (to the page's head). The words go back to their own lines (no gap of
-// empty lines above the ruler) and what the reader went to (the control focus reached, or the ruler the mouse left)
-// moves 0 px. Only where the page can't scroll up by what they give back may the words keep their room.
+// Leaving after a long name (reviews of 1ad7a80 and 222a229, A41 D1 and D3): the longest-worded mark, then the shortest,
+// then out of the ruler: by keyboard (to the first mark, then Shift+Tab; on a phone also with the page at its end, where
+// a shorter page used to clamp the scroll), and by mouse, up to the Today heading and down to All systems. The words go
+// back to their own lines (no gap of empty lines above the ruler) and what the reader went to (the control focus reached,
+// or what the pointer went to) moves 0 px. Only where the page can't scroll up by what they give back may the words keep
+// their room. What the reader goes to must be in view first, so the browser has no reason of its own to scroll.
+const LEAVE_TO = { 'mouse-up': '#hd-day-h', 'mouse-down': '.hd-rest__all > summary' };
 for (const width of [320, 390, 1024]) {
-  for (const how of ['keyboard', 'mouse']) {
-    const height = width < 700 ? 844 : 900;
+  for (const how of ['keyboard', 'keyboard-end', 'mouse-up', 'mouse-down']) {
+    if (how === 'keyboard-end' && width > 700) continue;  // the clamp is a phone's: a page that ends under the ruler
+    const height = width < 700 ? 844 : 900, mouse = how.startsWith('mouse');
     const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: 'light', serviceWorkers: 'block' });
     const page = await ctx.newPage();
     const bad = (m) => problems.push(`leaving Today after a long name (busy_long ${width}x${height}, ${how}): ${m}`);
@@ -315,33 +319,57 @@ for (const width of [320, 390, 1024]) {
       return [order[0], order[order.length - 1]];
     });
     for (const i of ends) {
-      if (how === 'keyboard') await page.evaluate((i) => document.querySelectorAll('.hd-ruler__hit')[i].focus(), i);
+      if (!mouse) await page.evaluate((i) => document.querySelectorAll('.hd-ruler__hit')[i].focus(), i);
       else {
-        const at = await page.evaluate((i) => { const h = document.querySelectorAll('.hd-ruler__hit')[i]; scrollTo(0, scrollY + h.getBoundingClientRect().top - innerHeight / 2); const r = h.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, i);
+        // The mark a third of the way down for leaving downward, two thirds for upward: what the pointer goes to is in view.
+        const at = await page.evaluate(([i, f]) => { const h = document.querySelectorAll('.hd-ruler__hit')[i]; scrollTo(0, scrollY + h.getBoundingClientRect().top - innerHeight * f); const r = h.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, [i, how === 'mouse-up' ? 2 / 3 : 1 / 3]);
         await frames(page);
         await page.mouse.move(at.x, at.y);
       }
       await frames(page);
     }
     const lines = () => { const d = document.querySelector('.hd-day__detail'); return Math.round(d.getBoundingClientRect().height / parseFloat(getComputedStyle(d).lineHeight)); };
-    const before = await page.evaluate(([src]) => ({ lines: eval(src)(),
-      ruler: document.querySelector('.hd-ruler').getBoundingClientRect().top }), [lines.toString()]);
-    if (how === 'keyboard') { await page.locator('.hd-ruler__hit').first().focus(); await frames(page); }
-    const tops = await page.evaluate(() => [...document.querySelectorAll('a[href], button, summary, textarea, [tabindex="0"]')].map((e) => e.getBoundingClientRect().top));
-    if (how === 'keyboard') await page.keyboard.press('Shift+Tab');
-    else await page.mouse.move(2, 2);
+    const heldLines = await page.evaluate(([src]) => eval(src)(), [lines.toString()]);
+    if (!mouse) { await page.locator('.hd-ruler__hit').first().focus(); await frames(page); }
+    if (how === 'keyboard-end') {
+      // The page's end; then up just enough that the control Shift+Tab reaches clears the head's scroll padding (else the
+      // browser scrolls it out from under the head itself), and still less than the words give back.
+      const room = await page.evaluate((q) => {
+        scrollTo(0, document.documentElement.scrollHeight);
+        const all = [...document.querySelectorAll(q)].filter((e) => e.checkVisibility() && e.tabIndex >= 0);  // not a link in a closed disclosure
+        const prev = all[all.indexOf(document.querySelector('.hd-ruler__hit')) - 1];
+        const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0, under = pad + 1 - prev.getBoundingClientRect().top;
+        if (under > 0) scrollBy(0, -under);
+        return Math.max(0, under);
+      }, 'a[href], button, summary, textarea, [tabindex="0"]');
+      await frames(page);
+      const giveBack = await page.evaluate(() => { const d = document.querySelector('.hd-day__detail'), h = d.getBoundingClientRect().height, m = d.style.minHeight; d.style.minHeight = ''; const own = d.getBoundingClientRect().height; d.style.minHeight = m; return h - own; });
+      if (room >= giveBack) bad(`the page had to come ${Math.round(room)} px up from its end, more than the words give back (${Math.round(giveBack)}): the end is not tested`);
+    }
+    const focusables = 'a[href], button, summary, textarea, [tabindex="0"]';
+    const tops = await page.evaluate((q) => [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect().top), focusables);
+    let target = null;
+    if (mouse) {
+      target = await page.evaluate((sel) => { const e = document.querySelector(sel); const r = e?.getBoundingClientRect(); return r && { x: r.left + Math.min(r.width / 2, 40), y: r.top + r.height / 2, top: r.top }; }, LEAVE_TO[how]);
+      if (!target || target.y < 0 || target.y > height) { bad(`${LEAVE_TO[how]} is not in view (${JSON.stringify(target)}), so leaving to it is not tested`); await ctx.close(); continue; }
+      await page.mouse.move(target.x, target.y);
+    } else await page.keyboard.press('Shift+Tab');
     await frames(page);
-    const after = await page.evaluate(([src]) => {
+    const after = await page.evaluate(([src, q, sel]) => {
       const d = document.querySelector('.hd-day__detail'), held = d.style.minHeight;
       d.style.minHeight = ''; const own = eval(src)(); d.style.minHeight = held;
-      const all = [...document.querySelectorAll('a[href], button, summary, textarea, [tabindex="0"]')], el = document.activeElement;
-      return { lines: eval(src)(), own, held, y: scrollY, i: all.indexOf(el), top: el.getBoundingClientRect().top, what: el.tagName.toLowerCase(), inRuler: !!el.closest('.hd-day__plot'), ruler: document.querySelector('.hd-ruler').getBoundingClientRect().top };
-    }, [lines.toString()]);
-    if (how === 'keyboard' && (after.i < 0 || after.inRuler)) { bad(`Shift+Tab from the first mark left focus on ${after.what}${after.inRuler ? ' in the ruler' : ''}`); await ctx.close(); continue; }
-    const moved = how === 'keyboard' ? after.top - tops[after.i] : after.ruler - before.ruler;
-    if (before.lines <= after.own) bad(`the short mark's words took ${before.lines} lines while held, no more than their own ${after.own}: nothing was tested`);
-    if (Math.abs(moved) > 0.5) bad(`${how === 'keyboard' ? `the ${after.what} focus reached` : 'the ruler'} moved ${moved.toFixed(1)} px`);
-    if (after.lines !== after.own && after.y >= (before.lines - after.own) * 30) bad(`the words kept ${after.lines} lines, not their own ${after.own}, on a page scrolled ${after.y} px`);
+      const all = [...document.querySelectorAll(q)], el = sel ? document.querySelector(sel) : document.activeElement;
+      return { lines: eval(src)(), own, y: scrollY, i: all.indexOf(el), top: el.getBoundingClientRect().top, what: `${el.tagName.toLowerCase()} ${el.textContent.trim().slice(0, 24)}`, inRuler: !!el.closest('.hd-day__plot') };
+    }, [lines.toString(), focusables, LEAVE_TO[how] || null]);
+    if (!mouse && (after.i < 0 || after.inRuler)) { bad(`Shift+Tab from the first mark left focus on ${after.what}${after.inRuler ? ' in the ruler' : ''}`); await ctx.close(); continue; }
+    const was = mouse ? target.top : tops[after.i];
+    const padTop = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0);
+    if (!mouse && (was < padTop || was > height)) bad(`${after.what} was out of view (top ${Math.round(was)}), so this did not test it`);
+    const moved = after.top - was;
+    if (heldLines <= after.own) bad(`the short mark's words took ${heldLines} lines while held, no more than their own ${after.own}: nothing was tested`);
+    if (Math.abs(moved) > 0.5) bad(`${after.what} moved ${moved.toFixed(1)} px (${Math.round(was)} to ${Math.round(after.top)}, scrollY ${after.y})`);
+    if (after.lines !== after.own && after.y >= (heldLines - after.own) * 30) bad(`the words kept ${after.lines} lines, not their own ${after.own}, on a page scrolled ${after.y} px`);
+    if (process.env.HOME_FINISH_SHOW_LEAVE) console.log(`leave ${width} ${how}: ${after.what} ${moved.toFixed(1)} px, words ${heldLines} -> ${after.lines} (own ${after.own}), scrollY ${after.y}`);
     pointed++;
     await ctx.close();
   }
