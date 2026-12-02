@@ -1,0 +1,82 @@
+# Release validation evidence: portable tests off the Pi
+
+Date: 2026-12-01 · Status: proposed; the verifier ships in shadow mode only. Enforcement needs the owner's "enable" after the
+review in the last section. Type: deploy mechanism (R3). Reuses `tests/gates.sh`, `tests/helpers/gates_plan.mjs`, the release
+runner `deploy/pi-hub-release` and the Pi's root-owned `/usr/local/lib/pi-hub/`. No new service, queue or server.
+
+## Why
+
+Measured 1 Dec 2026 on the last 12 live releases: python tests 348-457 s (3 workers) and JavaScript tests 90-115 s, on a tree
+of 11 MB / 749 files. The same suite takes about 100 s on the Mac with one process. Unpacking, switching and checks are not the
+cost. The Pi is simply 4-5 times slower, and it runs the camera at the same time.
+
+## What does not change
+
+The Pi still unpacks, runs the Pi-bound tests and the self-check, switches atomically, checks health, and rolls back. The full
+Pi run stays as the default and as the fallback, and `git push -o full-validation pi main` forces it (the push option is read by
+the Pi's `post-receive` hook, which `install.sh` writes, and handed to the runner as a second argument). Enforcement never lowers what is required; it moves where the portable half runs.
+
+## Trust model
+
+Anything in the pushed tree, and anything pushed to `refs/evidence/*`, is untrusted data. What is trusted lives outside the
+candidate and is root-owned on the Pi:
+
+| Trusted item | Where | Who can change it |
+|---|---|---|
+| Verifier and release runner | `/usr/local/lib/pi-hub/pi-hub-release-incoming` and `pi-hub-evidence` | Installed by the previous live release or `install.sh` |
+| Runner public keys | `/etc/pi-hub/validation/allowed_signers` (OpenSSH format, one principal per runner) | root, by hand, on the Pi |
+| Policy: repo, required suites, Pi-bound tests, runtime versions, maximum age | `/etc/pi-hub/validation/policy.json` | root, installed from the repo copy by `install.sh` |
+
+The running hook judges the candidate, so a candidate cannot change the rules that judge it. Evidence is a detached
+`ssh-keygen -Y sign` signature (namespace `pi-hub-validation`) over the exact bytes of the manifest. The private key never
+leaves the runner and is never in a repository, an environment variable or a log. Git is only the transport: a ref proves
+nothing, the signature does.
+
+## The manifest (schema 1)
+
+Written next to, never inside, the tree it describes: `refs/evidence/<commit>` holds one commit with `evidence.json` and
+`evidence.json.sig`.
+
+- `repo`, `commit`, `tree`, `clean` (true only when validated from `git archive <commit>` in an empty directory).
+- `policy` (id, version, sha256 of the policy file used), `runner` (id, platform, python, node, pytest, xdist versions).
+- `deps`: versions of the runtime packages the policy names (fastapi, starlette, uvicorn, pydantic, httpx, anyio, jinja2,
+  requests, cryptography, pillow) as installed in the runner's test environment.
+- `gates`: per required suite, `suite` id, `exit`, `seconds`, `counts` (passed, failed, skipped), and the skipped test files.
+- `started`, `finished` (UTC), `outcome`.
+
+## Verification (all must hold; any other result is "rejected" with the reasons listed)
+
+1. The signature verifies against `allowed_signers`, and the signer's principal equals `runner.id`.
+2. `repo` equals the policy's repo; `commit` equals the pushed commit; `tree` equals `git rev-parse <commit>^{tree}` computed
+   on the Pi (the manifest's claim is never used); `clean` is true.
+3. `policy.id`, `policy.version` and `policy.sha256` equal the installed policy's.
+4. Every suite the policy requires is present, `exit` is 0 and `failed` is 0. An unknown extra suite is ignored; a missing or
+   failed one rejects. A recorded failure is never read as permission to skip that test.
+5. `deps` equals the Pi's installed versions for each named package. A newer pydantic on the runner than on the Pi rejects.
+6. `finished` is not in the future and is within `max_age_s` of now; `finished` is not before `started`.
+7. Every Pi-bound test file the policy names still exists in the candidate.
+8. The candidate's diff from the live release touches none of: `deploy/pi-hub-release`, `deploy/pi-hub-evidence`,
+   `deploy/validation/`, `deploy/install.sh`, `deploy/*.service`, `deploy/*.timer`, `deploy/caddy/`, `hub/auth.py`,
+   `hub/gate.py`, `tests/gates.sh`, `tests/helpers/gates_plan.mjs`. Those changes always run the full Pi validation. Unknown
+   paths default to full validation.
+
+## What the Pi still runs when evidence is accepted (Stage 1)
+
+The Pi-bound tests: `tests/test_caddy_lock.py`, `tests/test_caddy_streaming.py`, `tests/test_deploy_key.py`,
+`tests/test_movies_mirror.py`, `tests/test_pi_lock.py`, `tests/test_stage3.py`, `tests/test_release.py` (they need Caddy with
+the DuckDNS module, GNU rsync 3, or Linux behaviour; 14 of them skip off the Pi). Then the existing steps: install, atomic
+switch, restart, health, `pi-hub-selfcheck.py --gate` (including the camera-override check). Nothing is skipped without
+equivalent target evidence. The Mac and Windows run x86 or arm64 and Python 3.12; the Pi is aarch64 and Python 3.13, so a
+runner's pass is not ARM proof. It is portable-logic proof, which the version check (5) and the Pi-bound set backstop.
+
+## Shadow mode (this PR)
+
+After the full Pi validation passes, the runner calls the verifier and prints and records `evidence: accepted` or
+`evidence: rejected (reasons)`. The release outcome never depends on it. A run of representative releases compares the
+verdicts; every discrepancy is investigated before enforcement.
+
+## Rollback
+
+Enforcement is one switch, `enforce` in `/etc/pi-hub/validation/policy.json`, default false. Setting it false, or deleting the
+policy file, restores today's full run on the next push, with no service restart. `-o full-validation` does it for one push.
+Removing the verifier call is a revert of the runner, which a release reinstalls atomically as it does today.

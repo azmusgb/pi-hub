@@ -1,0 +1,48 @@
+{
+  "id": "pi-hub-release-validation",
+  "version": 1,
+  "repo": "azmusgb/pi-hub",
+  "enforce": false,
+  "max_age_s": 259200,
+  "required_suites": [
+    "pytest:tests",
+    "node:tests/*.mjs"
+  ],
+  "pi_bound_tests": [
+    "tests/test_caddy_lock.py",
+    "tests/test_caddy_streaming.py",
+    "tests/test_deploy_key.py",
+    "tests/test_movies_mirror.py",
+    "tests/test_pi_lock.py",
+    "tests/test_stage3.py",
+    "tests/test_release.py"
+  ],
+  "runtime_packages": [
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "pydantic",
+    "httpx",
+    "anyio",
+    "jinja2",
+    "requests",
+    "cryptography",
+    "pillow",
+    "icalendar",
+    "qrcode",
+    "recurring-ical-events"
+  ],
+  "protected_paths": [
+    "deploy/pi-hub-release",
+    "deploy/pi-hub-evidence",
+    "deploy/validation/",
+    "deploy/install.sh",
+    "deploy/caddy/",
+    "deploy/*.service",
+    "deploy/*.timer",
+    "hub/auth.py",
+    "hub/gate.py",
+    "tests/gates.sh",
+    "tests/helpers/gates_plan.mjs"
+  ]
+}
