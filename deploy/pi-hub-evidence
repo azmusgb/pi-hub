@@ -322,49 +322,109 @@ def check(args, now, installed=None):
     return signer, reasons
 
 
-def verify_staged(gitdir, commit, directory):
-    """Every file the commit tracks is in `directory` with the commit's exact bytes (and executable bit). Extra files
-    (test output, caches) are counted, never ignored silently and never a failure: the tests write beside the tree."""
+MAX_STAGED_FILE = 64 * 1024 * 1024
+
+
+def read_nofollow(path, limit=MAX_STAGED_FILE):
+    """A regular file's bytes, refusing a symlink at the last component and anything that is not a regular file."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("not a regular file")
+        with os.fdopen(fd, "rb", closefd=False) as f:
+            data = f.read(limit + 1)
+        if len(data) > limit:
+            raise OSError("too large")
+        return data
+    finally:
+        os.close(fd)
+
+
+def verify_staged(gitdir, commit, directory, allowed_extra=()):
+    """The staged tree is exactly the commit: every tracked file has the commit's bytes, executable bit and type; a path
+    that is a symlink, FIFO, socket or device where the commit has a regular file fails; nothing the commit does not track
+    is present unless `allowed_extra` (fnmatch patterns from the policy, empty by default) names it. Extras are failures,
+    not counts: an extra .py, .pth, .so, script or caches file would be runtime content nobody validated. Nothing is
+    followed, nothing is opened before its type is known, and setuid, setgid, world-writable and hard-linked files fail."""
     try:
         listing = subprocess.run(["git", "--git-dir", gitdir, "ls-tree", "-r", "-z", commit], capture_output=True, timeout=60)
     except (OSError, subprocess.SubprocessError) as e:
         return False, f"could not list the commit: {type(e).__name__}"
     if listing.returncode != 0:
         return False, "could not list the commit"
-    tracked, bad = set(), []
+    tracked = {}
     for entry in listing.stdout.split(b"\0"):
         if not entry:
             continue
         meta, _, raw = entry.partition(b"\t")
         mode, kind, blob = meta.decode().split()
-        path = raw.decode("utf-8", "surrogateescape")
-        if kind != "blob":
+        if kind == "blob":
+            tracked[raw.decode("utf-8", "surrogateescape")] = (mode, blob)
+    found = {}  # relative path -> lstat result, for everything on disk; directories are walked, never followed
+    bad = []
+    stack = [""]
+    while stack:
+        rel = stack.pop()
+        try:
+            with os.scandir(os.path.join(directory, rel) if rel else directory) as it:
+                entries = list(it)
+        except OSError:
+            bad.append((rel or ".") + " (unreadable)")
             continue
-        tracked.add(path)
+        for e in entries:
+            path = os.path.join(rel, e.name) if rel else e.name
+            try:
+                st = e.stat(follow_symlinks=False)
+            except OSError:
+                bad.append(path + " (unreadable)")
+                continue
+            if stat.S_ISDIR(st.st_mode):
+                if st.st_mode & stat.S_IWOTH:
+                    bad.append(path + " (world-writable directory)")
+                stack.append(path)
+            elif stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode):
+                found[path] = st
+            else:
+                bad.append(path + " (special file)")
+    for path, (mode, blob) in sorted(tracked.items()):
+        st = found.get(path)
+        if st is None:
+            bad.append(path + " (missing)")
+            continue
         full = os.path.join(directory, path)
         try:
             if mode == "120000":
+                if not stat.S_ISLNK(st.st_mode):
+                    bad.append(path + " (type)")
+                    continue
                 data = os.readlink(full).encode("utf-8", "surrogateescape")
             else:
-                with open(full, "rb") as f:
-                    data = f.read()
-                if (mode == "100755") != bool(os.stat(full).st_mode & stat.S_IXUSR):
+                if not stat.S_ISREG(st.st_mode):
+                    bad.append(path + " (type)")
+                    continue
+                if st.st_nlink > 1:
+                    bad.append(path + " (hard link)")
+                    continue
+                if st.st_mode & (stat.S_ISUID | stat.S_ISGID | stat.S_IWOTH):
+                    bad.append(path + " (unsafe mode)")
+                    continue
+                if (mode == "100755") != bool(st.st_mode & stat.S_IXUSR):
                     bad.append(path + " (mode)")
                     continue
+                data = read_nofollow(full)
         except OSError:
-            bad.append(path + " (missing)")
+            bad.append(path + " (unreadable)")
             continue
         if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != blob:
             bad.append(path)
-    extra = 0
-    for root, dirs, files in os.walk(directory):
-        dirs[:] = [d for d in dirs if d not in ("__pycache__", ".pytest_cache", ".git")]
-        for name in files:
-            if os.path.relpath(os.path.join(root, name), directory) not in tracked:
-                extra += 1
+    extra = sorted(p for p in found if p not in tracked)
+    allowed = [p for p in extra if any(fnmatch.fnmatchcase(p, pat) for pat in allowed_extra)]
+    for p in extra:
+        if p not in allowed:
+            bad.append(p + " (not in the commit)")
     if bad:
-        return False, f"{len(bad)} staged file(s) differ from the commit: {', '.join(bad[:5])}"
-    return True, f"{len(tracked)} staged files match the commit ({extra} extra)"
+        return False, f"{len(bad)} staged problem(s): {', '.join(bad[:5])}" + (f" and {len(bad) - 5} more" if len(bad) > 5 else "")
+    return True, f"{len(tracked)} staged files match the commit ({len(allowed)} allowed extra)"
 
 
 def trust_file_problem(path, uid):
@@ -397,6 +457,7 @@ def main(argv=None):
     st = sub.add_parser("verify-staged")
     for a in ("gitdir", "commit", "dir"):
         st.add_argument("--" + a, required=True)
+    st.add_argument("--policy", help="the policy whose staged_allowed_extra patterns may name extra files (none by default)")
     m = sub.add_parser("make")
     for a in ("gitdir", "commit", "policy", "gates", "env", "runner", "key", "out", "started", "finished"):
         m.add_argument("--" + a, required=True)
@@ -410,7 +471,14 @@ def main(argv=None):
         if args.cmd == "collect":
             return collect(args)
         if args.cmd == "verify-staged":
-            ok, why = verify_staged(args.gitdir, args.commit, args.dir)
+            allowed = []
+            if args.policy:
+                try:
+                    allowed = [str(x) for x in json.load(open(args.policy)).get("staged_allowed_extra", [])]
+                except (OSError, ValueError, AttributeError):
+                    print("could not read the policy")
+                    return 1
+            ok, why = verify_staged(args.gitdir, args.commit, args.dir, allowed)
             print(why)
             return 0 if ok else 1
         if args.cmd == "gates":
