@@ -1,6 +1,6 @@
 # Amendment A21: forwarded notices close and don't repeat
 
-Date: 2026-11-09 · Status: **proposed** · Amends: A7's "grouped repeats" and the one-page plan's decision 5 (an alert and
+Date: 2026-11-09 · Status: **approved** (merged 9 Nov 2026, pi-hub #211) · Amends: A7's "grouped repeats" and the one-page plan's decision 5 (an alert and
 its recovery share a cause key) for notices that other systems post through `/api/notify/{source}` (migration step 5,
 D2). Does not change D1, D2 or D7, and does not change how a Pi Hub alert (heat, drive, Plex and so on) opens or closes.
 A plan follows only after the owner merges this.

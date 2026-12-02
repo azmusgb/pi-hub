@@ -1,6 +1,6 @@
 # Platform product architecture: one product from the approved designs (design)
 
-Date: 2026-11-01 · Status: decisions D1-D9 approved by the owner on 1 Nov 2026, with four amendments and a rewording of D4 (section 12).
+Date: 2026-11-01 · Status: decisions D1-D9 approved by the owner on 1 Nov 2026, amended by A1 to A42 (A24, a draft, is not in that list); see `## Amendments`.
 C1 (Backblaze B2) and D2's service (Healthchecks.io) approved the same day.
 **Baseline**: the authoritative platform architecture; implementation PRs follow it, and changes to it are
 amendments. Documentation only; no code, config or deploy changes.

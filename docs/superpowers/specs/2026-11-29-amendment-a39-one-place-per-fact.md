@@ -1,6 +1,6 @@
 # Amendment A39: Each reading and each ask has one page that draws it in full; the others show a line and a link
 
-Date: 2026-11-29 · Status: **proposed** (approved when the owner merges this PR; D1-D3 as recommended) · Amends:
+Date: 2026-11-29 · Status: **approved** (merged 29 Nov 2026, pi-hub #386; D1-D3 as recommended) · Amends:
 - **A7** (`2026-11-04-amendment-a7-one-page.md`): the page anatomy (one faceplate per page) is kept, but a faceplate for a
   reading is drawn on its own area's page only.
 - **A8** and baseline section 5.5 (Home is Today, Needs you, Systems): Home does not repeat the Workshop's faceplate.

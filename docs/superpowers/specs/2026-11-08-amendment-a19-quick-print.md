@@ -1,6 +1,6 @@
 # Amendment A19: Quick Print, an ordinary STL goes from the page to the X2D
 
-Date: 2026-11-08 · Status: **proposed** (approved when the owner merges this PR; Q13 settled by the owner on 8 Nov
+Date: 2026-11-08 · Status: **approved** (merged 8 Nov 2026, pi-hub #183; Q13 settled by the owner on 8 Nov
 2026) · Amends: A12 D1 (the named writes to Bambuddy), D2 and D3 (one new start action, and what it may start), and
 makes one exception to A16 P3 and P10 (a 3D library, for the Quick Print page only; A16's experiment preview is not
 changed). Does not amend A12b; its hold applies unchanged (Q9).

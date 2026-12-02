@@ -179,7 +179,7 @@ Then check the display still reaches Pi Hub (the Workshop display card on `/syst
 
 To test a backup without touching the running Pi, extract the `pki` folder into a temporary directory and compare `sha256sum` of `authorities/local/root.crt` and `root.key` with the live files. On 1 Nov 2026 this matched for the Pi archive and the PC copy, and the restored key matched the restored certificate.
 
-Application rollback does not restore SQLite data or undo schema migrations. The release mechanism does not guarantee recovery across power loss. A database restore drill and a schema migration strategy remain outstanding; use [the status checklist](status.md) to track them.
+Application rollback does not restore SQLite data or undo schema migrations. The release mechanism does not guarantee recovery across power loss. A database restore drill and a schema migration strategy remain outstanding; they are listed in the [archived status checklist](archive/status.md), which is no longer updated.
 
 ## Movie copy from the PC
 

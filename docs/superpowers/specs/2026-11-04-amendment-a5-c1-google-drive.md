@@ -1,6 +1,6 @@
 # Amendment A5: C1's off-site copy goes to Google Drive, not Backblaze B2
 
-Date: 2026-11-04 · Status: **proposed** (approved when the owner merges this PR; the HealthData choice below is already the owner's, 4 Nov 2026) · Amends: the platform baseline
+Date: 2026-11-04 · Status: **approved** (merged 4 Nov 2026, pi-hub #92; the HealthData choice below is already the owner's, 4 Nov 2026) · Amends: the platform baseline
 (`2026-11-01-platform-product-architecture-design.md`, section 12 C1, D2's `offsite-backup` check and section 10's
 "The Pi lost" row).
 

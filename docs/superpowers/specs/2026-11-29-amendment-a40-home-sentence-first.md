@@ -1,6 +1,6 @@
 # Amendment A40: Home opens with one sentence, then what needs you, then the day; healthy systems fold into one line
 
-Date: 2026-11-29 · Status: **proposed** (approved when the owner merges this PR; D1-D7 as recommended) · Amends:
+Date: 2026-11-29 · Status: **approved** (merged 30 Nov 2026, pi-hub #391; D1-D7 as recommended) · Amends:
 - **A8** (`2026-11-05-amendment-a8-home-dashboard.md`): D2 (Needs you beside the rack) and D3 (Systems is a rack) change;
   D1 (Today is the hero) is kept but narrowed to what the hub can date; D4 (readouts) is kept.
 - **A37** (the spoken readout): the sentence stays the page's `<h1>` and becomes its one large element.

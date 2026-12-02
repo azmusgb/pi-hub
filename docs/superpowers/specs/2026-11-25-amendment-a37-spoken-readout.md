@@ -1,6 +1,6 @@
 # Amendment A37: The page says its reading; Needs you and lists are rows on one grid
 
-Date: 2026-11-25 · Status: **proposed** (approved when the owner merges this PR) · Amends:
+Date: 2026-11-25 · Status: **approved** (merged 26 Nov 2026, pi-hub #344) · Amends:
 - **A7** (`2026-11-04-amendment-a7-one-page.md`): **P1** (the page anatomy's title and one-line purpose, and the
   faceplate's readout), **P2** as drawn (a Needs-you item is a box), **P3** (a row's lamp on the right).
 - **A8** (`2026-11-05-amendment-a8-home-dashboard.md`): **D3** (the rack's lamp on the left and its warn wash; each rack

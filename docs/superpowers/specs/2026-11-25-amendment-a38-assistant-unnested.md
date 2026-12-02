@@ -1,6 +1,6 @@
 # Amendment A38: The Assistant reads as one page; Pi Hub draws its navigation, the frame has no chrome
 
-Date: 2026-11-25 · Status: **proposed** (approved when the owner merges this PR; D1-D3 as recommended) · Amends:
+Date: 2026-11-25 · Status: **approved** (merged 26 Nov 2026, pi-hub #351; D1-D3 as recommended) · Amends:
 - **A4** (`2026-11-03-amendment-a4-assistant-in-shell.md`):
   - section 5.2, "Inside the Assistant, framed" (a4:50-52: Local AI's five pages "become a level-2 strip at the top
     of the frame");

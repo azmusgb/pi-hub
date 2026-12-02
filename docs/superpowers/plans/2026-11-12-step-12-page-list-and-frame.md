@@ -1,6 +1,6 @@
 # Step 12, One site: the page list and the shared frame. One list names every page, and the menu has five areas — Plan
 
-Date: 2026-11-12 · Status: **proposed** · Covers: baseline §11 step 12, amendment A22 brief 2
+Date: 2026-11-12 · Status: **approved** (plan merged 12 Nov 2026, pi-hub #235) · Covers: baseline §11 step 12, amendment A22 brief 2
 (`docs/superpowers/specs/2026-11-11-amendment-a22-one-site.md`, merged in #230 as 15d858d).
 
 **Goal:** a page's name, heading and address are written once, in the kit's `pages.json`, and Pi Hub's rail, phone

@@ -1,6 +1,6 @@
 # A38 step 1: every Assistant page opens at its own address — Plan
 
-Date: 2026-11-26. Status: **proposed** (approved when the owner merges this PR); nothing built.
+Date: 2026-11-26. Status: **approved** (plan merged 26 Nov 2026, pi-hub #354; whether it is built is not recorded here).
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Pi Hub: home hub and self-service, round 1 plan (20 Oct 2026)
 
-For the current checklist, see [status.md](status.md). This document preserves the original plan and delivery history.
+Archived. This document preserves the original plan and delivery history. For design and sequence, see the [baseline](../superpowers/specs/2026-11-01-platform-product-architecture-design.md); for what is live, the release records (System > Versions); for how things run, [operations](../operations.md).
 
 **Goal:** one place on the home network, on a phone, iPad or Mac, where anyone in the house can see what's going on and fix the usual problems themselves, without SSH or asking Claude.
 

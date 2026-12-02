@@ -1,6 +1,6 @@
 # A20 Room view richer controls: live adjust, quick looks, snapshots, viewing tools — Plan
 
-Date: 2026-11-08 · Status: **proposed** · Covers: amendment A20
+Date: 2026-11-08 · Status: **approved** (plan merged 8 Nov 2026, pi-hub #192) · Covers: amendment A20
 (`docs/superpowers/specs/2026-11-08-amendment-a20-room-camera-richer-controls.md`, merged in #191 as f85d593).
 
 **Goal:** the owner adjusts the Room view's light, colour and detail while looking at it, with no restart gap. They can

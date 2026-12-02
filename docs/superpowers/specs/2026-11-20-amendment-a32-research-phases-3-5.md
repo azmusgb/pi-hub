@@ -1,6 +1,6 @@
 # Amendment A32: research measurement, topics and chat reads: what shipped, and what is approved
 
-Date: 2026-11-20 · Status: **proposed** (approved when the owner merges this PR, decision by decision as marked) ·
+Date: 2026-11-20 · Status: **approved** (merged 21 Nov 2026, pi-hub #292, decision by decision as marked) ·
 Amends: A31 (its "Not decided here" list and D4.3, D8) · Builds on: baseline 10 (a failed read is never shown as empty),
 A28 D5 (stored text is data), A30 (chat control; phase 5 waits on it), A31 · Spec: LocalAI
 `docs/superpowers/specs/2026-11-19-knowledge-loop-design.md`, sections 3.8, 4 to 6 and 11 (section 11 is LocalAI #601).

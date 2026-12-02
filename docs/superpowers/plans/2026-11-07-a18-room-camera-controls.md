@@ -1,6 +1,6 @@
 # A18 Room view camera controls: set from the page — Plan
 
-Date: 2026-11-07 · Status: **proposed** · Covers: amendment A18
+Date: 2026-11-07 · Status: **approved** (plan merged 8 Nov 2026, pi-hub #179) · Covers: amendment A18
 (`docs/superpowers/specs/2026-11-07-amendment-a18-room-camera-controls.md`, merged in #178 as 8bdbd05).
 
 **Goal:** the owner adjusts the Room view's camera from Workshop › Printer, without SSH or a restart. That covers turn,

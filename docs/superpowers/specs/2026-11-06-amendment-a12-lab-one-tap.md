@@ -1,6 +1,6 @@
 # Amendment A12: Pi Hub may start a print the lab staged
 
-Date: 2026-11-06 · Status: **proposed** (approved when the owner merges this PR) · Amends: the baseline's Print record
+Date: 2026-11-06 · Status: **approved** (merged 6 Nov 2026, pi-hub #137) · Amends: the baseline's Print record
 row (Bambuddy "read-only"), its printer-control row (one server path) and its rule for actions that confirm; and
 one-print ("Bambuddy is third-party: … never change it or write to it") for lab prints only.
 

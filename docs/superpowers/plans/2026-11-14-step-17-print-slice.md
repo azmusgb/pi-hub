@@ -1,6 +1,6 @@
 # Step 17, Made as one: the print slice. A finished print leads to Clear the plate, and that to the verdict — Plan
 
-Date: 2026-11-14 · Status: **proposed** · Covers: baseline §11 step 17, amendment A25 brief 17
+Date: 2026-11-14 · Status: **approved** (plan merged 15 Nov 2026, pi-hub #260) · Covers: baseline §11 step 17, amendment A25 brief 17
 (`docs/superpowers/specs/2026-11-13-amendment-a25-made-as-one.md`, merged in #247 as 31a9b5e; recorded in the baseline
 by #258 as 0859d7a).
 

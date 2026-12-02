@@ -1,6 +1,6 @@
 # A37 Printer pilot: the Printer page says its reading — Plan
 
-Date: 2026-11-25. Status: **proposed** (approved when the owner merges this PR); nothing built.
+Date: 2026-11-25. Status: **approved** (plan merged 26 Nov 2026, pi-hub #350; the Printer pilot merged in #355 on 26 November 2026).
 
 ## Goal
 

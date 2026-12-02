@@ -1,6 +1,6 @@
 # Amendment A11: Home's day is a dial where the band can't show the whole day
 
-Date: 2026-11-05 · Status: **proposed** (owner, 5 Nov 2026: "Just not a fan. Hoping it can look better. Maybe iPhone
+Date: 2026-11-05 · Status: **approved** (merged 6 Nov 2026, pi-hub #135; owner, 5 Nov 2026: "Just not a fan. Hoping it can look better. Maybe iPhone
 gets a different view/widget/dashboard?!", then chose option B, "Day dial", from the prototype) · Amends: A8 D1 (the
 band as the hero) and D3 (the rack's rows), A9 D1 (the phone's span), and A10 D4 (the band's span rule and "names go
 above"), for Home only.

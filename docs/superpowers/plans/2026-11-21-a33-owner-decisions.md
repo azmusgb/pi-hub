@@ -1,6 +1,6 @@
 # A33 owner decisions: one list in Needs you, answered by a tap — Plan
 
-Date: 2026-11-21. Status: **proposed** (approved when the owner merges this PR); nothing built.
+Date: 2026-11-21. Status: **approved** (plan merged 22 Nov 2026, pi-hub #296; the server half merged in #304 and was accepted on 23 November 2026 (`docs/operations.md`, Owner decisions)).
 
 ## Goal
 

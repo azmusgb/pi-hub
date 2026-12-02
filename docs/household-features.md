@@ -63,4 +63,4 @@ Unknown/missing telemetry does not count as a drive dropout, stopped service, PC
 
 An isolated demo database is used for browser testing. No sample votes, projects, files, rules or events are seeded into the household database by installation or deployment.
 
-Tests cover preview side effects, quiet hours and urgent bypass, history outcomes, vote deduplication and filtering, role checks, project estimates, attachment upload/download and cleanup, quota failures, consistent backup contents, unknown telemetry, and parallel first-request schema initialization. Browser checks cover the complete nomination/vote/pick flow, project creation/stage changes/file round trips, unsaved draft retention, and rule preview/history filters.
+Tests cover preview side effects, quiet hours and urgent bypass, history outcomes, vote deduplication and filtering, role checks (including that the hub has no routes that change projects), consistent backup contents of files from the old project board, unknown telemetry, and parallel first-request schema initialization. Browser checks cover the complete nomination/vote/pick flow, unsaved draft retention, and rule preview/history filters.
