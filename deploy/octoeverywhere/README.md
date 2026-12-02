@@ -21,7 +21,8 @@ Opt in with `octoeverywhere-bambu.service.d/local-camera.conf` (a systemd drop-i
 
 If the switch is on but a URL is missing or not http(s), the connector logs an error and stays on upstream behaviour. When the
 override is active it logs one line at start: `camera override ACTIVE`. The camera keeps its name ("Bambu Cam") and index 0; the
-print-state keep-alive is unchanged. These variable names are ours, not an upstream feature.
+print-state keep-alive is unchanged, except in one case: a native RTSP/WS capture that started during an outage of the
+override source is allowed to end once the source is healthy again (upstream would keep it, and its second printer session, for the rest of the print). These variable names are ours, not an upstream feature.
 
 Why not the portal's Alternative Webcam alone: the connector keeps its RTSP transcoder alive for the whole print
 (`ShouldQuickCamStreamKeepRunning` returns `IsPrinting`), and Gadget asks for the *default* webcam, which is index 0, the
@@ -36,8 +37,8 @@ existed on the Pi, so the portal setting had never reached it. Redefining the bu
     deploy/octoeverywhere/apply-local-camera.sh --revert   # then restart again; also remove the drop-in to opt out
 
 The script keeps the original in `/home/bjrmc/bambuwebcamhelper.py.orig-0f19f5d` and works from SHA-256 values: upstream
-`0c2d596d…`, patched `486cca83…`. It never patches an unknown file. `legacy` is the first, always-on version run on 1 Dec 2026
-(`1c9024b1…`); `apply` moves it to the current version through the backup.
+`0c2d596d…`, patched `2c20f702…`. It never patches an unknown file. `legacy` is an earlier version of this patch (`1c9024b1…`, the always-on first one, or `486cca83…`); `apply` moves it to the
+current version through the backup.
 
 A connector update replaces the file. `--check` then prints `upstream` or `unknown` and exits 3 while the drop-in still
 opts in, so the override is silently off and the connector is back on its own transcoder. Run `--check` after any connector

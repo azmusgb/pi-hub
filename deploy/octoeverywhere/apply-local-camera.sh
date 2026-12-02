@@ -13,11 +13,12 @@ F=$ROOT/bambu_octoeverywhere/bambuwebcamhelper.py
 BAK=${OCTO_BACKUP:-/home/bjrmc/bambuwebcamhelper.py.orig-0f19f5d}
 PATCH=$(dirname "$(readlink -f "$0")")/bambu-local-camera.patch
 UPSTREAM_SHA=0c2d596d017cbbac10afd69edb1489b953631e87f46ebebc4349ea1d4ef12347   # connector commit 0f19f5d
-PATCHED_SHA=486cca8318544d160fc5a11bd3c65a49db9da083149db49b365b6711b202b98d
-LEGACY_SHA=1c9024b1d612403a32e9e044f74c3a48aa2b9357deb5d5adac025cbbe38d3536   # first, always-on version used on 1 Dec 2026
+PATCHED_SHA=2c20f70215f9a6f30f0c6a2cfc917da9fe70ae51d6fe116a6ed74dc923ebe756
+# earlier versions of this patch: the always-on first one (1c9024b1) and the opt-in one without the fallback keep-alive fix (486cca83)
+LEGACY_SHAS="1c9024b1d612403a32e9e044f74c3a48aa2b9357deb5d5adac025cbbe38d3536 486cca8318544d160fc5a11bd3c65a49db9da083149db49b365b6711b202b98d"
 DROPIN=${OCTO_DROPIN:-/etc/systemd/system/octoeverywhere-bambu.service.d/local-camera.conf}
 sha=$(sha256sum "$F" | cut -d' ' -f1)
-state=unknown; [ "$sha" = "$UPSTREAM_SHA" ] && state=upstream; [ "$sha" = "$PATCHED_SHA" ] && state=patched; [ "$sha" = "$LEGACY_SHA" ] && state=legacy
+state=unknown; [ "$sha" = "$UPSTREAM_SHA" ] && state=upstream; [ "$sha" = "$PATCHED_SHA" ] && state=patched; case " $LEGACY_SHAS " in *" $sha "*) state=legacy ;; esac
 case "${1:-apply}" in
   --check)
     echo "$state"
