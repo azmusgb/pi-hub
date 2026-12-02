@@ -1,4 +1,5 @@
 """Run the real release script in a temporary filesystem with fake Pi commands."""
+import hashlib
 import io
 import json
 import os
@@ -19,6 +20,7 @@ SHA = 'a' * 40
 PI_DIRS = ['srv', 'opt/pi-hub/releases/previous', 'var/lock',
            'usr/local/bin', 'usr/local/lib/pi-hub', 'etc/systemd/system', 'etc/caddy']
 TOOLS = ['git', 'timeout', 'python3', 'mv', 'readlink']  # these need Python
+REDACT = 'tools/home-mcp/src/home_mcp/redact.py'  # the redaction home-mcp uses, loaded by the runner from the live release
 SHELL_TOOLS = ['systemctl', 'flock', 'sleep', 'curl', 'rsvg-convert', 'caddy']  # these only log and answer
 
 
@@ -33,6 +35,9 @@ def release_template(tmp_path_factory):
     for directory in PI_DIRS:
         (root / directory).mkdir(parents=True, exist_ok=True)
     (root / 'opt/pi-hub/releases/previous/marker').write_text('old app')
+    shared = root / 'opt/pi-hub/releases/previous' / REDACT
+    shared.parent.mkdir(parents=True)
+    shared.write_text((ROOT / REDACT).read_text())
     helper = root / 'usr/local/lib/pi-hub/pi-hub-helper.py'
     helper.write_text('old helper')
     helper.chmod(0o750)
@@ -57,7 +62,9 @@ name = pathlib.Path(sys.argv[0]).name
 args = sys.argv[1:]
 if name == 'git':
     if 'rev-parse' in args: print('a' * 40)
-    elif 'archive' in args: sys.stdout.buffer.write(pathlib.Path(os.environ['ARCHIVE']).read_bytes())
+    elif 'archive' in args:
+        if os.environ.get('FAIL') == 'archive': sys.exit(128)
+        sys.stdout.buffer.write(pathlib.Path(os.environ['ARCHIVE']).read_bytes())
     elif 'log' in args and os.environ.get('MSG'): print(os.environ['MSG'])
     else: print('Test release')
 elif name == 'timeout':
@@ -72,6 +79,26 @@ elif name == 'timeout':
         print('ok 1 - one that passes\nnot ok 2 - the one that fails\n' + 'ok 3 - later ones\n' * 20)
         sys.exit(1)
     if 'node' in args and os.environ.get('FAIL') == 'js-stopped': sys.exit(124)  # what timeout returns when it stops a run
+    if 'node' in args and os.environ.get('FAIL') == 'js-spec':  # node 23+'s default reporter
+        print('\u2714 passes (0.3ms)\n\u2716 the one that fails (0.6ms)\n\u2139 fail 1\n\n\u2716 failing tests:\n\n'
+              'test at tests/a.mjs:3:1\n\u2716 the one that fails (0.6ms)\n  AssertionError: 1 == 2\n\n'
+              'test at tests/b.mjs:9:5\n\u2716 inner fails (0.1ms)\n  Error: token=abc123def456\n')
+        sys.exit(1)
+    if 'pytest' in args and os.environ.get('FAIL', '').startswith('py'):
+        mode = os.environ['FAIL']
+        if mode == 'py-many':
+            print('\n'.join(f'FAILED tests/test_many.py::test_{i} - assert 0' for i in range(60)))
+        elif mode == 'py-big':
+            print('\n'.join(f'noise line {i} ' + 'x' * 80 for i in range(2000)))
+            print('FAILED tests/test_big.py::test_last - assert 0')
+        elif mode == 'py':
+            print('....F.E\n=== short test summary info ===\n'
+                  'FAILED tests/test_a.py::test_one - AssertionError: password=hunter2xyz\n'
+                  'ERROR tests/test_b.py::test_two - RuntimeError: Authorization: Bearer abc123def456\n'
+                  '1 failed, 5 passed, 1 error in 3.2s')
+        else:  # py-unparsed: a run that failed without naming a test
+            print('Fatal Python error: Segmentation fault')
+        sys.exit(1)
     print('tests passed')
 elif name == 'python3':
     if args == ['-c', 'import xdist']: sys.exit(0 if os.environ.get('XDIST') else 1)  # the release's xdist check
@@ -101,6 +128,9 @@ case "${0##*/}" in
 systemctl)
   echo "$*" >> "$CALLS"
   if [ "$*" = daemon-reload ] && [ "$FAIL" = install ] && [ ! -e "$CALLS.failed" ]; then
+    : > "$CALLS.failed"; exit 1
+  fi
+  if [ "$*" = "restart pi-hub pi-hub-helper x2d-camera-failover" ] && [ "$FAIL" = switch ] && [ ! -e "$CALLS.failed" ]; then
     : > "$CALLS.failed"; exit 1
   fi ;;
 curl)
@@ -713,3 +743,161 @@ def test_the_timing_line_is_also_kept_on_the_pi(release):
     assert result.returncode == 0, result.stdout + result.stderr
     kept = (root / 'var/lib/pi-hub-releases/last-release-timing.txt').read_text().strip()
     assert kept.startswith('aaaaaaaaaa unpack ') and 'python tests 10s' in kept and kept.endswith('s'), kept
+
+
+# --- failure evidence: a failed release says why in a bounded JSON file beside the record, and its report points at it
+# (D1 + D7: the deploy writes its release:<target> record; A35: evidence is a reference with a digest, the body stays at
+# its source). Writing it never changes whether a release passes or fails.
+def _evidence(root):
+    """The one evidence file and the report that points at it."""
+    [path] = sorted((root / 'var/lib/pi-hub-releases/failures').glob('pi-hub-*.json'))
+    [r] = reports(root)
+    assert r['evidence'] == {'file': path.name, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}, r
+    assert path.stat().st_mode & 0o777 == 0o644
+    return json.loads(path.read_text())
+
+
+def test_failed_python_tests_leave_evidence_naming_them(release):
+    root, _, run = release
+    result = run('py', py=300, js=40)
+    assert result.returncode == 1, result.stdout + result.stderr
+    ev = _evidence(root)
+    assert (ev['schema'], ev['target'], ev['sha'], ev['stage'], ev['exit_code']) == (
+        'release-failure.v1', 'pi-hub', SHA, 'tests', 1)
+    assert ev['failing_tests'] == ['tests/test_a.py::test_one', 'tests/test_b.py::test_two']
+    assert ev['failing_tests_total'] == 2 and 'failing_tests_reason' not in ev
+    assert 'FAILED tests/test_a.py::test_one' in ev['log_tail'] and '1 failed, 5 passed' in ev['log_tail']
+    assert 'hunter2xyz' not in ev['log_tail'] and 'abc123def456' not in ev['log_tail'] and '[redacted]' in ev['log_tail']
+    assert ev['rollback'] == {'attempted': False, 'ok': None}
+    assert ev['timings']['python_s'] in (300, 301) and ev['timings']['js_s'] in (40, 41) and 'total_s' in ev['timings']
+    assert json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())[0]['status'] == 'failed'
+    assert (root / 'opt/pi-hub/current').resolve().name == 'previous'
+
+
+@pytest.mark.parametrize('failure, named', [
+    ('js', ['the one that fails']),  # TAP, the reporter of older node
+    ('js-spec', ['tests/a.mjs::the one that fails', 'tests/b.mjs::inner fails']),
+])
+def test_failed_javascript_tests_leave_evidence_naming_them(release, failure, named):
+    root, _, run = release
+    assert run(failure).returncode == 1
+    ev = _evidence(root)
+    assert (ev['stage'], ev['exit_code'], ev['failing_tests'], ev['failing_tests_total']) == ('tests', 1, named, len(named))
+    assert 'abc123def456' not in ev['log_tail']
+
+
+def test_failing_tests_are_capped_at_fifty_with_the_total_kept(release):
+    root, _, run = release
+    run('py-many')
+    ev = _evidence(root)
+    assert len(ev['failing_tests']) == 50 and ev['failing_tests_total'] == 60
+    assert ev['failing_tests'][0] == 'tests/test_many.py::test_0'
+
+
+def test_a_log_tail_is_bounded_and_keeps_the_end(release):
+    root, _, run = release
+    run('py-big')
+    ev = _evidence(root)
+    assert len(ev['log_tail'].encode()) <= 4096 and ev['log_tail'].rstrip().endswith('test_last - assert 0')
+    assert ev['failing_tests'] == ['tests/test_big.py::test_last']
+
+
+# A failed run whose log names no test is "not known", never an empty list that reads as "none failed".
+@pytest.mark.parametrize('failure, exit_code', [('py-unparsed', 1), ('js-stopped', 124)])
+def test_unparsed_failures_are_null_with_a_reason_not_an_empty_list(release, failure, exit_code):
+    root, _, run = release
+    run(failure)
+    ev = _evidence(root)
+    assert ev['exit_code'] == exit_code and ev['failing_tests'] is None and ev['failing_tests_total'] is None
+    assert ev['failing_tests_reason']
+
+
+def test_without_the_shared_redaction_no_log_tail_is_kept(release):
+    root, _, run = release
+    (root / 'opt/pi-hub/releases/previous' / REDACT).unlink()
+    assert run('py').returncode == 1
+    ev = _evidence(root)
+    assert ev['log_tail'] is None and 'redact' in ev['log_tail_reason']
+    assert ev['failing_tests'] == ['tests/test_a.py::test_one', 'tests/test_b.py::test_two']
+
+
+def test_an_unpack_failure_is_the_fetch_stage(release):
+    root, _, run = release
+    assert run('archive').returncode == 1
+    ev = _evidence(root)
+    assert (ev['stage'], ev['failing_tests']) == ('fetch', None) and ev['failing_tests_reason']
+
+
+def test_staged_files_that_changed_are_the_fetch_stage_with_the_verifier_s_words(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n', staged_rc=1, staged_say='1 staged file(s) differ from the commit: hub/app.py')
+    assert run(py=10, js=1).returncode == 1
+    ev = _evidence(root)
+    assert (ev['stage'], ev['exit_code']) == ('fetch', 1) and 'hub/app.py' in ev['log_tail']
+
+
+@pytest.mark.parametrize('failure, stage, said', [
+    ('install', 'install', 'systemctl daemon-reload'),
+    ('switch', 'switch', 'systemctl restart pi-hub pi-hub-helper x2d-camera-failover'),
+    ('gate', 'health', 'self-check'),
+])
+def test_a_failure_after_the_tests_names_its_stage_and_the_rollback(release, failure, stage, said):
+    root, _, run = release
+    assert run(failure).returncode != 0
+    ev = _evidence(root)
+    assert (ev['stage'], ev['failing_tests']) == (stage, None) and 'passed' in ev['failing_tests_reason']
+    assert said in ev['log_tail'], ev['log_tail']
+    assert ev['rollback'] == {'attempted': True, 'ok': True}
+    assert (root / 'opt/pi-hub/current').resolve().name == 'previous'
+
+
+def test_a_rollback_that_fails_is_recorded_as_failed(release):
+    root, _, run = release
+    result = run('gate', healthy='http://nowhere/')  # neither the new release nor the old one answers
+    assert result.returncode != 0
+    ev = _evidence(root)
+    assert ev['stage'] == 'health' and ev['rollback'] == {'attempted': True, 'ok': False}
+    assert 'health address' in ev['log_tail']
+
+
+def test_a_live_release_writes_no_evidence(release):
+    root, _, run = release
+    assert run(py=10, js=1).returncode == 0
+    assert not (root / 'var/lib/pi-hub-releases/failures').exists()
+    assert 'evidence' not in reports(root)[0]
+
+
+def test_evidence_that_cannot_be_written_never_changes_the_release(release):
+    root, _, run = release
+    (root / 'var/lib/pi-hub-releases').mkdir(parents=True, exist_ok=True)
+    (root / 'var/lib/pi-hub-releases/failures').write_text('not a folder')
+    result = run('py')
+    assert result.returncode == 1
+    assert "couldn't write the failure evidence" in result.stdout, result.stdout
+    [r] = reports(root)
+    assert r['result'] == 'failed' and r['message'] == 'Tests failed; nothing changed.' and 'evidence' not in r
+
+
+def test_evidence_keeps_the_newest_ten(release):
+    root, _, run = release
+    kept = root / 'var/lib/pi-hub-releases/failures'
+    kept.mkdir(parents=True)
+    for i in range(12):
+        p = kept / f'pi-hub-{"c" * 10}-{i:03d}.json'
+        p.write_text('{}')
+        os.utime(p, (1000 + i, 1000 + i))
+    run('py')
+    names = sorted(p.name for p in kept.glob('pi-hub-*.json'))
+    assert len(names) == 10 and f'pi-hub-{"c" * 10}-000.json' not in names
+
+
+def test_evidence_written_by_a_failed_release_is_read_by_the_hub(release, tmp_path):
+    root, _, run = release
+    run('py')
+    os.environ['HUB_NO_SAMPLER'] = '1'
+    os.environ['HUB_DB'] = str(tmp_path / 'hub.db')
+    from hub import records, releases
+    records._reset_memory()
+    assert releases.read_inbox(time.time(), str(root / 'var/lib/pi-hub-releases/inbox')) == 1
+    ev = records.get('release:pi-hub')['detail']['last']['evidence']
+    assert (ev['state'], ev['stage'], ev['failing_tests']) == ('read', 'tests', ['tests/test_a.py::test_one', 'tests/test_b.py::test_two'])
