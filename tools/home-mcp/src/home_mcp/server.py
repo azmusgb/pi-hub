@@ -60,9 +60,12 @@ def _shaped(data: dict, errors: list[dict], path: str, lists: tuple[str, ...] = 
 
 def _release(r: dict) -> dict[str, Any]:
     """One release:<target> record (platform step 3), trimmed: what the target's own deploy reported and what Pi Hub
-    derived from it, with the latest verification when a probe has checked it."""
+    derived from it, with the latest verification when a probe has checked it, and, for a target that reports it
+    (print-lab), `main`: where its checkout stands against GitHub main (state current, behind or unknown)."""
     d = _obj(r.get("detail"))
     last, verified = _obj(d.get("last")), _obj(d.get("verified"))
+    main = d.get("main")
+    extra = {"main": {**main, "fetched_at": hub.iso(main.get("fetched_at"))}} if isinstance(main, dict) else {}
     return {
         "target": d.get("target") or str(r.get("id", ""))[len("release:"):],
         **_pick(r, ("state", "severity", "headline")),
@@ -70,6 +73,7 @@ def _release(r: dict) -> dict[str, Any]:
         "deployed_at": hub.iso(d.get("deployed_at")),
         "last": {**_pick(last, ("result", "commit", "message")), "at": hub.iso(last.get("at"))} if last else None,
         "verified": {**_pick(verified, ("commit", "by")), "at": hub.iso(verified.get("at"))} if verified else None,
+        **extra,
     }
 
 
