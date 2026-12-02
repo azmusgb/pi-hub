@@ -180,6 +180,37 @@ async def test_source_freshness_marks_stale_and_filters():
     assert sorted(r["key"] for r in problems["readings"]) == ["cam", "plex"]
 
 
+async def test_source_freshness_unknown_age_is_unknown_not_fresh():
+    # A reading the hub couldn't time (no checked_at) or with no allowed age is unknown: never "stale": False.
+    fixtures = {**FIXTURES, "/api/freshness": {"as_of": NOW, "readings": [
+        {"key": "netmon", "label": "Network", "state": "current", "checked_at": None, "max_age": 120, "reading": "OK"},
+        {"key": "weather", "label": "Weather", "state": "current", "checked_at": NOW - 10, "max_age": None, "reading": "Clear"},
+        {"key": "calendar", "label": "Calendar", "state": "not_configured", "checked_at": None, "max_age": None, "reading": None},
+    ]}}
+    d = await data(build_server(serve(fixtures)), "source_freshness")
+    by_key = {r["key"]: r for r in d["readings"]}
+    assert by_key["netmon"]["stale"] is None and by_key["weather"]["stale"] is None
+    problems = await data(build_server(serve(fixtures)), "source_freshness", {"only_problems": True})
+    assert sorted(r["key"] for r in problems["readings"]) == ["netmon", "weather"]
+
+
+async def test_pi_health_unreadable_backups_are_unknown_not_none():
+    # The hub answered but couldn't read the backup ages: unknown, never an empty list that reads as "no backups".
+    fixtures = {**FIXTURES, "/api/system/backups": {"repos": [], "available": False}}
+    d = await data(build_server(serve(fixtures)), "pi_health")
+    assert d["backups"] is None
+    assert {"source": "pi-hub /api/system/backups", "error": "unavailable", "detail": "the hub could not read the backup ages"} in d["errors"]
+
+
+async def test_pi_health_carries_the_hubs_backup_verdict():
+    # The hub's own backups reading ("current" or "behind") rides along, so no caller has to judge raw hours.
+    fixtures = {**FIXTURES, "/api/freshness": {"as_of": NOW, "readings": [
+        {"key": "backups", "label": "Backups", "state": "behind", "checked_at": NOW - 30, "max_age": 900,
+         "reading": "Mac not backed up for 3 days"}]}}
+    d = await data(build_server(serve(fixtures)), "pi_health")
+    assert d["backups_verdict"] == {"state": "behind", "reading": "Mac not backed up for 3 days", "stale": False}
+
+
 async def test_recent_alerts_sorts_filters_and_limits():
     d = await data(build_server(serve()), "recent_alerts", {"limit": 2})
     assert [a["title"] for a in d["alerts"]] == ["Newest", "Display offline"] and d["total"] == 3
