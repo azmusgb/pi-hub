@@ -196,22 +196,30 @@ test("leaving the ruler holds what the pointer or focus went to, at the page's e
     assert.equal(win.scrollY, 300);
     assert.equal(page.style.minHeight, "1200px");
     // A pointer moved in steps crosses the gap between sections, and enters Home's own box (QA, 6b0831b): a box that holds
-    // the ruler starts above the words, so holding it moved All systems up 45 px. It is not held: the side of the words
-    // the pointer is on is.
+    // the ruler starts above the words, so holding it moved All systems up 45 px; holding the ruler instead moved the Today
+    // heading 45 px when the steps went up, and All systems 25 px in two columns. So the words are let go only when the
+    // pointer reaches something that isn't such a box, and that is what is held; back in the ruler, nothing happened.
+    const { fire, detail } = k;
     globalThis.document.elementFromPoint = () => null;
-    held(k, 300);
-    was = top(below);
-    mouse("pointerleave", { relatedTarget: k.hd.root, clientX: 5, clientY: top(below) - 10 });
-    assert.equal(top(below), was, "into Home's box, under the ruler: what is under it stays put");
-    held(k, 300);
-    was = top(above);
-    mouse("pointerleave", { relatedTarget: k.hd.root, clientX: 5, clientY: top(above) + 10 });
-    assert.equal(top(above), was, "into Home's box, above the words: what is above them stays put");
+    for (const [to, label] of [[below, "down"], [above, "up"]]) {
+      held(k, 300);
+      was = top(to);
+      mouse("pointerleave", { relatedTarget: k.hd.root, clientX: 5, clientY: 400 });
+      assert.equal(detail.style.minHeight, "75px", `${label}, in the gap: nothing let go yet`);
+      fire("document", { type: "pointerover", target: k.hd.root });
+      fire("document", { type: "pointerover", target: globalThis.document.body });
+      assert.equal(detail.style.minHeight, "75px", `${label}: still over boxes that hold the ruler`);
+      fire("document", { type: "pointerover", target: to });
+      assert.equal(detail.style.minHeight, "", `${label}: reached a control, the words have their own height`);
+      assert.equal(top(to), was, `${label}: and the control the pointer reached stayed under it`);
+    }
     held(k, 300);
     globalThis.document.elementFromPoint = () => globalThis.document.body;
-    was = top(below);
-    mouse("pointerleave", { clientX: 5, clientY: top(below) - 10 });
-    assert.equal(top(below), was, "nothing entered, the page's body under the pointer: the same");
+    mouse("pointerleave", { clientX: 5, clientY: 400 });
+    fire("document", { type: "pointerover", target: k.short });
+    assert.equal(detail.style.minHeight, "75px", "back in the ruler: nothing to let go");
+    fire("document", { type: "pointerover", target: below });
+    assert.equal(detail.style.minHeight, "75px", "and a later move elsewhere is not this leave's (the next pointerleave is)");
   } finally { k.done(); }
 
   k = heldHome((words) => 1500 + words);  // a phone's page, ending under the words' extra line
