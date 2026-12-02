@@ -301,25 +301,12 @@ def test_a_still_during_live_is_the_newest_live_frame(cam):
 
 
 def walk_files(roots):
-    """Every file under the roots, except dependencies, git, and the repo's out/ (tests/gates.sh writes its logs there
-    from parallel gates while pytest runs, and those files are not the camera's)."""
+    """Every file under the roots."""
     out = set()
     for root in roots:
-        skip = os.path.join(root, "out")
         for d, _, names in os.walk(root):
-            if "node_modules" in d or ".git" in d or d == skip or d.startswith(skip + os.sep):
-                continue
             out.update(os.path.join(d, n) for n in names)
     return out
-
-
-def test_the_disk_walk_ignores_the_gates_output_folder(tmp_path):
-    (tmp_path / "out" / "gates").mkdir(parents=True)
-    (tmp_path / "out" / "gates" / "tabbar.exit").write_text("0")
-    (tmp_path / "keep.txt").write_text("x")
-    (tmp_path / "sub" / "out").mkdir(parents=True)
-    (tmp_path / "sub" / "out" / "real.txt").write_text("x")
-    assert walk_files([str(tmp_path)]) == {str(tmp_path / "keep.txt"), str(tmp_path / "sub" / "out" / "real.txt")}
 
 
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
