@@ -215,7 +215,9 @@ for (const [width, height] of SIZES) {
   if (await cur() !== 'home') problems.push(`${where}: Home is not marked current at /`);
   const title0 = await page.title();
   await page.click('.ui-rail a[data-area="workshop"]');
-  await page.waitForTimeout(1500);
+  // Until the route change is done (the page has focus), not a fixed time: under load 1.5 s was once too short. Bounded;
+  // a route change that never gets there is reported by the checks below.
+  await page.waitForFunction(() => location.pathname === '/workshop' && document.activeElement?.id === 'view', null, { timeout: 15000 }).catch(() => {});
   const after = await page.evaluate(() => ({ path: location.pathname, title: document.title, h1: document.querySelector('#page-title').textContent, focus: document.activeElement?.id || document.activeElement?.tagName }));
   if (after.path !== '/workshop') problems.push(`${where}: the Workshop link went to ${after.path}`);
   if (after.title === title0 || !/Printer|Workshop/.test(after.title)) problems.push(`${where}: the title is "${after.title}" after the route change`);
