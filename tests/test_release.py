@@ -65,6 +65,9 @@ elif name == 'timeout':
         import subprocess
         sys.exit(subprocess.run(args[1:]).returncode)
     with open(os.environ['CALLS'], 'a') as calls: calls.write('timeout ' + ' '.join(args) + '\n')
+    if 'pytest' in args and os.environ.get('PYTEST_TAKES'):  # a busy machine: the Python tests' stub is slow to finish
+        import time
+        time.sleep(float(os.environ['PYTEST_TAKES']))
     if 'pytest' in args and os.environ.get('FAIL') == 'interrupt':  # the release is told to stop while the Python tests run
         import signal
         os.kill(int(os.environ['RUNNER_PID']), signal.SIGTERM)
@@ -134,15 +137,19 @@ def release(release_template, tmp_path):
     script = script.replace('/tmp/pi-hub-gate.json', str(tmp_path / 'gate.json'))
     script = script.replace('set -euo pipefail', 'set -euo pipefail\nexport RUNNER_PID=$$', 1)  # so a stub can signal the runner
     # The release times its tests with bash's $SECONDS (the JavaScript run first, then the Python one); each reset starts from JS_START / PY_START instead of 0,
-    # so a test can say how long the tests "took" (plus the second or so they really take).
-    script = script.replace('SECONDS=0', 'SECONDS=${JS_START:-0}', 1).replace('SECONDS=0', 'SECONDS=${PY_START:-0}', 1)
+    # so a test can say how long the tests "took". Unset first, $SECONDS is a plain variable: the clock stands still, so
+    # a busy machine (the stubs crossing a second boundary) cannot add a second to what the release reads back.
+    script = (script.replace('SECONDS=0', 'unset SECONDS; SECONDS=${JS_START:-0}', 1)
+              .replace('SECONDS=0', 'unset SECONDS; SECONDS=${PY_START:-0}', 1))
+    assert script.count('unset SECONDS;') == 2, 'the release no longer resets $SECONDS twice; update this fixture'
     runner = tmp_path / 'release'
     runner.write_text(script)
     tools = base / 'bin'
 
-    def run(fail='', kind='gate', healthy='', msg='', py=0, js=0, xdist=False):
+    def run(fail='', kind='gate', healthy='', msg='', py=0, js=0, xdist=False, pytest_takes=0):
         env = {**os.environ, 'PATH': str(tools) + ':' + os.environ['PATH'], 'HEALTHY': healthy, 'MSG': msg,
                'PY_START': str(py), 'JS_START': str(js), 'XDIST': '1' if xdist else '',
+               'PYTEST_TAKES': str(pytest_takes or ''),
                'ARCHIVE': str(archives[kind]), 'FAIL': fail, 'CALLS': str(tmp_path / 'calls')}
         return subprocess.run(['bash', str(runner), SHA], env=env, capture_output=True, text=True)
     return root, helper, run
@@ -709,7 +716,7 @@ def test_the_shadow_log_records_the_trust_files_it_judged_with(release):
 
 def test_the_timing_line_is_also_kept_on_the_pi(release):
     root, _, run = release
-    result = run(py=10, js=1)
+    result = run(py=10, js=1, pytest_takes=1.2)  # under load the stubbed Python tests cross a second boundary
     assert result.returncode == 0, result.stdout + result.stderr
     kept = (root / 'var/lib/pi-hub-releases/last-release-timing.txt').read_text().strip()
     assert kept.startswith('aaaaaaaaaa unpack ') and 'python tests 10s' in kept and kept.endswith('s'), kept
