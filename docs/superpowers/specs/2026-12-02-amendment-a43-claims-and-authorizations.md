@@ -128,15 +128,18 @@ labelled **convenience**, in this document and on `/missions`:
 |---|---|---|---|---|
 | Owner's GitHub admin access: the browser login, and the admin OAuth token in the `gh` configuration | yes: the logged-in browser profile can be driven, and the token is a plaintext file | the admin token is removed from the Mac. Admin actions (settings, rulesets, App keys) need GitHub **sudo mode** with a passkey or security key (touch or biometric), **and S10 shows that sudo mode gates ruleset and App-key edits**; if it doesn't, admin actions are done only from a browser profile or device a session can't reach (a separate macOS user with its own Keychain and no shared login, or the phone). No password or one-time-code generator is stored where a session can read it | X1, X2 | convenience until S10 passes with that property tested |
 | Owner's Pi admin route (SSH and sudo on the Pi) | yes: a passphraseless key file | a FIDO2 `ed25519-sk` key with `verify-required`, held on a security key or a second device, for a dedicated `owner-admin` account whose sudo needs the same; the Mac's session key is retired (§6.2) | X3 | convenience until D4 |
-| The Authorize/Merge tap (A35's cookie-based page) | yes: a session can drive the page | a per-tap **WebAuthn assertion with `userVerification=required`**. The challenge binds repo id, PR, head SHA, tap nonce and an expiry, and is single-use. Source keys and cookies alone are refused | X4 | convenience |
-| Session token (fine-grained) | yes, by design | restricted scope (§7.1); the admin token is gone | X5 | boundary by restriction, once X1 passes |
+| The Authorize/Merge tap (A35's cookie-based page) | yes: a session can drive the page | a per-tap **WebAuthn assertion with `userVerification=required`**. The challenge binds repo id, PR, **base ref, head SHA, scope (`merge`, `merge+release`, `merge+protected:<classes>`), `diff_digest`, `policy_version`, the merge method**, a tap nonce and an expiry, and is single-use. Source keys and cookies alone are refused | X4 | convenience |
+| Every other GitHub credential a session can reach: SSH keys on the account, `git-credential-osxkeychain` entries, `GH_TOKEN`/`GITHUB_TOKEN` and similar environment variables, a second account in `gh`'s multi-account store, deploy keys | yes, each | each is **removed or limited to the session token's scope**. Git and `gh` use **HTTPS with the fine-grained token only**; no SSH key for GitHub exists on the Mac that isn't a repo-scoped deploy key without write on `main`'s ruleset targets | X1, X5 | convenience |
+| Session token (fine-grained) | yes, by design | restricted scope (§7.1); the admin token and every row above are gone | X5 | boundary by restriction, once X1 and X5 pass |
 | The merge App key (the signer's) | no route from the Mac once there is no Pi shell; readable only by the signer's unix user | D4 (§6.2) | X6 | convenience until D4 |
 | Pi deploy identity | the forced-command key can push, nothing else | D4 | X7 | convenience until D4 |
 
 **Stated residual.** A platform authenticator on the same Mac can be *prompted* by a session; the owner's touch or
-biometric is still required, so the risk is the owner approving a prompt they did not start. From C2a, **taps default to a
-phone (cross-device WebAuthn) or a key whose own screen shows the repo, PR and SHA**, so what the owner approves is
-shown on a device the session isn't driving; tapping on the Mac is the exception, not the default.
+biometric is still required, so the risk is the owner approving a prompt they did not start. From C2a, **the default tap is
+the owner's phone loading the tap page in its own browser**, so the repo, PR, SHA and scope render on a device the
+session isn't driving, and the phone asserts only after that page is shown. A cross-device passkey prompt alone is
+not enough: it shows the relying party, not the transaction. Tapping on the Mac is the exception. The tap row stays
+**convenience** until S10 shows this holds.
 
 **Real security boundaries**, each only once its row above and its prerequisite are live:
 - **GitHub protection** with required PRs, no bypass actor except the App (not the owner's role, not the session identity), checks pinned to
@@ -370,7 +373,8 @@ Events, all added to `docs/contracts/mission-events-v1.json`:
 
 **Who may write which event (the ingest allow-list).** The ingest contract gains a per-source allow-list in
 `mission-events-v1.1.json` (`emitters`). A source key may emit **only** `claim.released`, `checkpoint.saved`,
-`merge_request.created` and (the Pi hook and LocalAI sources only) `recover.used`. **Pi Hub itself** writes, and no
+`merge_request.created` (**capped at 5 open requests per source and 1 per PR, and 10 a minute per source; a repeat
+for the same PR and SHA updates the existing item**) and (the Pi hook and LocalAI sources only) `recover.used`. **Pi Hub itself** writes, and no
 source key can: `claim.granted`, `claim.taken_over`, `claim.expired`, every `authorization.*` (including
 `authorization.used`), every `override.*`. Claims are granted and taken over through the routes above, which validate and
 then append the event as Pi Hub. The ingest endpoint rejects any other type from a source with `403`, appends nothing,
@@ -493,10 +497,13 @@ control.
 fresh from GitHub in the same call:
 
 1. A row exists for this `repo_id` and PR number, **and the stored WebAuthn credential id and assertion verify**: the
-   assertion over the challenge (repo id, PR, head SHA, nonce, expiry) verifies against the credential's registered
+   assertion over the challenge (repo id, PR, base ref, head SHA, scope, `diff_digest`, `policy_version`, merge method,
+   nonce, expiry) verifies against the credential's registered
    public key (read from a root-owned file the owner's admin route writes, not from the database), and its hash equals
    the hash in the `authorization.granted` event. A row whose state says `granted` but whose assertion doesn't verify
-   is refused, so a forged or edited row is not a merge instruction.
+   is refused, so a forged or edited row is not a merge instruction. **The signer takes `base_ref`, `scope`,
+   `diff_digest`, `policy_version` and the merge method from the verified `clientDataJSON` challenge, never from the
+   ledger row**; the row is only an index, so editing any of those fields in the row changes nothing the signer acts on.
 2. Its state is `granted`, and the PR is open and not a draft, with auto-merge off.
 3. The PR's base ref equals `base_ref` and is a protected branch.
 4. The PR head equals `head_sha`.
@@ -536,7 +543,7 @@ meantime, and stopping any leftover permission being used after expiry or revoca
 | | Mechanism | What can linger |
 |---|---|---|
 | **A** | The first draft: Pi Hub posts a commit status `owner-authorized` = `success` at the tap; a sweep posts `failure` at expiry | a `success` on the SHA until the sweep runs. GitHub can't expire it. It is per SHA, so it covers every PR with that head. **Never a control**; in C2a it is a dry-run display that nothing requires |
-| **B** | **Armed check run.** The required check `owner-authorized`, pinned to the App's `app_id`, is a **Checks API check run** that only the App can create (only a GitHub App can; no 140-character limit, so the summary carries the authorization id, PR and expiry). It is absent until the executor arms it with conclusion `success` inside the merge call, then sets `failure` | the armed run, if the executor dies between arming and disarming (see the table) |
+| **B** | **Armed check run.** The required check `owner-authorized`, pinned to the **signer's** `app_id` (never the reporter's), is a **Checks API check run** that only the App can create (only a GitHub App can; no 140-character limit, so the summary carries the authorization id, PR and expiry). It is absent until the executor arms it with conclusion `success` inside the merge call, then sets `failure` | the armed run, if the executor dies between arming and disarming (see the table) |
 | **C** | **The App is the only bypass actor; nothing is armed.** The ruleset on the protected branch requires a pull request (zero approvals), requires the pinned `owner-authorized` check that **nobody ever posts**, forbids force pushes and deletions, and lists **only Pi Hub's App** as a bypass actor. The owner's role and the session identity are not on the list. The executor merges as the bypass actor, at the exact SHA, after the gate | nothing: no status or check run is ever green, so there is no window to remove |
 
 **Recommendation: C, with B as the fallback if spike S3 shows an App can't be a bypass actor on a user-owned
@@ -549,7 +556,9 @@ the executor's code is the control there too.
 **Bypass actors may not be visible.** The rulesets API might not show `bypass_actors` without Administration. S5 tests
 it. If it doesn't, a **daily canary** takes its place: a canary token holding exactly the session token's
 permissions (kept on the Pi, not on the Mac) tries to merge a throwaway PR and to push directly to a scratch branch
-covered by the same ruleset. Both must be refused; a success raises a Needs-you item at once.
+covered by the same ruleset (the ruleset's target patterns include the canary branch pattern, and a test asserts
+it). The canary token lives where the Pi Hub web service can't read it (the signer's or a third unix user's
+directory). Both must be refused; a success raises a Needs-you item at once.
 
 **The required name is never posted under C.** The two Apps never create a check run or status named
 `owner-authorized` in a C build. A test spies on the GitHub client in every gate, executor and sweep path and fails if
@@ -1149,9 +1158,17 @@ events without losing rows or changing `seq`; a v1 event log replays under v1.1 
 (`differences()` empty); a v1.1 event carrying `superseded` round-trips; a source can't set `superseded`; the new event
 types and the `emitters` map validate against `mission-events-v1.1.json`.
 
+**Signed challenge (third review, 1):** for each of `base_ref`, `scope`, `diff_digest`, `policy_version` and the merge
+method, a test edits only that field in the ledger row, and separately requests an action that differs from the signed
+value; the signer acts on the signed value or refuses, never on the row's.
+**Merge-request cap (7):** the 6th open request from a source, a second for the same PR, and the 11th in a minute are
+refused; a repeat for the same PR and SHA changes no count.
+
 **Signer, design C and the canary (R2):**
 - The key file is mode 0400 owned by `pi-hub-merge`; the Pi Hub service user can't read it. The socket refuses any
   request that isn't exactly `{repo, pr, sha}`, and a request for a SHA with no verifying `granted` row is refused.
+- The required check is pinned to the signer's App id; **the reporter App can't satisfy it** (a test creates a check
+  run and a status named `owner-authorized` with the reporter and expects the ruleset to still refuse).
 - The two Apps never create a check run or status named `owner-authorized` in a C build (a spy on the client across the
   gate, executor and sweep paths). A B build is selected only by the build flag.
 - The canary: with the session-equivalent token, a merge of a throwaway PR and a direct push to the canary branch are
@@ -1232,7 +1249,7 @@ dependency faked unavailable:
 
 **Credentials (the design review's first blocker; C0, and C3a for the Pi)**, one test per row of §2.2; the row stays
 labelled convenience until its test passes:
-- **X1:** (with S10 passed, including its fallback) from the Mac, with the session environment, `gh api` with the session token shows no admin permission; no
+- **X1:** (with S10 passed, including its fallback, and the credential inventory of X5) from the Mac, with the session environment, `gh api` with the session token shows no admin permission; no
   admin token exists in the `gh` configuration; a session-driven browser (the owner's logged-in profile) trying to
   disable a ruleset is stopped at sudo mode and can't proceed without the passkey or key touch.
 - **X2:** no password, one-time-code generator, or recovery code for GitHub is readable by a session (Keychain,
@@ -1243,8 +1260,13 @@ labelled convenience until its test passes:
 - **X4:** a session-driven browser can submit the tap page but not complete it without the authenticator; the
   assertion's `userVerification` is `required`; an assertion for another PR, another SHA, a used nonce or after expiry
   is refused.
-- **X5:** the session token creates a PR and pushes a branch, and is refused administration, workflow pushes (S1) and
-  the owner-only routes.
+- **X5:** inventory first: list every GitHub credential a session can reach (SSH keys and the account's key list,
+  keychain credential-helper entries, environment variables, `gh` accounts, deploy keys), and require each to be gone
+  or limited to the session token's scope. Then the session token creates a PR and pushes a branch, and is refused
+  administration, workflow pushes (S1) and the owner-only routes. **A push to `.github/workflows/**` is attempted over
+  every transport that remains (HTTPS with the token, any SSH key still present, the credential helper, each deploy
+  key) and each must be refused.** The override's removal of a repo from the token's list (§6.4) doesn't cover SSH or a
+  deploy key, so the override step also lists those, and X5 includes an override drill that tries SSH.
 - **X6, X7 (D4):** from the Mac there is no route to the App key file or a shell as `pi-deploy`; the deploy identity
   can push `main` and nothing else.
 
@@ -1296,14 +1318,20 @@ and for no other reason.
 - **S7** Merge queue availability on user-owned repositories.
 - **S8** (T0) The hardware-free suites on a hosted runner.
 - **S9** A workflow run's `pull_requests[].base.sha` equals the first parent of the merge commit the run built, and the
-  executor's own ledger agrees (§5.7). No workflow writes `tested_base_sha`.
-- **S10** WebAuthn `userVerification=required` per tap, cross-device from a phone; GitHub sudo mode with a passkey or
+  executor's own ledger agrees (§5.7). Also a **`pull_request` workflow re-run** (re-run of the same run, or a new run
+  on the same head after `main` moved): which base sha it records and whether the executor takes the newest completed
+  run. **At C2b start the ledger is seeded with `main`'s tip**, so the first merges aren't a ledger gap. No workflow
+  writes `tested_base_sha`.
+- **S10** WebAuthn `userVerification=required` per tap, **with the phone loading the tap page in its own browser and
+  asserting only after it renders repo, PR, SHA and scope (a bare cross-device prompt fails S10)**; GitHub sudo mode with a passkey or
   security key, **and whether sudo mode gates ruleset edits and App-key changes**. If it doesn't, admin actions move to
   a browser profile or device a session can't reach, and X1 stays "convenience" until that is tested.
 - **S11** The compare endpoint's status values for ancestor, tip, ahead and diverged; the unauthenticated rate limit.
 - **S13** (optional) A scheduled workflow on a public repository that reads the effective rules and opens an issue
   when protection is off: its schedule limits (including GitHub disabling scheduled workflows after inactivity).
-- **S12** (C3a) The `.path` unit starting the root release; a read-only SQLite open beside the writer.
+- **S12** (C3a) The `.path` unit starting the root release; a read-only SQLite open beside the writer, for the hook
+  **and for the signer's ledger read** (§5.5): it must neither block the web service's writer nor read a half-written
+  transaction.
 
 **If both S2 and S3 fail** (an App can neither satisfy a pinned check nor be a bypass actor), neither design C nor B
 can exist. The accurate outcome is then: rulesets with a required PR, the Actions-pinned checks, no force pushes and no
@@ -1488,3 +1516,21 @@ Over-build:
 - **R10 Wording.** `enforce_admins` replaced by ruleset terms; the old §11.2 B1 line marked superseded: §2.2, §5.1,
   §7.1, §10 (D6), §11.2.
 - **R11 Contract tests.** The `ALTER TABLE ... superseded` migration and the v1.1 round-trip test are in §9.
+
+### 11.5 Third-review fixes (review of `d9ebe53`: approve with fixes; R1-R5 closed)
+
+1. **Signed challenge too narrow.** `base_ref`, `scope`, `diff_digest`, `policy_version` and the merge method join the
+   WebAuthn challenge; the signer reads them from the verified `clientDataJSON`, never the ledger row; a flip test per
+   field: §2.2, §5.3 check 1, §9.
+2. **Phone prompts show the relying party.** The default tap is the phone loading the tap page in its own browser and
+   asserting after it renders; S10 passes only if that holds; the row stays convenience until then: §2.2, §10.
+3. **Every GitHub credential a session can reach.** SSH keys, the keychain credential helper, environment tokens,
+   `gh` accounts and deploy keys are inventoried and removed or limited, HTTPS with the fine-grained token only; a
+   workflow push over each remaining transport is refused; the override's token removal doesn't cover SSH: §2.2, §9
+   (X5).
+4. **Required check pinned to the signer.** Never the reporter's App id; a test that the reporter can't satisfy it:
+   §5.4, §9.
+5. **S9 and the ledger.** A `pull_request` re-run case; the ledger is seeded with `main`'s tip at C2b start: §10.
+6. **Canary.** The ruleset covers the canary branch pattern; the canary token is out of the web service's reach: §5.4.
+7. **Merge-request flood.** Capped per source, per PR and per minute: §4, §9.
+8. **S12.** The signer's read-only SQLite open is listed: §10.
