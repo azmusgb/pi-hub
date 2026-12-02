@@ -1839,6 +1839,7 @@
      "last": {
       "at": "<time>",
       "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "evidence": null,
       "message": "Tests passed.",
       "result": "deployed"
      },
@@ -1897,6 +1898,7 @@
      "last": {
       "at": "<time>",
       "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "evidence": null,
       "message": "Tests passed.",
       "result": "deployed"
      },
@@ -2109,7 +2111,7 @@
      "read_only_hint": true,
      "title": null
     },
-    "description": "What is live where: Pi Hub's release:<target> records, the canonical deployment state that each target's\n        own deploy writes (pi-hub, localai, firmware, netmon, mac-watch, x2d-bridge-mac). Each has its state (live,\n        behind, ahead, unknown, drifted), commit, the last deploy's result and message, and the latest verification by\n        a probe. Read this first; deploy_state's live readings only verify it.",
+    "description": "What is live where: Pi Hub's release:<target> records, the canonical deployment state that each target's\n        own deploy writes (pi-hub, localai, firmware, netmon, mac-watch, x2d-bridge-mac). Each has its state (live,\n        behind, ahead, unknown, drifted), commit, the last deploy's result and message, and the latest verification by\n        a probe. A failed Pi Hub release's last.evidence says why: the stage, exit code, failing tests (null with a\n        reason when not known), a redacted log tail and whether the rollback worked; state unknown means Pi Hub\n        couldn't read it. Read this first; deploy_state's live readings only verify it.",
     "input": {
      "properties": {},
      "title": "releasesArguments",
