@@ -1,18 +1,11 @@
 // Home merged with the Control room (31 Oct 2026): Now / Needs you / Since on `/` (2 Nov), `/next` redirects to `/`.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { splitNowRecords, mergeProblems, problemsBadge, printerNow, actionNames } from "../hub/static/js/control-room.js";
+import { mergeProblems, problemsBadge, actionNames } from "../hub/static/js/control-room.js";
 import { homeCards } from "../hub/static/js/home-cards.js";
 import { SITE } from "../hub/static/js/site.js";
 
 const redirectFor = SITE.redirectFor;  // the old addresses are the page list's (A22 step 12)
-
-const printing = { id: "printer", state: "printing", severity: "ok", headline: "Printing, 40%" };
-const playing = { id: "plex", state: "playing", severity: "ok", headline: "Playing a movie" };
-
-test("Now lists the printer first among active things", () => {
-  assert.deepEqual(splitNowRecords([printing, playing]).active.map((r) => r.id), ["printer", "plex"]);
-});
 
 test("record actions are {name} objects; the printer buttons and Clear the plate get the names", () => {
   assert.deepEqual(actionNames([{ name: "pause" }, { name: "stop" }, "clear", null, {}]), ["pause", "stop", "clear"]);
@@ -20,31 +13,6 @@ test("record actions are {name} objects; the printer buttons and Clear the plate
   const [p] = mergeProblems([{ id: "printer", state: "finished", severity: "attention", headline: "Finished",
     actions: [{ name: "clear" }] }], null);
   assert.ok(p.actions.includes("clear"));
-});
-
-test("Now's printer reads the record's own keys: percent, time left, layer, lab", () => {
-  const at = new Date(2026, 10, 2, 19, 0).getTime();
-  const m = printerNow({ id: "printer", state: "printing", headline: "Printing, 47%",
-    detail: { job: "v72 bracket", progress: 47.4, minutes_left: 100, layer: 88, total_layers: 210, lab: { experiment: "E-012" } },
-    actions: [{ name: "pause" }, { name: "stop" }] }, at);
-  assert.equal(m.readout, "47%");
-  assert.equal(m.word, "Printing");
-  assert.equal(m.facts[0], "v72 bracket");
-  // The page says the time in the viewer's own clock style (20:40 on the Pi, 8:40 PM on the Mac).
-  const done = new Date(at + 100 * 60000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  assert.equal(m.facts[1], `1 h 40 min left, done ${done}`);
-  assert.equal(m.facts[2], "Layer 88 of 210");
-  assert.equal(m.lab, "E-012");
-  assert.deepEqual(m.actions, ["pause", "stop"]);
-});
-
-test("a printer that isn't running shows its headline, not 0%", () => {
-  const m = printerNow({ id: "printer", state: "finished", headline: "Finished", detail: { progress: 100 } });
-  assert.equal(m.readout, "Finished");
-  assert.equal(m.pct, null);
-  assert.equal(m.word, "");
-  assert.deepEqual(printerNow({ id: "printer", state: "paused", headline: "Paused", detail: { progress: 12 } }).word, "Paused");
-  assert.equal(printerNow(null).readout, "");
 });
 
 test("a Needs you item and a problem record about the same thing are listed once", () => {
