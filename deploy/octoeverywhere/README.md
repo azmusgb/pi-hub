@@ -53,6 +53,26 @@ The Pi's nightly self-check (`deploy/pi-hub-selfcheck.py`) runs this `--check` f
 artifact is installed) whenever the drop-in opts in, and fails "Camera override applied" with the file's state if the patch is
 gone, which sends the usual phone alert. A check that cannot run also fails.
 
+## Failover timing (request-driven, not a timer)
+
+The override's health check runs only when the connector builds its camera list, and that happens on a request (Gadget about
+every 20-40 s, a portal live view or snapshot, a webcam-list command). Nothing polls in the background. The result is cached
+for 5 s. The first failing check starts a 20 s grace; the camera moves to the printer's own stream at the first request after
+that grace ends. In the worst case the fallback therefore starts about 20 s plus one request interval (up to 40 s) after the
+outage began, so an outage shorter than about 40 s usually never triggers it, and one of about 60 s or more always does.
+
+Measured on 1 Dec 2026 (the bridge stopped, then started):
+- 45 s outage (20:53:11 to 20:53:59): the last healthy request was 20:52:52 and the first failing check came only at 20:53:54,
+  the next Gadget request. The bridge was back at 20:54:00, 6 s into the 20 s grace, so no fallback and no native ffmpeg.
+  That is why 45 s did not trigger the 20 s setting: the clock starts at the first request that notices, not at the outage.
+- 100 s outage: native ffmpeg started at 20:56:02 and ran during the outage. After the bridge returned (20:57:47) the native
+  capture exited by 20:57:56 and the camera went back to the override source. For about 10 s there were two printer
+  sessions. Afterwards: native ffmpeg 0 and one session in every sample.
+
+Failback is also request-driven: the first request after the bridge reports healthy uses the override again, and the native
+capture is released within 30 s of that (`ShouldQuickCamStreamKeepRunning`). A live view or Gadget request that arrives
+during the grace is served by the override source's reader, which keeps retrying every second.
+
 ## Known behaviour
 
 - After a bridge restart the connector's local reader retried for about 3 s and reconnected, but Gadget's upload counter paused
@@ -95,6 +115,13 @@ sessions. After the patch, 45 minutes (90 samples, 18:43-19:28):
 Bridge restart test (19:30): the connector's local reader retried for about 3 s and reconnected; no fallback to RTSP, no
 native ffmpeg. Gadget's upload counter paused for about 90 s around it, then resumed.
 Not measured: remote live view with a viewer connected, and whether Gadget's scores were unchanged.
+
+## Post-deployment check of the opt-in version (1 Dec 2026, 21:00-21:15, 30 samples, printing)
+
+Combined camera CPU 85-86% (average 85%), 61.8-64.7 °C (average 63.4), only the sticky `0x80000` heat flag, quota throttling
+2.2% (189 of 8,771 periods), frame age at most 244 ms, bridge memory 139 -> 140 MB, connector 44 -> 44 MB, one printer camera
+session and no native ffmpeg in every sample, no bridge pipeline restarts in the window (the count of 1 is the deliberate test
+stop/start).
 
 ## Acceptance still owed (manual; not verified by this record)
 
