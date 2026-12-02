@@ -125,6 +125,21 @@ exit 0
     return base, (ROOT / 'deploy/pi-hub-release').read_text(), archives
 
 
+def _freeze_test_clock(script):
+    """The release times its tests with bash's $SECONDS (the JavaScript run first, then the Python one); each reset
+    starts from JS_START / PY_START instead of 0, so a test can say how long the tests "took". Unset first, $SECONDS is a
+    plain variable: the clock stands still, so a busy machine (the stubs crossing a second boundary) cannot add a second
+    to what the release reads back. Any other number of resets, or one written differently, stops the fixture."""
+    resets = re.findall(r'\bSECONDS=\S*', script)
+    if resets != ['SECONDS=0', 'SECONDS=0']:
+        raise AssertionError(f'the release resets $SECONDS as {resets}, not twice to 0; update this fixture')
+    script = (script.replace('SECONDS=0', 'unset SECONDS; SECONDS=${JS_START:-0}', 1)
+              .replace('SECONDS=0', 'unset SECONDS; SECONDS=${PY_START:-0}', 1))
+    if re.findall(r'\bSECONDS=\S*', script) != ['SECONDS=${JS_START:-0}', 'SECONDS=${PY_START:-0}']:
+        raise AssertionError('a $SECONDS reset was left unfrozen; update this fixture')
+    return script
+
+
 @pytest.fixture
 def release(release_template, tmp_path):
     base, script, archives = release_template
@@ -136,12 +151,7 @@ def release(release_template, tmp_path):
                     if m[0] in ['/srv/', '/opt/', '/var/', '/usr/local/', '/etc/'] else m[0], script)
     script = script.replace('/tmp/pi-hub-gate.json', str(tmp_path / 'gate.json'))
     script = script.replace('set -euo pipefail', 'set -euo pipefail\nexport RUNNER_PID=$$', 1)  # so a stub can signal the runner
-    # The release times its tests with bash's $SECONDS (the JavaScript run first, then the Python one); each reset starts from JS_START / PY_START instead of 0,
-    # so a test can say how long the tests "took". Unset first, $SECONDS is a plain variable: the clock stands still, so
-    # a busy machine (the stubs crossing a second boundary) cannot add a second to what the release reads back.
-    script = (script.replace('SECONDS=0', 'unset SECONDS; SECONDS=${JS_START:-0}', 1)
-              .replace('SECONDS=0', 'unset SECONDS; SECONDS=${PY_START:-0}', 1))
-    assert script.count('unset SECONDS;') == 2, 'the release no longer resets $SECONDS twice; update this fixture'
+    script = _freeze_test_clock(script)
     runner = tmp_path / 'release'
     runner.write_text(script)
     tools = base / 'bin'
