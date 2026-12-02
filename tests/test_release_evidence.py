@@ -409,13 +409,137 @@ def staged(env, **kw):
     return d
 
 
-def test_an_untouched_staged_tree_passes_and_counts_extra_files(env):
+def test_an_untouched_staged_tree_passes(env):
     d = staged(env)
-    (d / "out.log").write_text("test output")
-    (d / "hub/__pycache__").mkdir()
-    (d / "hub/__pycache__/x.pyc").write_bytes(b"x")
     ok, why = ev.verify_staged(env.bare, env.commit, str(d))
-    assert ok and "(1 extra)" in why, why
+    assert ok and "(0 allowed extra)" in why, why
+
+
+@pytest.mark.parametrize("extra", ["out.log", "hub/helper.py", "hub/evil.pth", "hub/native.so", "run.sh", "hub/__pycache__/x.pyc",
+                                   ".pytest_cache/v", ".git/config", "node_modules/x.js"])
+def test_any_file_the_commit_does_not_track_fails_the_staged_check(env, extra):
+    d = staged(env)
+    (d / extra).parent.mkdir(parents=True, exist_ok=True)
+    (d / extra).write_text("x")
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d))
+    assert not ok and f"{extra} (not in the commit)" in why, why
+
+
+def test_an_executable_extra_is_not_excused_by_its_mode_or_name(env):
+    d = staged(env)
+    (d / "docs").mkdir()
+    (d / "docs/readme.txt").write_text("#!/bin/sh\n")
+    (d / "docs/readme.txt").chmod(0o755)
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d))
+    assert not ok and "docs/readme.txt (not in the commit)" in why
+
+
+def test_only_a_policy_named_extra_is_allowed_and_it_is_counted(env):
+    d = staged(env)
+    (d / "build").mkdir()
+    (d / "build/stamp.txt").write_text("1")
+    (d / "build/other.txt").write_text("1")
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d), ["build/stamp.txt"])
+    assert not ok and "build/other.txt" in why and "build/stamp.txt" not in why
+    (d / "build/other.txt").unlink()
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d), ["build/stamp.txt"])
+    assert ok and "(1 allowed extra)" in why
+
+
+def test_a_tracked_file_replaced_by_a_symlink_to_identical_bytes_is_caught(env):
+    d = staged(env)
+    real = d / "hub/app.py"
+    elsewhere = env.tmp / "elsewhere.py"
+    elsewhere.write_bytes(real.read_bytes())
+    real.unlink()
+    real.symlink_to(elsewhere)
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d))
+    assert not ok and "hub/app.py (type)" in why, why
+
+
+def test_a_directory_replaced_by_a_symlink_is_not_followed(env):
+    d = staged(env)
+    moved = env.tmp / "moved-tests"
+    shutil.move(str(d / "tests"), str(moved))
+    (d / "tests").symlink_to(moved)
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d))
+    assert not ok and "tests/probe.mjs (missing)" in why, why
+
+
+def test_a_symlink_the_commit_does_not_track_fails(env):
+    d = staged(env)
+    (d / "link").symlink_to("/etc/passwd")
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d))
+    assert not ok and "link (not in the commit)" in why
+
+
+def test_a_fifo_fails_and_is_never_opened(env):
+    d = staged(env)
+    os.mkfifo(d / "pipe")
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d))
+    assert not ok and "pipe (special file)" in why
+    (d / "pipe").unlink()
+    (d / "hub/app.py").unlink()
+    os.mkfifo(d / "hub/app.py")  # a tracked path that is a FIFO would block a plain open() forever
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d))
+    assert not ok and "hub/app.py (special file)" in why
+
+
+@pytest.mark.parametrize("bits,label", [(0o4755, "unsafe mode"), (0o2755, "unsafe mode"), (0o666, "unsafe mode")])
+def test_setuid_setgid_and_world_writable_tracked_files_fail(env, bits, label):
+    d = staged(env)
+    (d / "hub/app.py").chmod(bits)
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d))
+    assert not ok and f"hub/app.py ({label})" in why, why
+
+
+def test_a_hard_linked_tracked_file_fails(env):
+    d = staged(env)
+    os.link(d / "hub/app.py", env.tmp / "alias.py")
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d))
+    assert not ok and "hub/app.py (hard link)" in why, why
+
+
+def test_a_world_writable_directory_fails(env):
+    d = staged(env)
+    (d / "hub").chmod(0o777)
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d))
+    assert not ok and "hub (world-writable directory)" in why
+
+
+def test_a_staging_directory_that_cannot_be_read_is_not_a_pass(env):
+    ok, why = ev.verify_staged(env.bare, env.commit, str(env.tmp / "absent-dir"))
+    assert not ok and "unreadable" in why
+
+
+def test_a_tracked_symlink_is_compared_by_its_target(env):
+    work = env.work
+    (work / "hub/link").symlink_to("app.py")
+    sh("git", "add", "-A", cwd=work)
+    sh("git", "commit", "-qm", "link", cwd=work)
+    commit = sh("git", "rev-parse", "HEAD", cwd=work)
+    sh("git", "push", "-q", env.bare, "HEAD:refs/heads/main", cwd=work)
+    d = env.tmp / "staged-link"
+    d.mkdir()
+    sh("git", "--git-dir", env.bare, "archive", commit, "-o", str(env.tmp / "l.tar"))
+    sh("tar", "-xf", str(env.tmp / "l.tar"), "-C", str(d))
+    assert ev.verify_staged(env.bare, commit, str(d))[0]
+    (d / "hub/link").unlink()
+    (d / "hub/link").symlink_to("/etc/passwd")
+    ok, why = ev.verify_staged(env.bare, commit, str(d))
+    assert not ok and "hub/link" in why
+
+
+def test_the_cli_reads_allowed_extras_from_the_policy_and_fails_on_an_unreadable_one(env, capsys):
+    d = staged(env)
+    (d / "gen.txt").write_text("x")
+    base = ["verify-staged", "--gitdir", env.bare, "--commit", env.commit, "--dir", str(d)]
+    assert ev.main(base) == 1
+    pol = env.tmp / "p.json"
+    pol.write_text(json.dumps({"staged_allowed_extra": ["gen.txt"]}))
+    assert ev.main(base + ["--policy", str(pol)]) == 0
+    assert ev.main(base + ["--policy", str(env.tmp / "missing.json")]) == 1
+    assert "could not read the policy" in capsys.readouterr().out
 
 
 def test_a_modified_staged_file_is_caught(env):

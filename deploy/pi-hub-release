@@ -141,7 +141,12 @@ PY
 staged_check() {
   local V=/usr/local/lib/pi-hub/pi-hub-evidence out
   if [ ! -x "$V" ]; then say "staged: not re-checked against the commit (verifier not installed)"; return 0; fi
-  if out=$(timeout 60 python3 "$V" verify-staged --gitdir "$REPO" --commit "$SHA" --dir "$NEW.tmp" 2>&1); then say "staged: $out"; return 0; fi
+  # Interpreter and test caches are the only things the test run leaves beside the tree, and a .pyc is importable: remove them
+  # here so the check can fail on every other extra file.
+  find "$NEW.tmp" \( -name __pycache__ -o -name .pytest_cache \) -type d -prune -exec rm -rf {} + 2>/dev/null || true
+  local P=/etc/pi-hub/validation/policy.json popt=()
+  [ -f "$P" ] && popt=(--policy "$P")
+  if out=$(timeout 60 python3 "$V" verify-staged --gitdir "$REPO" --commit "$SHA" --dir "$NEW.tmp" ${popt[@]+"${popt[@]}"} 2>&1); then say "staged: $out"; return 0; fi
   say "staged: $out"
   say "the staged files changed after they were unpacked; the running version is unchanged"
   record failed "Staged files changed after unpacking; nothing changed."
