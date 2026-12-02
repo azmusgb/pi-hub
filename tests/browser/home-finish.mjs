@@ -264,6 +264,59 @@ for (const [name, build] of [['long_mark', FIXTURES.long_mark], ['busy_long', CA
   }
 }
 
+// Leaving the ruler by keyboard (D3, review of 4948792): focus on the longest-worded mark, then the first mark, their words
+// written above the ruler (the page given room where it couldn't scroll back), then Shift+Tab. The control focus goes to must not move: letting the
+// words' room or the page's room go at that moment moved it 25-45 px. The control must be in view before, so the browser
+// has no reason of its own to scroll it.
+for (const [name, build, width, height] of [['long_mark', FIXTURES.long_mark, 1024, 900], ['busy_long', CASES.busy_long, 390, 844], ['busy_long', CASES.busy_long, 1024, 900]]) {
+  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: 'light', serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const bad = (m) => problems.push(`Shift+Tab out of Today (${name} ${width}x${height}): ${m}`);
+  await routeHome(page, build());
+  await page.goto(`${BASE}/`, { waitUntil: 'load' });
+  try { await page.waitForSelector('.hd[data-loaded] .hd-ruler__hit', { timeout: 20000 }); } catch { bad('no mark to focus'); await ctx.close(); continue; }
+  await page.waitForTimeout(1500);
+  // The longest words first (busy_long's print name), so the first mark's words are held to their room.
+  await page.evaluate(() => [...document.querySelectorAll('.hd-ruler__hit')].sort((a, b) => b.getAttribute('aria-label').length - a.getAttribute('aria-label').length)[0].focus());
+  await page.waitForTimeout(100);
+  await page.locator('.hd-ruler__hit').first().focus();
+  await frames(page);
+  const before = await page.evaluate(() => [...document.querySelectorAll('a[href], button, summary, textarea, [tabindex="0"]')].map((e) => e.getBoundingClientRect().top));
+  await page.keyboard.press('Shift+Tab');
+  await frames(page);
+  const after = await page.evaluate(() => {
+    const all = [...document.querySelectorAll('a[href], button, summary, textarea, [tabindex="0"]')], el = document.activeElement;
+    return { i: all.indexOf(el), top: el.getBoundingClientRect().top, mark: el.classList.contains('hd-ruler__hit'), what: `${el.tagName.toLowerCase()} ${(el.getAttribute('aria-label') || el.textContent).trim().slice(0, 30)}`, y: scrollY };
+  });
+  if (after.i < 0 || after.mark) { bad(`focus went to ${after.what}, not a control outside the ruler`); await ctx.close(); continue; }
+  const was = before[after.i];
+  if (was < 0 || was > height) bad(`${after.what} was out of view (top ${Math.round(was)}), so this did not test it`);
+  else if (Math.abs(after.top - was) > 0.5) bad(`${after.what} moved ${(after.top - was).toFixed(1)} px as focus reached it (scrollY ${after.y})`);
+  await ctx.close();
+}
+
+// A turned tablet (review of 4948792): a tap that doesn't focus (iOS) gives the page room for the long name's third line,
+// and turning the tablet must not leave that room, measured in px for the old width, under the foot (it left 367 px).
+{
+  const ctx = await browser.newContext({ viewport: { width: 1024, height: 1366 }, hasTouch: true, colorScheme: 'light', serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const bad = (m) => problems.push(`turned tablet (long_mark 1024x1366 to 1366x1024): ${m}`);
+  await routeHome(page, longMark());
+  await page.goto(`${BASE}/`, { waitUntil: 'load' });
+  try {
+    await page.waitForSelector('.hd[data-loaded] .hd-ruler__hit', { timeout: 20000 });
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => document.querySelector('.hd-ruler__hit').dispatchEvent(new MouseEvent('mouseenter')));
+    const held = await page.evaluate(() => document.documentElement.style.minHeight);
+    if (!held) bad('the tap gave the page no room, so the turn is not tested');
+    await page.setViewportSize({ width: 1366, height: 1024 });
+    await page.waitForTimeout(300);
+    const left = await page.evaluate(() => ({ min: document.documentElement.style.minHeight, room: document.documentElement.scrollHeight - document.documentElement.clientHeight, natural: (() => { const d = document.documentElement; const m = d.style.minHeight; d.style.minHeight = ''; const r = d.scrollHeight - d.clientHeight; d.style.minHeight = m; return r; })() }));
+    if (left.min || left.room > left.natural) bad(`the room stayed after the turn (min-height ${left.min}, ${left.room - left.natural} px more scroll than the page has)`);
+  } catch (e) { bad(`no mark to tap (${e.message})`); }
+  await ctx.close();
+}
+
 // A refresh never moves focus or scroll (D3), a failed one included: the page keeps the sentence's rows, and the banner that
 // says the refresh failed goes in above the page without moving what is on screen. The reader is looking at the control
 // they focused, so that is the mark (not a heading above it: text between the two, such as the day note or "Fine when last

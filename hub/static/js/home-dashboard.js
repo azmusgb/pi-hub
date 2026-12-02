@@ -58,7 +58,7 @@ export function leaveDashboard(state) {
   head?.removeAttribute("aria-live");  // another page's head doesn't announce
   head?.removeAttribute("aria-atomic");
   state.hd?.loading?.remove();
-  if (state.hd) letGo(state.hd);  // the room a held mark gave the page is Home's, not the next page's
+  if (state.hd) { letGo(state.hd); state.hd.unwatch?.(); }  // the room a held mark gave the page is Home's, not the next page's
   state.hd = null;  // a read still in flight renders nothing
 }
 
@@ -102,11 +102,12 @@ function refocus(hd, spot) {
 
 // A mark's words sit above the ruler, and the ruler is under the reader's pointer or focus (A41 D3). drawRuler scrolls the
 // page back by whatever the words moved the mark, which does nothing where the page can't scroll: words that take fewer
-// lines than the last, at the page's top, or more lines on a page that fits the window. So while the pointer or focus is
-// in the ruler, the words keep the tallest room they have had (min-height, from the measured height), and a page too short
-// to scroll back by what they grew is made that much taller than the window (the shell's own minimum height would swallow
-// room added inside Home). Both are let go once a mouse and focus have left the ruler, or Home is left. A finger lifts as
-// it taps, so a touch doesn't count as leaving: the room stays until focus or a mouse leaves.
+// lines than the last, at the page's top, or more lines on a page that fits the window. So the words keep the tallest room
+// they have had (min-height, from the measured height), and a page too short to scroll back by what they grew is made that
+// much taller than the window (the shell's own minimum height would swallow room added inside Home). Leaving the ruler
+// (a mouse or focus going, or a press elsewhere: a tap that doesn't focus) shrinks nothing on screen: the page keeps the
+// room down to its window's bottom, so it doesn't drop back under what the reader went to. Both go whole when the window's
+// width changes (a turned tablet: px measured for the old width) or Home is left. A height-only resize is a phone's toolbar.
 function keepRoom(hd, change) {
   const was = hd.detail.getBoundingClientRect().height;
   hd.detail.style.minHeight = `${was}px`;
@@ -115,16 +116,24 @@ function keepRoom(hd, change) {
   if (grew > 0 && window.scrollY + grew > page.scrollHeight - page.clientHeight) page.style.minHeight = `${page.clientHeight + window.scrollY + grew}px`;
 }
 const letGo = (hd) => { hd.detail.style.minHeight = ""; document.documentElement.style.minHeight = ""; };
+function trimRoom() {
+  const page = document.documentElement;
+  if (page.style.minHeight) page.style.minHeight = `${window.scrollY + page.clientHeight}px`;
+}
 function letRoomGo(hd) {
-  let mouseIn = false;
-  const go = () => letGo(hd);
+  let mouseIn = false, width = window.innerWidth;
   hd.plot.addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch") mouseIn = true; });
   hd.plot.addEventListener("pointerleave", (e) => {
     if (e.pointerType === "touch") return;
     mouseIn = false;
-    if (!hd.plot.contains(document.activeElement)) go();
+    if (!hd.plot.contains(document.activeElement)) trimRoom();
   });
-  hd.plot.addEventListener("focusout", (e) => { if (!mouseIn && !hd.plot.contains(e.relatedTarget)) go(); });
+  hd.plot.addEventListener("focusout", (e) => { if (!mouseIn && !hd.plot.contains(e.relatedTarget)) trimRoom(); });
+  const pressed = (e) => { if (!hd.plot.contains(e.target)) trimRoom(); };
+  const resized = () => { if (window.innerWidth !== width) { width = window.innerWidth; letGo(hd); } };
+  document.addEventListener("pointerdown", pressed, { passive: true });
+  window.addEventListener?.("resize", resized, { passive: true });
+  hd.unwatch = () => { document.removeEventListener("pointerdown", pressed); window.removeEventListener?.("resize", resized); };
 }
 
 // Today (A40 D3). `today` null is /api/today not answering: its source's words in place of the ruler. A day that is read
