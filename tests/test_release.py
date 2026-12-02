@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 
 import pytest
 
@@ -64,6 +65,10 @@ elif name == 'timeout':
         import subprocess
         sys.exit(subprocess.run(args[1:]).returncode)
     with open(os.environ['CALLS'], 'a') as calls: calls.write('timeout ' + ' '.join(args) + '\n')
+    if 'pytest' in args and os.environ.get('FAIL') == 'interrupt':  # the release is told to stop while the Python tests run
+        import signal, subprocess
+        runner = int(subprocess.run(['ps', '-o', 'ppid=', '-p', str(os.getppid())], capture_output=True, text=True).stdout)
+        os.kill(runner, signal.SIGTERM)
     if 'node' in args and os.environ.get('FAIL') == 'js':
         print('ok 1 - one that passes\nnot ok 2 - the one that fails\n' + 'ok 3 - later ones\n' * 20)
         sys.exit(1)
@@ -108,7 +113,8 @@ curl)
 caddy)
   echo "caddy $*" >> "$CALLS" ;;
 esac
-# flock, sleep and rsvg-convert succeed without touching the host.
+# flock, sleep and rsvg-convert succeed without touching the host (flock -n refuses when another release holds the lock).
+[ "${0##*/}" = flock ] && [ "$FAIL" = locked ] && exit 1
 exit 0
 ''')
     sh.chmod(0o755)
@@ -587,9 +593,9 @@ def test_the_javascript_tests_run_before_the_python_tests_on_a_good_release(rele
 
 # Shadow mode (docs/superpowers/specs/2026-12-01-release-validation-evidence.md): after the full validation passes the runner says
 # what the off-Pi evidence verdict would have been. It never changes the release.
-def _configure_evidence(root, verifier_body):
+def _configure_evidence(root, verifier_body, staged_rc=0, staged_say='3 staged files match the commit (0 extra)'):
     v = root / 'usr/local/lib/pi-hub/pi-hub-evidence'
-    v.write_text('#!/usr/bin/env python3\n' + verifier_body)
+    v.write_text(f'#!/usr/bin/env python3\nimport sys\nif sys.argv[1] == "verify-staged":\n    print({staged_say!r}); sys.exit({staged_rc})\n' + verifier_body)
     v.chmod(0o755)
     (root / 'etc/pi-hub/validation').mkdir(parents=True, exist_ok=True)
     (root / 'etc/pi-hub/validation/policy.json').write_text('{}')
@@ -625,3 +631,77 @@ def test_a_failed_release_never_reaches_the_evidence_step(release):
     result = run('js', py=10, js=1)
     assert result.returncode != 0
     assert 'evidence:' not in result.stdout
+
+
+# --- the Pi side of the negative cases: concurrent, interrupted, and staged files that changed
+def _untouched(root, run_result):
+    assert (root / 'opt/pi-hub/current').resolve().name == 'previous'
+    assert not list((root / 'opt/pi-hub/releases').glob('*.tmp')), 'a staging folder was left behind'
+    assert not list((root / 'var/tmp').glob('pi-hub-test.*')), 'test data was left behind'
+
+
+def test_a_second_release_while_one_runs_is_refused_and_changes_nothing(release):
+    root, _, run = release
+    result = run('locked', py=10, js=1)
+    assert result.returncode == 1 and 'another release is running' in result.stdout, result.stdout
+    _untouched(root, result)
+    assert not (root / 'var/lib/pi-hub-releases/releases.json').exists() or \
+        json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())[0]['status'] != 'live'
+    assert 'tests' not in (root.parent / 'calls').read_text() if (root.parent / 'calls').exists() else True
+
+
+def test_an_interrupted_release_leaves_the_running_one_and_no_litter(release):
+    root, _, run = release
+    result = run('interrupt', py=10, js=1)
+    assert result.returncode in (143, -15), (result.returncode, result.stdout, result.stderr)
+    _untouched(root, result)
+    assert 'is live' not in result.stdout
+    log = root / 'var/lib/pi-hub-releases/releases.json'
+    assert not log.exists() or json.loads(log.read_text())[0]['status'] != 'live'
+
+
+def test_a_stale_test_folder_from_a_killed_release_is_swept_at_the_next_one(release):
+    root, _, run = release
+    stale = root / 'var/tmp/pi-hub-test.OLD123'
+    stale.mkdir(parents=True)
+    old = time.time() - 3600
+    os.utime(stale, (old, old))
+    fresh = root / 'var/tmp/pi-hub-test.NEW123'
+    fresh.mkdir()
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not stale.exists() and fresh.exists(), 'only a folder older than five minutes is stale'
+
+
+def test_staged_files_that_changed_after_unpacking_stop_the_release(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n', staged_rc=1, staged_say='1 staged file(s) differ from the commit: hub/app.py')
+    result = run(py=10, js=1)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert 'staged: 1 staged file(s) differ from the commit: hub/app.py' in result.stdout
+    assert 'is live' not in result.stdout
+    _untouched(root, result)
+    assert json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())[0]['status'] == 'failed'
+
+
+def test_staged_files_are_reported_as_matching_on_a_good_release(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n')
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'pi-hub: staged: 3 staged files match the commit (0 extra)' in result.stdout
+
+
+def test_without_the_verifier_the_staged_check_says_it_was_skipped(release):
+    root, _, run = release
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'pi-hub: staged: not re-checked against the commit (verifier not installed)' in result.stdout
+
+
+def test_the_shadow_log_records_the_trust_files_it_judged_with(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n')
+    run(py=10, js=1)
+    entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
+    assert len(entry['trust'].split()) == 2 and all(len(h) == 16 for h in entry['trust'].split()), entry

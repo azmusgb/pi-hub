@@ -124,15 +124,30 @@ shadow_evidence() {
   out=$(timeout 60 python3 "$V" verify --gitdir "$REPO" --commit "$SHA" --evidence "$dir/evidence.json" --sig "$dir/evidence.json.sig" \
         --signers "$S" --policy "$P" --live-commit "$live" 2>&1) && verdict=accepted || verdict=rejected
   say "evidence: $verdict (shadow; the full validation ran) $out"
-  python3 - "$(dirname "$LOG")/evidence-shadow.jsonl" "$SHA" "$verdict" "$out" <<'PY' 2>/dev/null || true
+  python3 - "$(dirname "$LOG")/evidence-shadow.jsonl" "$SHA" "$verdict" "$out" "$(sha256sum "$P" "$S" 2>/dev/null | cut -c1-16 | tr '\n' ' ')" <<'PY' 2>/dev/null || true
 import json, os, sys, time
-path, sha, verdict, out = sys.argv[1:]
+path, sha, verdict, out, trust = sys.argv[1:]
 os.makedirs(os.path.dirname(path), exist_ok=True)
 with open(path, "a") as f:
-    f.write(json.dumps({"sha": sha, "verdict": verdict, "detail": out[:600], "ts": int(time.time())}) + "\n")
+    f.write(json.dumps({"sha": sha, "verdict": verdict, "detail": out[:600], "trust": trust.strip(), "ts": int(time.time())}) + "\n")
 PY
   rm -rf "$dir"
   return 0
+}
+
+# The tree that was tested is the tree the commit holds: every tracked file is byte-identical (and keeps its executable bit) to the
+# commit's blob before the switch. Extra files (test output, caches) are counted, never silently ignored. Skipped, said so, when the
+# verifier is not installed (install.sh installs it); a verifier that is installed and fails stops the release.
+staged_check() {
+  local V=/usr/local/lib/pi-hub/pi-hub-evidence out
+  if [ ! -x "$V" ]; then say "staged: not re-checked against the commit (verifier not installed)"; return 0; fi
+  if out=$(timeout 60 python3 "$V" verify-staged --gitdir "$REPO" --commit "$SHA" --dir "$NEW.tmp" 2>&1); then say "staged: $out"; return 0; fi
+  say "staged: $out"
+  say "the staged files changed after they were unpacked; the running version is unchanged"
+  record failed "Staged files changed after unpacking; nothing changed."
+  report failed "" "Staged files changed after unpacking; nothing changed."
+  rm -rf "$NEW.tmp" "$TESTDB"
+  exit 1
 }
 
 mkdir -p "$REL"
@@ -144,8 +159,16 @@ say "testing ${SHORT}…"
 # Everything the tests write goes under one folder on the SD card, removed after: /tmp is a small RAM disk, and the
 # tests' own temp folders, left there by each release, filled it until the lab's "1 GiB free" check refused uploads.
 mkdir -p /var/tmp
+# The lock is held, so a test folder from an earlier release that was killed (power loss, SIGKILL) is stale: sweep it.
+find /var/tmp -maxdepth 1 -name 'pi-hub-test.*' -mmin +5 -exec rm -rf {} + 2>/dev/null || true
 TESTDB=$(mktemp -d -p /var/tmp pi-hub-test.XXXXXX)
 mkdir -p "$TESTDB/tmp"
+# An interrupted release (TERM, HUP, INT, or any exit before the switch) leaves no staging folder and no test data behind, and
+# the running release is never touched before the switch. A trap runs when the step it interrupted ends, so a signal during
+# the tests is handled as soon as they return. The recover trap below replaces this one at the switch.
+cleanup_staging() { rm -rf "$NEW.tmp" "$TESTDB"; }
+trap cleanup_staging EXIT
+trap 'exit 143' TERM HUP INT
 export TMPDIR="$TESTDB/tmp"
 # 15 minutes: on the SD card the full suite took 608 s on 8 Nov, past the old 600 s limit with every test passing.
 # Each release reports its test time (A34 P0): the budget is 600 s; past it the release still goes live but says so.
@@ -206,6 +229,7 @@ say "$TESTED"
 rm -rf "$TESTDB"
 unset TMPDIR
 shadow_evidence
+staged_check
 T_STEP=$(now)
 rm -rf "$NEW" && mv "$NEW.tmp" "$NEW"
 find "$NEW" -name __pycache__ -prune -exec rm -rf {} +

@@ -1,6 +1,6 @@
 {
   "id": "pi-hub-release-validation",
-  "version": 1,
+  "version": 2,
   "repo": "azmusgb/pi-hub",
   "enforce": false,
   "max_age_s": 259200,
@@ -8,6 +8,18 @@
     "pytest:tests",
     "node:tests/*.mjs"
   ],
+  "required_commands": {
+    "node:tests/*.mjs": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=\"$PI_HUB_JUNIT\" tests/*.mjs",
+    "pytest:tests": "HUB_NO_SAMPLER=1 {PY} -m pytest -q -p no:cacheprovider -n 4 --dist loadfile --junitxml=\"$PI_HUB_JUNIT\" tests"
+  },
+  "min_passed": {
+    "node:tests/*.mjs": 950,
+    "pytest:tests": 2300
+  },
+  "suite_files": {
+    "node:tests/*.mjs": "tests/*.mjs",
+    "pytest:tests": "tests/test_*.py"
+  },
   "pi_bound_tests": [
     "tests/test_caddy_lock.py",
     "tests/test_caddy_streaming.py",
