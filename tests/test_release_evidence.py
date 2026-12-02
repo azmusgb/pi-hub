@@ -73,10 +73,12 @@ def env(tmp_path):
     e.work, e.bare = work, str(bare)
     e.policy = tmp_path / "policy.json"
     shutil.copy(ROOT / "deploy/validation/policy.json", e.policy)
+    e.policy.chmod(0o644)  # the trust check rejects group-writable files; the Pi's login umask is 0002
     e.key = tmp_path / "runner"
     kind, blob = keygen(e.key)
     e.signers = tmp_path / "allowed_signers"
     e.signers.write_text(f'mac-test namespaces="{ev.NAMESPACE}" {kind} {blob}\n')
+    e.signers.chmod(0o644)
     e.out = tmp_path / "out"
     return e
 
