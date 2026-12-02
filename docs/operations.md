@@ -123,7 +123,8 @@ when it finishes. Probes only check it. Targets: `pi-hub`, `localai`, `firmware`
 - **`main` in a report** (optional): where the running checkout stands against GitHub main, `current`, `behind` or
   `unknown` with a reason. Any target may send it: print-lab's `lab pull` does (through mac-watch), and so does Local
   AI's mac-watch (LocalAI #663). A `main` that isn't valid, or is about another commit, is kept as `unknown`, never
-  `current`. **Trust boundary:** `main` (and the `upstream_sha` taken from it) is the reporter's claim, accepted from
+  `current`. A `main` fetched before the check the record keeps (`upstream_checked_at`) changes nothing derived from it:
+  the record keeps its `main`, `head`, state and headline, or, for a newly running commit, says `unknown` (`older_check`). **Trust boundary:** `main` (and the `upstream_sha` taken from it) is the reporter's claim, accepted from
   whoever holds that target's deploy key (or writes the Pi's inbox). The hub only range-checks it; it never asks GitHub.
 - **A record's times and shas** (`detail`, beside the older names, which stay):
 
