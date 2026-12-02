@@ -54,7 +54,8 @@ MAIN_PR = 10 ** 7  # the highest PR number taken
 MAIN_WORDS = {"fetch_failed": "couldn't fetch GitHub main", "no_github_main": "GitHub main isn't known on the Mac",
               "log_failed": "couldn't compare it with GitHub main", "not_a_commit": "the running commit couldn't be read",
               "invalid_main": "the report about it wasn't valid", "other_commit": "the report was about another commit",
-              "older_check": "the check was older than the last one"}
+              "older_check": "the check was older than the last one",
+              "no_check_time": "the check didn't say when it was made"}
 
 for _t, _label in TARGETS.items():
     records.LABELS[PREFIX + _t] = _label + " deploy"
@@ -382,24 +383,30 @@ def _upstream(detail, main):
     detail["upstream_behind"] = main["behind"]["commits"]  # commits after the running one, by that check
 
 
-def _older(main, detail):
-    """True for a good check of GitHub main fetched before the one the record keeps (upstream_checked_at)."""
-    at, kept = (main or {}).get("fetched_at"), detail.get("upstream_checked_at")
-    return bool(main) and main["state"] != "unknown" and at is not None and kept is not None and at < kept
+def _untaken(main, detail):
+    """Why a current or behind check of GitHub main decides nothing, or "": it doesn't say when it was made
+    (no_check_time), or was made before the one the record keeps, upstream_checked_at (older_check)."""
+    if not main or main["state"] == "unknown":
+        return ""
+    at, kept = main.get("fetched_at"), detail.get("upstream_checked_at")
+    if at is None:
+        return "no_check_time"
+    return "older_check" if kept is not None and at < kept else ""
 
 
 def _main_for(report, running, detail):
     """The main to keep for a report whose deploy leaves `running` running, and why the one sent wasn't taken ("" when
-    it was, or none was sent). A check older than the kept one decides nothing: the record keeps its main for the same
-    commit, and for another commit its standing is unknown (older_check)."""
+    it was, or none was sent). A check with no fetched_at, or older than the kept one, decides nothing: the record
+    keeps its main for the same commit, and for another commit (or with none kept) its standing is unknown."""
     main, why = report.get("main"), report.get("main_dropped", "")
     if main and main.get("live") and not _same(main["live"], running):
         why = f"main is about {_short(main['live'])}, not {_short(running)}"
         main = _unknown_main("other_commit", why)
-    elif _older(main, detail):
-        why = "main was fetched before the check the record keeps"
+    elif reason := _untaken(main, detail):
+        why = ("main doesn't say when it was fetched" if reason == "no_check_time"
+               else "main was fetched before the check the record keeps")
         main = (detail.get("main") if _same(detail.get("commit"), running) and detail.get("main")
-                else _unknown_main("older_check", why))
+                else _unknown_main(reason, why))
     return main, why
 
 
