@@ -195,6 +195,23 @@ test("leaving the ruler holds what the pointer or focus went to, at the page's e
     assert.equal(top(above), was, "no relatedTarget: what is under the pointer");
     assert.equal(win.scrollY, 300);
     assert.equal(page.style.minHeight, "1200px");
+    // A pointer moved in steps crosses the gap between sections, and enters Home's own box (QA, 6b0831b): a box that holds
+    // the ruler starts above the words, so holding it moved All systems up 45 px. It is not held: the side of the words
+    // the pointer is on is.
+    globalThis.document.elementFromPoint = () => null;
+    held(k, 300);
+    was = top(below);
+    mouse("pointerleave", { relatedTarget: k.hd.root, clientX: 5, clientY: top(below) - 10 });
+    assert.equal(top(below), was, "into Home's box, under the ruler: what is under it stays put");
+    held(k, 300);
+    was = top(above);
+    mouse("pointerleave", { relatedTarget: k.hd.root, clientX: 5, clientY: top(above) + 10 });
+    assert.equal(top(above), was, "into Home's box, above the words: what is above them stays put");
+    held(k, 300);
+    globalThis.document.elementFromPoint = () => globalThis.document.body;
+    was = top(below);
+    mouse("pointerleave", { clientX: 5, clientY: top(below) - 10 });
+    assert.equal(top(below), was, "nothing entered, the page's body under the pointer: the same");
   } finally { k.done(); }
 
   k = heldHome((words) => 1500 + words);  // a phone's page, ending under the words' extra line
