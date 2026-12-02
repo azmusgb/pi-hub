@@ -222,6 +222,7 @@ test("every gate has a static estimate", () => {
 test("the release profile covers exactly the suites the validation policy requires, the JavaScript tests first", () => {
   const policy = JSON.parse(fs.readFileSync(new URL("../deploy/validation/policy.json", import.meta.url), "utf8"));
   assert.deepEqual(RELEASE_SUITES.map((r) => r.suite).sort(), [...policy.required_suites].sort());
+  assert.deepEqual(Object.fromEntries(RELEASE_SUITES.map((r) => [r.suite, r.cmd])), policy.required_commands);
   assert.equal(RELEASE_SUITES[0].suite.startsWith("node:"), true);
   const out = spawnSync("node", [new URL("./helpers/gates_plan.mjs", import.meta.url).pathname, "release"], { encoding: "utf8" });
   assert.deepEqual(JSON.parse(out.stdout), RELEASE_SUITES);

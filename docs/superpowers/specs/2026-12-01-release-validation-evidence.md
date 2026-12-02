@@ -80,3 +80,20 @@ verdicts; every discrepancy is investigated before enforcement.
 Enforcement is one switch, `enforce` in `/etc/pi-hub/validation/policy.json`, default false. Setting it false, or deleting the
 policy file, restores today's full run on the next push, with no service restart. `-o full-validation` does it for one push.
 Removing the verifier call is a revert of the runner, which a release reinstalls atomically as it does today.
+
+## Runner benchmark (1 Dec 2026, one run each, commit 4c1a9d5 plus this branch; not repeated, so no ranges yet)
+
+Same source, the Pi's package versions (`deploy/validation/pi-runtime.txt`), four test workers, nothing else running.
+
+| Runner | Python | JS tests | Python tests | Result |
+|---|---|---|---|---|
+| Pi (release 4c1a9d5, camera running, load 12 on 4 cores) | 3.13.5 | 105 s | 357 s | all pass |
+| Mac arm64 native, `gates.sh --release` | 3.13 | 22 s | 43 s | 1018 and 2423 pass |
+| Windows native (i7-12700F) | 3.12 (the only one installed) | 20 s | 237 s | JS: 4 fail; Python: 129 failed, 53 errors |
+| Windows WSL2 Ubuntu (x86_64, 20 threads) | 3.13 | not run | 44 s | 2428 pass, 7 fail |
+
+- Windows native cannot run the suite: the tests assume POSIX (bash scripts, paths, signals). It is not a candidate runner.
+- WSL2 matches the Mac's speed. Its 7 failures are all tests that start `node`, which WSL lacks: the Ubuntu distro has no `libatomic1`, and installing it needs `sudo apt`. Until the owner decides to install it, WSL2 is not a complete runner.
+- The Mac is the Stage 1 runner. Windows is a second runner only after that apt package and a user-level `uv` and Node under `~/validation`; waking Windows adds latency and is deferred until the Mac path works.
+- None of these is ARM Linux with the Pi's kernel and libc: the verifier's version check and the Pi-bound tests remain the backstop.
+- Leftovers, kept for repeat runs: `C:\validation` on Windows and `~/validation` in the Ubuntu distro (a `uv` binary, Node 26.13.1 with its checksum verified, a Python 3.13 environment). Nothing under `C:\LocalAI` was touched.

@@ -6,7 +6,10 @@
 #   bash tests/gates.sh --release [commit] [--push]
 #                                validate one commit the way the Pi's release does, from a clean export, in an environment with
 #                                the Pi's package versions, and sign the result (docs/superpowers/specs/2026-12-01-release-validation-evidence.md).
-#                                --push sends it to the Pi's refs/evidence/<commit>; the Pi decides whether to trust it.
+#                                --push sends it to the Pi's refs/evidence/<commit>; the Pi decides whether to trust it. The signer, policy and
+#                                package versions come from the trust directory, the tests run sandboxed without it.
+#   bash tests/gates.sh --release-setup [rev]
+#                                copy the reviewed signer, policy and package versions from a commit (default origin/main) into the trust directory
 #
 # Writes out/gates/<name>.log, <name>.exit (the $? of that one command) and out/gates/summary.json, prints one table,
 # and exits nonzero if any gate failed. Needs tests/browser/node_modules (npm install there) and the repo's python.
@@ -15,9 +18,10 @@
 #   GATES_PORT_BASE    first preview port; each browser gate has its own (default 8951)
 #   GATES_ONLY         comma-separated gate names to run (the rest show as not selected), e.g. GATES_ONLY=home-finish
 #   PREVIEW_UPSTREAM   the hub the previews read from (preview.py's default when unset)
-#   --release reads: PI_HUB_EVIDENCE_KEY (default ~/.config/pi-hub/validation/runner_ed25519), PI_HUB_RUNNER_ID (default mac-$USER;
+#   --release reads: PI_HUB_VALIDATION_HOME (the trust directory, default ~/.config/pi-hub/validation), PI_HUB_EVIDENCE_KEY (default
+#   $PI_HUB_VALIDATION_HOME/runner_ed25519), PI_HUB_RUNNER_ID (default mac-$USER;
 #   it must be the principal the Pi lists for that key), PI_HUB_VALIDATION_PYTHON (a python that already has the Pi's versions;
-#   by default one is built once with uv from deploy/validation/pi-runtime.txt under ~/.cache/pi-hub-validation)
+#   by default one is built once with uv from the trust directory's pi-runtime.txt under ~/.cache/pi-hub-validation)
 # Every server it starts is stopped by the PID it recorded; nothing is killed by name. The decisions are in tests/helpers/gates_plan.mjs.
 set -u
 
@@ -74,8 +78,34 @@ run_browser_gate() {  # name port preview_args command
   return 0
 }
 
+# Run one command as candidate code: a scrubbed environment (no ssh-agent, no credentials, a throwaway HOME and TMPDIR) inside a
+# sandbox that can neither read nor write the validation trust directory or ~/.ssh. The signing key lives in that directory, so the
+# tests of the commit being validated cannot reach it. Refuses to run without the sandbox.
+candidate_run() {  # work trust junit command
+  local work=$1 trust=$2 junit=$3 cmd=$4 prof
+  command -v sandbox-exec >/dev/null || { echo "sandbox-exec is needed to keep the signing key away from the tests being run" >&2; return 97; }
+  mkdir -p "$work/home" "$work/tmp"
+  prof="(version 1)(allow default)(deny file-read* file-write* (subpath \"$trust\") (subpath \"$HOME/.ssh\"))"
+  env -i PATH="${CANDIDATE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}" HOME="$work/home" TMPDIR="$work/tmp" LANG=en_US.UTF-8 PI_HUB_JUNIT="$junit" \
+    sandbox-exec -p "$prof" bash -c "$cmd"
+}
+
+# --release-setup [rev]: put the reviewed signer, policy and package versions from a commit (default origin/main) into the trust
+# directory. Run it by hand after a reviewed change to them; --release never reads these three from the commit it validates.
+release_setup() {
+  local rev=${1:-origin/main} trust=${PI_HUB_VALIDATION_HOME:-$HOME/.config/pi-hub/validation} f mode
+  git rev-parse --verify -q "$rev^{commit}" >/dev/null || { echo "no such commit: $rev" >&2; return 2; }
+  mkdir -p "$trust" && chmod 700 "$trust" || return 2
+  for f in deploy/pi-hub-evidence deploy/validation/policy.json deploy/validation/pi-runtime.txt; do
+    mode=644; [ "$f" = deploy/pi-hub-evidence ] && mode=755
+    git cat-file -p "$rev:$f" > "$trust/$(basename "$f").new" || { echo "$f is not in $rev" >&2; rm -f "$trust/"*.new; return 2; }
+    chmod "$mode" "$trust/$(basename "$f").new"
+  done
+  for f in pi-hub-evidence policy.json pi-runtime.txt; do mv -f "$trust/$f.new" "$trust/$f"; echo "$(shasum -a 256 "$trust/$f" | cut -c1-16)  $f (from $(git rev-parse --short "$rev"))"; done
+}
+
 # One commit, validated in an empty directory from `git archive` (so the source is clean by construction and the tree is the
-# commit's), then signed. Nothing here touches the working tree or the Pi unless --push.
+# commit's), then signed by the tool in the trust directory. Nothing here touches the working tree or the Pi unless --push.
 release_evidence() {
   local commit="HEAD" push=0 a
   for a in "$@"; do
@@ -88,8 +118,11 @@ release_evidence() {
   local root; root=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "run this inside the pi-hub worktree" >&2; return 2; }
   cd "$root" || return 2
   commit=$(git rev-parse --verify "$commit^{commit}") || { echo "no such commit" >&2; return 2; }
-  local key=${PI_HUB_EVIDENCE_KEY:-$HOME/.config/pi-hub/validation/runner_ed25519} runner=${PI_HUB_RUNNER_ID:-mac-$(id -un)}
+  local trust=${PI_HUB_VALIDATION_HOME:-$HOME/.config/pi-hub/validation}
+  local key=${PI_HUB_EVIDENCE_KEY:-$trust/runner_ed25519} runner=${PI_HUB_RUNNER_ID:-mac-$(id -un)}
+  local tool="$trust/pi-hub-evidence" policy="$trust/policy.json" constraints="$trust/pi-runtime.txt"
   [ -f "$key" ] || { echo "no signing key at $key: make one with ssh-keygen -t ed25519 -N '' and have the Pi trust its public half (never commit or share the private half)" >&2; return 2; }
+  [ -f "$tool" ] && [ -f "$policy" ] && [ -f "$constraints" ] || { echo "the trust directory $trust lacks the signer, policy or constraints: run 'bash tests/gates.sh --release-setup' from reviewed main" >&2; return 2; }
   command -v node >/dev/null && command -v ssh-keygen >/dev/null || { echo "node and ssh-keygen are needed" >&2; return 2; }
 
   local work; work=$(mktemp -d "${TMPDIR:-/tmp}/pi-hub-release.XXXXXX") || return 2
@@ -97,37 +130,39 @@ release_evidence() {
   mkdir "$work/src" && git archive "$commit" | tar -x -C "$work/src" || { echo "could not export $commit" >&2; return 2; }
   local src="$work/src" py=${PI_HUB_VALIDATION_PYTHON:-}
   if [ -z "$py" ]; then
-    local sum; sum=$(shasum -a 256 "$src/deploy/validation/pi-runtime.txt" | cut -c1-12)
+    local sum; sum=$(shasum -a 256 "$constraints" | cut -c1-12)
     local venv="$HOME/.cache/pi-hub-validation/venv-$sum"
     if [ ! -x "$venv/bin/python" ]; then
       command -v uv >/dev/null || { echo "uv is needed to build the validation environment (or set PI_HUB_VALIDATION_PYTHON)" >&2; return 2; }
       mkdir -p "$HOME/.cache/pi-hub-validation"
-      uv venv -q --python 3.13 "$venv" && uv pip install -q --python "$venv/bin/python" -r "$src/deploy/validation/pi-runtime.txt" \
+      uv venv -q --python 3.13 "$venv" && uv pip install -q --python "$venv/bin/python" -r "$constraints" \
         || { rm -rf "$venv"; echo "could not build the validation environment" >&2; return 2; }
     fi
     py="$venv/bin/python"
   fi
+  export CANDIDATE_PATH="$(dirname "$(command -v node)"):/usr/bin:/bin:/usr/sbin:/sbin"
 
-  local policy="$src/deploy/validation/policy.json" tool="$src/deploy/pi-hub-evidence" started finished
+  local started finished suites i n suite tmpl cmd secs rc t0 kind
   started=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)
-  local suites i n suite cmd secs rc t0
   suites=$(node tests/helpers/gates_plan.mjs release) || return 2
   n=$(printf '%s' "$suites" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0,"utf8")).length)')
-  declare -a NODE_RES PY_RES
   for i in $(seq 0 $((n - 1))); do
     suite=$(printf '%s' "$suites" | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8'))[$i].suite)")
-    cmd=$(printf '%s' "$suites" | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8'))[$i].cmd)")
-    cmd=${cmd//\{PY\}/\'$py\'}
+    tmpl=$(printf '%s' "$suites" | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8'))[$i].cmd)")
+    cmd=${tmpl//\{PY\}/\'$py\'}
+    kind=${suite%%:*}
     echo "release: $suite ..."
     t0=$(date +%s)
-    (cd "$src" && bash -c "$cmd" > "$work/${suite%%:*}.log" 2>&1); rc=$?
+    (cd "$src" && candidate_run "$work" "$trust" "$work/$kind.xml" "$cmd" > "$work/$kind.log" 2>&1); rc=$?
     secs=$(( $(date +%s) - t0 ))
-    echo "release: $suite exit $rc in ${secs}s: $(tail -1 "$work/${suite%%:*}.log")"
-    eval "${suite%%:*}_rc=$rc ${suite%%:*}_secs=$secs"
+    echo "release: $suite exit $rc in ${secs}s: $(grep -E '^ℹ pass|passed|failed' "$work/$kind.log" | tail -1)"
+    eval "${kind}_rc=$rc ${kind}_secs=$secs"
+    printf -v "${kind}_tmpl" '%s' "$tmpl"
   done
   finished=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)
-  python3 "$tool" gates --node-log "$work/node.log" --node-exit "${node_rc:-1}" --node-secs "${node_secs:-0}" \
-    --pytest-log "$work/pytest.log" --pytest-exit "${pytest_rc:-1}" --pytest-secs "${pytest_secs:-0}" > "$work/gates.json" || return 2
+  python3 "$tool" gates --node-log "$work/node.log" --node-exit "${node_rc:-1}" --node-secs "${node_secs:-0}" --node-junit "$work/node.xml" --node-cmd "${node_tmpl:-}" \
+    --pytest-log "$work/pytest.log" --pytest-exit "${pytest_rc:-1}" --pytest-secs "${pytest_secs:-0}" --pytest-junit "$work/pytest.xml" --pytest-cmd "${pytest_tmpl:-}" \
+    > "$work/gates.json" || return 2
   "$py" "$tool" collect --policy "$policy" > "$work/env.json" || return 2
   local out="$root/out/evidence/$commit"
   rm -rf "$out"; mkdir -p "$out"
@@ -148,7 +183,10 @@ release_evidence() {
 }
 
 main() {
-  case "${1:-}" in --release) shift; release_evidence "$@"; return $? ;; esac
+  case "${1:-}" in
+    --release) shift; release_evidence "$@"; return $? ;;
+    --release-setup) shift; release_setup "$@"; return $? ;;
+  esac
   local all="" a
   for a in "$@"; do
     case "$a" in

@@ -4,6 +4,7 @@ import copy
 import importlib.machinery
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -26,8 +27,13 @@ ISO = lambda t: __import__("datetime").datetime.fromtimestamp(t, __import__("dat
 DEPS = {"fastapi": "0.115.11", "starlette": "0.46.1", "uvicorn": "0.32.0", "pydantic": "2.10.6", "httpx": "0.28.1",
         "anyio": "4.8.0", "jinja2": "3.1.6", "requests": "2.32.3", "cryptography": "43.0.0", "pillow": "11.1.0", "icalendar": "6.0.1", "qrcode": "8.2",
         "recurring-ical-events": "3.3.3"}
-GATES = {"pytest:tests": {"exit": 0, "seconds": 80, "counts": {"passed": 2390, "failed": 0, "skipped": 14}, "skipped_files": []},
-         "node:tests/*.mjs": {"exit": 0, "seconds": 20, "counts": {"passed": 1017, "failed": 0, "skipped": 0}, "skipped_files": []}}
+POLICY = json.loads((ROOT / "deploy/validation/policy.json").read_text())
+PY_FILES = ["tests/test_caddy_lock.py", "tests/test_caddy_streaming.py", "tests/test_deploy_key.py", "tests/test_movies_mirror.py",
+            "tests/test_pi_lock.py", "tests/test_stage3.py", "tests/test_release.py"]
+GATES = {"pytest:tests": {"exit": 0, "seconds": 80, "counts": {"passed": 2390, "failed": 0, "skipped": 14},
+                          "command": POLICY["required_commands"]["pytest:tests"], "files_run": PY_FILES},
+         "node:tests/*.mjs": {"exit": 0, "seconds": 20, "counts": {"passed": 1017, "failed": 0, "skipped": 0},
+                              "command": POLICY["required_commands"]["node:tests/*.mjs"], "files_run": ["tests/probe.mjs"]}}
 
 
 def sh(*cmd, cwd=None, **kw):
@@ -54,7 +60,7 @@ def env(tmp_path):
     for k, v in (("user.email", "t@t"), ("user.name", "t")):
         sh("git", "config", k, v, cwd=work)
     for f in ("tests/test_caddy_lock.py", "tests/test_caddy_streaming.py", "tests/test_deploy_key.py", "tests/test_movies_mirror.py",
-              "tests/test_pi_lock.py", "tests/test_stage3.py", "tests/test_release.py", "hub/app.py"):
+              "tests/test_pi_lock.py", "tests/test_stage3.py", "tests/test_release.py", "tests/probe.mjs", "hub/app.py"):
         (work / f).parent.mkdir(parents=True, exist_ok=True)
         (work / f).write_text("x = 1\n")
     sh("git", "add", "-A", cwd=work)
@@ -98,7 +104,7 @@ def build(e, edit=None, runner="mac-test", key=None, commit=None, clean=True, ga
 def check(e, commit=None, live=None, evidence=None, sig=None, installed=None, now=NOW, policy=None):
     a = SimpleNamespace(gitdir=e.bare, commit=commit or e.commit, policy=str(policy or e.policy),
                         evidence=str(evidence or e.out / "evidence.json"), sig=str(sig or e.out / "evidence.json.sig"),
-                        signers=str(e.signers), live_commit=live or e.live)
+                        signers=str(e.signers), live_commit=live or e.live, trust_uid=os.getuid())
     return ev.verify(a, now=now, installed=DEPS if installed is None else installed)
 
 
@@ -189,11 +195,11 @@ def test_a_suite_that_ran_no_tests_is_rejected(env):
     empty = copy.deepcopy(GATES)
     empty["pytest:tests"]["counts"] = {"passed": 0, "failed": 0, "skipped": 0}
     build(env, gates=empty)
-    rejected(check(env), "ran no tests")
+    rejected(check(env), "below the floor")
 
 
 def test_a_different_policy_version_is_rejected(env):
-    build(env, edit=lambda m: m["policy"].update(version=2))
+    build(env, edit=lambda m: m["policy"].update(version=POLICY["version"] + 1))
     rejected(check(env), "different version")
 
 
@@ -275,20 +281,149 @@ def test_the_cli_exits_nonzero_and_names_the_reason(env, capsys):
     capsys.readouterr()  # drop what `make` printed
     code = ev.main(["verify", "--gitdir", env.bare, "--commit", env.commit, "--evidence", str(path),
                     "--sig", str(env.out / "evidence.json.sig"), "--signers", str(env.signers), "--policy", str(env.policy),
-                    "--live-commit", env.live])
+                    "--live-commit", env.live, "--trust-uid", str(os.getuid())])
     out = json.loads(capsys.readouterr().out)
     assert code == 1 and out["accepted"] is False and "signature" in out["reasons"][0]
+
+
+def test_the_cli_defaults_to_root_owned_trust_files(env, capsys):
+    build(env)
+    capsys.readouterr()
+    code = ev.main(["verify", "--gitdir", env.bare, "--commit", env.commit, "--evidence", str(env.out / "evidence.json"),
+                    "--sig", str(env.out / "evidence.json.sig"), "--signers", str(env.signers), "--policy", str(env.policy),
+                    "--live-commit", env.live])
+    out = json.loads(capsys.readouterr().out)
+    assert code == (0 if os.getuid() == 0 else 1)
+    assert os.getuid() == 0 or "trusted user" in out["reasons"][0]
 
 
 def test_counts_come_from_the_logs_and_a_run_with_no_summary_counts_zero(tmp_path, capsys):
     (tmp_path / "py.log").write_text("....\n2 failed, 2388 passed, 14 skipped, 780 warnings in 80.19s (0:01:20)\n\n-- Docs: https://docs.pytest.org\n  warnings.warn(\n")
     (tmp_path / "node.log").write_text("ℹ tests 1017\nℹ pass 1017\nℹ fail 0\nℹ skipped 0\n")
-    args = ["gates", "--node-log", str(tmp_path / "node.log"), "--node-exit", "0", "--node-secs", "20",
-            "--pytest-log", str(tmp_path / "py.log"), "--pytest-exit", "1", "--pytest-secs", "80"]
+    (tmp_path / "py.xml").write_text('<testsuites><testsuite><testcase classname="tests.test_a" name="x"/>'
+                                     '<testcase classname="tests.test_b.TestK" name="y"/><testcase classname="other.test_c" name="z"/></testsuite></testsuites>')
+    (tmp_path / "node.xml").write_text('<testsuites><testcase name="n" classname="test" file="/Users/x/pi-hub/tests/test_n.mjs"/>'
+                                       '<testcase name="m" classname="test" file="/elsewhere/not-tests.mjs"/></testsuites>')
+    args = ["gates", "--node-log", str(tmp_path / "node.log"), "--node-exit", "0", "--node-secs", "20", "--node-junit", str(tmp_path / "node.xml"),
+            "--node-cmd", "N", "--pytest-log", str(tmp_path / "py.log"), "--pytest-exit", "1", "--pytest-secs", "80",
+            "--pytest-junit", str(tmp_path / "py.xml"), "--pytest-cmd", "P"]
     assert ev.main(args) == 0
     g = json.loads(capsys.readouterr().out)
     assert g["pytest:tests"]["counts"] == {"passed": 2388, "failed": 2, "skipped": 14}
     assert g["node:tests/*.mjs"]["counts"] == {"passed": 1017, "failed": 0, "skipped": 0}
+    assert g["pytest:tests"]["files_run"] == ["tests/test_a.py", "tests/test_b.py"], "only tests/test_*.py modules count"
+    assert g["node:tests/*.mjs"]["files_run"] == ["tests/test_n.mjs"]
+    assert (g["pytest:tests"]["command"], g["node:tests/*.mjs"]["command"]) == ("P", "N")
     args[args.index(str(tmp_path / "py.log"))] = str(tmp_path / "absent.log")
+    args[args.index(str(tmp_path / "py.xml"))] = str(tmp_path / "absent.xml")
     ev.main(args)
-    assert json.loads(capsys.readouterr().out)["pytest:tests"]["counts"] == {"passed": 0, "failed": 0, "skipped": 0}
+    g = json.loads(capsys.readouterr().out)
+    assert g["pytest:tests"]["counts"] == {"passed": 0, "failed": 0, "skipped": 0} and g["pytest:tests"]["files_run"] == []
+
+
+# --- a run that did not cover everything is rejected (incomplete collection, omitted tests, a different command)
+def test_a_suite_run_with_a_narrowing_flag_is_rejected(env):
+    narrowed = copy.deepcopy(GATES)
+    narrowed["pytest:tests"]["command"] += " -k fast"
+    build(env, gates=narrowed)
+    rejected(check(env), "different command")
+
+
+def test_a_run_below_the_policys_test_count_floor_is_rejected(env):
+    few = copy.deepcopy(GATES)
+    few["pytest:tests"]["counts"] = {"passed": 120, "failed": 0, "skipped": 0}
+    build(env, gates=few)
+    rejected(check(env), "below the floor")
+
+
+def test_a_test_file_that_did_not_run_is_rejected(env):
+    skipped = copy.deepcopy(GATES)
+    skipped["pytest:tests"]["files_run"] = [f for f in PY_FILES if f != "tests/test_stage3.py"]
+    build(env, gates=skipped)
+    rejected(check(env), "did not run tests/test_stage3.py")
+
+
+def test_a_suite_with_no_record_of_its_files_is_rejected(env):
+    blind = copy.deepcopy(GATES)
+    blind["node:tests/*.mjs"]["files_run"] = []
+    build(env, gates=blind)
+    rejected(check(env), "no record of which files ran")
+
+
+def test_a_test_file_added_after_the_run_is_caught_when_it_is_not_in_the_evidence(env):
+    build(env)
+    (env.work / "tests/test_new.py").write_text("x = 1\n")
+    sh("git", "add", "-A", cwd=env.work)
+    sh("git", "commit", "-qm", "a new test file", cwd=env.work)
+    sh("git", "push", "-q", env.bare, "HEAD:refs/heads/main", cwd=env.work)
+    commit = sh("git", "rev-parse", "HEAD", cwd=env.work)
+    build(env, commit=commit)  # evidence for that commit, but its files_run lacks the new file
+    rejected(check(env, commit=commit), "did not run tests/test_new.py")
+
+
+# --- the trust files themselves
+def test_a_policy_anyone_can_write_is_rejected(env):
+    build(env)
+    env.policy.chmod(0o666)
+    rejected(check(env), "written by others")
+
+
+def test_a_signers_file_owned_by_someone_else_is_rejected(env):
+    build(env)
+    res = check(env)
+    assert res["accepted"], res
+    env.signers.chmod(0o664)
+    rejected(check(env), "written by others")
+
+
+def test_a_trust_file_owned_by_another_user_is_rejected(env):
+    build(env)
+    import types
+    args = types.SimpleNamespace(gitdir=env.bare, commit=env.commit, policy=str(env.policy), evidence=str(env.out / "evidence.json"),
+                                 sig=str(env.out / "evidence.json.sig"), signers=str(env.signers), live_commit=env.live, trust_uid=os.getuid() + 1)
+    rejected(ev.verify(args, now=NOW, installed=DEPS), "trusted user")
+
+
+# --- the staged tree the Pi tested is the tree the commit holds
+def staged(env, **kw):
+    d = env.tmp / "staged"
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir()
+    sh("git", "--git-dir", env.bare, "archive", env.commit, "-o", str(env.tmp / "s.tar"))
+    sh("tar", "-xf", str(env.tmp / "s.tar"), "-C", str(d))
+    return d
+
+
+def test_an_untouched_staged_tree_passes_and_counts_extra_files(env):
+    d = staged(env)
+    (d / "out.log").write_text("test output")
+    (d / "hub/__pycache__").mkdir()
+    (d / "hub/__pycache__/x.pyc").write_bytes(b"x")
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d))
+    assert ok and "(1 extra)" in why, why
+
+
+def test_a_modified_staged_file_is_caught(env):
+    d = staged(env)
+    (d / "hub/app.py").write_text("x = 99\n")
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d))
+    assert not ok and "hub/app.py" in why
+
+
+def test_a_missing_staged_file_is_caught(env):
+    d = staged(env)
+    (d / "tests/test_stage3.py").unlink()
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d))
+    assert not ok and "test_stage3.py (missing)" in why
+
+
+def test_a_changed_executable_bit_is_caught(env):
+    d = staged(env)
+    (d / "hub/app.py").chmod(0o755)
+    ok, why = ev.verify_staged(env.bare, env.commit, str(d))
+    assert not ok and "(mode)" in why
+
+
+def test_staging_that_cannot_be_checked_is_not_a_pass(env):
+    ok, why = ev.verify_staged(str(env.tmp / "no-such.git"), env.commit, str(env.tmp))
+    assert not ok

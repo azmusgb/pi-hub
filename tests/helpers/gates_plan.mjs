@@ -35,10 +35,11 @@ export const GATES = [
 
 // What the Pi's release runs, and so what off-Pi release evidence must cover (docs/superpowers/specs/2026-12-01-release-validation-evidence.md).
 // `suite` ids are the ones deploy/validation/policy.json requires; `bash tests/gates.sh --release` runs these in order (the
-// JavaScript tests first, as the Pi does) from a clean export of one commit, and a test keeps the two lists equal.
+// JavaScript tests first, as the Pi does) from a clean export of one commit. `$PI_HUB_JUNIT` is where each run writes its junit report
+// (the files that ran); the policy requires these exact command strings, and a test keeps the two equal.
 export const RELEASE_SUITES = [
-  { suite: "node:tests/*.mjs", cmd: "node --test tests/*.mjs" },
-  { suite: "pytest:tests", cmd: "HUB_NO_SAMPLER=1 {PY} -m pytest -q -p no:cacheprovider -n 4 --dist loadfile tests" },
+  { suite: "node:tests/*.mjs", cmd: "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=\"$PI_HUB_JUNIT\" tests/*.mjs" },
+  { suite: "pytest:tests", cmd: "HUB_NO_SAMPLER=1 {PY} -m pytest -q -p no:cacheprovider -n 4 --dist loadfile --junitxml=\"$PI_HUB_JUNIT\" tests" },
 ];
 
 // The gates that exist in this checkout: a browser gate whose script is absent (home-finish) is left out.
