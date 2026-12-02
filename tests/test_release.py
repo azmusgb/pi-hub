@@ -124,9 +124,9 @@ def release(release_template, tmp_path):
     script = re.sub(r'/[a-z]+/(?:local/)?', lambda m: str(root) + m[0]
                     if m[0] in ['/srv/', '/opt/', '/var/', '/usr/local/', '/etc/'] else m[0], script)
     script = script.replace('/tmp/pi-hub-gate.json', str(tmp_path / 'gate.json'))
-    # The release times its tests with bash's $SECONDS; each reset starts from PY_START / JS_START instead of 0,
+    # The release times its tests with bash's $SECONDS (the JavaScript run first, then the Python one); each reset starts from JS_START / PY_START instead of 0,
     # so a test can say how long the tests "took" (plus the second or so they really take).
-    script = script.replace('SECONDS=0', 'SECONDS=${PY_START:-0}', 1).replace('SECONDS=0', 'SECONDS=${JS_START:-0}', 1)
+    script = script.replace('SECONDS=0', 'SECONDS=${JS_START:-0}', 1).replace('SECONDS=0', 'SECONDS=${PY_START:-0}', 1)
     runner = tmp_path / 'release'
     runner.write_text(script)
     tools = base / 'bin'
@@ -559,3 +559,24 @@ def test_a_failed_release_prints_no_timing_line(release):
     result = run('js', py=10, js=1)
     assert result.returncode != 0
     assert 'timing:' not in result.stdout
+
+
+# Fail fast: the JavaScript tests (about 100 s on the Pi) are independent of the Python ones (350-450 s), so they run
+# first and a JavaScript failure never pays for the Python run.
+def test_a_javascript_failure_stops_before_the_python_tests_start(release):
+    root, _, run = release
+    result = run('js', py=10, js=1)
+    assert result.returncode != 0
+    calls = (root.parent / 'calls').read_text().splitlines()
+    assert not [c for c in calls if c.startswith('timeout 900 ')], calls
+    assert 'JavaScript tests failed' in result.stdout and 'tests failed; the running version' not in result.stdout
+
+
+def test_the_javascript_tests_run_before_the_python_tests_on_a_good_release(release):
+    root, _, run = release
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = (root.parent / 'calls').read_text().splitlines()
+    js = next(i for i, c in enumerate(calls) if c.startswith('timeout 240 '))
+    py = next(i for i, c in enumerate(calls) if c.startswith('timeout 900 '))
+    assert js < py, calls

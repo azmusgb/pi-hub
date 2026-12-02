@@ -129,6 +129,33 @@ PARALLEL=""
 ON=""
 TEST_WORKERS=1
 if python3 -c 'import xdist' 2>/dev/null; then PARALLEL="-n $WORKERS --dist loadfile"; ON=" on $WORKERS workers"; TEST_WORKERS=$WORKERS; fi
+# The JavaScript tests run first (90-115 s on the Pi, independent of the Python ones): a failure there stops the release
+# before the 350-450 s Python run.
+js=0
+JS_PART=""
+JS_SECONDS=""
+# The JavaScript tests take 82 to 107 s on the Pi; with a Plex transcode running they passed 120 s and were stopped
+# (25 Nov 2026), and the release said only "failed". The limit has room for a busy Pi, and a stopped run says so.
+JS_LIMIT=240
+if compgen -G "$NEW.tmp/tests/*.mjs" >/dev/null; then
+  SECONDS=0
+  (cd "$NEW.tmp" && timeout "$JS_LIMIT" node --test tests/*.mjs > "$TESTDB/js.log" 2>&1) || js=$?
+  JS_SECONDS=$SECONDS
+  JS_PART=" (JS $JS_SECONDS s)"
+fi
+if [ "$js" != 0 ]; then
+  # The failing tests by name first: the log's tail is the summary, or passing tests when the run was stopped.
+  grep -E '^[[:space:]]*not ok ' "$TESTDB/js.log" | head -20 || true
+  tail -15 "$TESTDB/js.log"
+  JS_WHY="JavaScript tests failed; nothing changed."
+  if [ "$js" = 124 ]; then JS_WHY="JavaScript tests ran past $JS_LIMIT s and were stopped; nothing changed."; fi
+  say "$JS_WHY"
+  record failed "$JS_WHY"
+  report failed "" "$JS_WHY"
+  rm -rf "$NEW.tmp" "$TESTDB"
+  exit 1
+fi
+say "JavaScript tests passed"
 rc=0
 # $SECONDS, not date: the Pi has no RTC, NTP can step the wall clock mid-run, and a bad date would abort under set -e.
 SECONDS=0
@@ -144,33 +171,8 @@ if [ "$rc" != 0 ]; then
 fi
 PY_SECONDS=$SECONDS
 say "$(tail -1 "$TESTDB/test.log")"
-js=0
-JS_PART=""
-JS_SECONDS=""
-# The JavaScript tests take 82 to 107 s on the Pi; with a Plex transcode running they passed 120 s and were stopped
-# (25 Nov 2026), and the release said only "failed". The limit has room for a busy Pi, and a stopped run says so.
-JS_LIMIT=240
-if compgen -G "$NEW.tmp/tests/*.mjs" >/dev/null; then
-  SECONDS=0
-  (cd "$NEW.tmp" && timeout "$JS_LIMIT" node --test tests/*.mjs > "$TESTDB/js.log" 2>&1) || js=$?
-  JS_SECONDS=$SECONDS
-  JS_PART=" (JS $JS_SECONDS s)"
-fi
 TESTED="Tests passed in $PY_SECONDS s$ON$JS_PART"
 if [ "$PY_SECONDS" -ge 600 ]; then TESTED="$TESTED, tests over budget (600 s)"; fi
-if [ "$js" != 0 ]; then
-  # The failing tests by name first: the log's tail is the summary, or passing tests when the run was stopped.
-  grep -E '^[[:space:]]*not ok ' "$TESTDB/js.log" | head -20 || true
-  tail -15 "$TESTDB/js.log"
-  JS_WHY="JavaScript tests failed; nothing changed."
-  if [ "$js" = 124 ]; then JS_WHY="JavaScript tests ran past $JS_LIMIT s and were stopped; nothing changed."; fi
-  say "$JS_WHY"
-  record failed "$JS_WHY"
-  report failed "" "$JS_WHY"
-  rm -rf "$NEW.tmp" "$TESTDB"
-  exit 1
-fi
-say "JavaScript tests passed"
 say "$TESTED"
 rm -rf "$TESTDB"
 unset TMPDIR
