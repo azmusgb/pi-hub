@@ -33,6 +33,14 @@ export const GATES = [
   { name: "theme-switch", est: 45, kind: "browser", group: "browser", live: true, file: "theme-switch.mjs", cmd: "node tests/browser/theme-switch.mjs {BASE}" },
 ];
 
+// What the Pi's release runs, and so what off-Pi release evidence must cover (docs/superpowers/specs/2026-12-01-release-validation-evidence.md).
+// `suite` ids are the ones deploy/validation/policy.json requires; `bash tests/gates.sh --release` runs these in order (the
+// JavaScript tests first, as the Pi does) from a clean export of one commit, and a test keeps the two lists equal.
+export const RELEASE_SUITES = [
+  { suite: "node:tests/*.mjs", cmd: "node --test tests/*.mjs" },
+  { suite: "pytest:tests", cmd: "HUB_NO_SAMPLER=1 {PY} -m pytest -q -p no:cacheprovider -n 4 --dist loadfile tests" },
+];
+
 // The gates that exist in this checkout: a browser gate whose script is absent (home-finish) is left out.
 export function presentGates(exists) {
   return GATES.filter((g) => !g.file || exists(`tests/browser/${g.file}`));
@@ -171,6 +179,7 @@ function planFor(argv) {
 }
 
 function main([cmd, ...argv]) {
+  if (cmd === "release") { console.log(JSON.stringify(RELEASE_SUITES)); return 0; }
   const { gates, meta, plan } = planFor(argv);
   const command = (g) => commandFor(g, { py: meta.py, port: portFor(g.name, meta.base, gates) });
   if (cmd === "plan") {
@@ -202,7 +211,7 @@ function main([cmd, ...argv]) {
     console.log(renderTable(summary));
     return summary.ok ? 0 : 1;
   }
-  console.error("usage: gates_plan.mjs plan|report --py PY --tree T --dirty 0|1 [--all] [--files F] [--port-base N] [--dir D]");
+  console.error("usage: gates_plan.mjs plan|report|release --py PY --tree T --dirty 0|1 [--all] [--files F] [--port-base N] [--dir D]");
   return 2;
 }
 

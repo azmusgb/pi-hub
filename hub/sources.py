@@ -200,13 +200,11 @@ def network_metrics():
 
 
 def active_network_alerts():
+    """Firing alert names, or None when Prometheus didn't answer: unknown, never an all-clear."""
     def _fetch():
-        try:
-            data = _get_json(f"{NETMON_PROMETHEUS_URL}/api/v1/alerts", timeout=2)
-            alerts = data.get("data", {}).get("alerts", [])
-            return [a["labels"]["alertname"] for a in alerts if a.get("state") == "firing" and "alertname" in a.get("labels", {})]
-        except Exception:
-            return []
+        data = _get_json(f"{NETMON_PROMETHEUS_URL}/api/v1/alerts", timeout=2)
+        alerts = data["data"]["alerts"]
+        return [a["labels"]["alertname"] for a in alerts if a.get("state") == "firing" and "alertname" in a.get("labels", {})]
     return cached("net_alerts", 15, _fetch)
 
 
