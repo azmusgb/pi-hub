@@ -95,10 +95,12 @@ def test_the_printer_accent_and_progress_line_work_outside_the_band_too():
 
 
 def test_warning_states_use_the_warning_colour():
-    for f, sel in (("enhance.css", '.fix-result[data-tone="warn"]'), ("household-features.css", '.project-card[data-warning="true"]')):
+    # household-features.css's .project-card[data-warning] went with the dead project board (no page builds it), and it
+    # has no other warning rule, so enhance.css's is the one left to hold.
+    for f, sel in (("enhance.css", '.fix-result[data-tone="warn"]'),):
         css = open(os.path.join(STATIC, f)).read()
         rule = css[css.index(sel):css.index("}", css.index(sel))]
-        # Both stylesheets read the kit's name (step 13); app.css's --warn alias is gone since H17, so only the kit's counts.
+        # It reads the kit's name (step 13); app.css's --warn alias is gone since H17, so only the kit's counts.
         assert "var(--ui-warn)" in rule and "--accent" not in rule, (f, rule)
 
 
