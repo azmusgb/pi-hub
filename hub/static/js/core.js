@@ -807,29 +807,6 @@ export const empty = (
     text,
   );
 
-// Links to apps on this Pi follow whatever address the hub was opened with.
-export function piLink(
-  port,
-  path = "",
-  scheme = "http",
-) {
-  const hostname =
-    location.hostname.includes(
-      ":",
-    )
-      ? `[${location.hostname}]`
-      : location.hostname;
-
-  const suffix =
-    !path
-      ? ""
-      : path.startsWith("/")
-        ? path
-        : `/${path}`;
-
-  return `${scheme}://${hostname}:${port}${suffix}`;
-}
-
 // ---- Who's signed in, and asking for the owner password only when an action needs it ----
 
 let me = null;
