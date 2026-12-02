@@ -11,6 +11,7 @@
   "dup_blocks": 5,
   "dup_lines": 55,
   "big_files": 9,
+  "dup_files": 0,
   "js_unused_files": 0,
   "js_unused_exports": 0,
   "js_unused_deps": 0
