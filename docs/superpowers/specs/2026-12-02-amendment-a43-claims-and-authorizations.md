@@ -139,7 +139,11 @@ biometric is still required, so the risk is the owner approving a prompt they di
 the owner's phone loading the tap page in its own browser**, so the repo, PR, SHA and scope render on a device the
 session isn't driving, and the phone asserts only after that page is shown. A cross-device passkey prompt alone is
 not enough: it shows the relying party, not the transaction. Tapping on the Mac is the exception. The tap row stays
-**convenience** until S10 shows this holds.
+**convenience** until S10 shows this holds. What the phone shows is rendered by Pi Hub, so the phone default protects
+against a session driving the Mac's browser, not against a compromised Pi Hub web service: that service could display
+text that differs from the challenge. The signer still refuses anything the signed challenge does not name, so the
+worst case is the owner approving the PR, SHA and scope the challenge actually carries. The tap page renders those
+fields from the challenge bytes in the browser, not from separate page text, to narrow that gap.
 
 **Real security boundaries**, each only once its row above and its prerequisite are live:
 - **GitHub protection** with required PRs, no bypass actor except the App (not the owner's role, not the session identity), checks pinned to
