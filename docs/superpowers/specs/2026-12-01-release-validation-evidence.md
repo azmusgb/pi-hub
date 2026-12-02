@@ -116,4 +116,3 @@ Sandbox (`candidate_run`, macOS `sandbox-exec`): an allow-default profile with d
 - Tests for each of these are in `tests/test_release_isolation.py` (they run outside the sandbox; inside it they skip).
 
 What this does not do. A commit's tests can still forge their own logs, JUnit report, exit status and collection (a conftest can skip or mark anything). The evidence therefore proves that the commit's own test command exited 0 in a matching environment, and protects against environment mistakes, transit tampering and credential theft. It is not protection against a malicious candidate, who has the same trust level as a commit that the Pi runs today. The sandbox is a denylist over macOS defaults, not a VM: kernel or `sandbox-exec` bugs, readable system files, and the Keychain through `securityd` are outside it. `sandbox-exec` is deprecated by Apple and may change.
-
