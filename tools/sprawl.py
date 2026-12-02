@@ -177,7 +177,7 @@ def run_knip(root: Path) -> dict:
 DUP_FILE_MIN_BYTES = 256
 
 
-def find_dup_files(root: Path, files: list[str]) -> list[list[str]]:
+def find_dup_files(root: Path, files: list[str]) -> list[list[str]] | None:
     """Groups of tracked files with byte-identical content: copied assets, scripts or modules.
 
     Vendored copies are already skipped by tracked_files (SKIP_PARTS); tiny files (empty __init__.py,
@@ -191,7 +191,8 @@ def find_dup_files(root: Path, files: list[str]) -> list[list[str]]:
                 continue
             digest = hashlib.sha256(p.read_bytes()).hexdigest()
         except OSError:
-            continue
+            return None  # an unreadable file makes the count unknown, not lower
+
         by_hash.setdefault(digest, []).append(name)
     groups = [sorted(g) for g in by_hash.values() if len(g) > 1]
     groups.sort(key=lambda g: (-len(g), g[0]))
@@ -222,7 +223,7 @@ def summarise(r: dict) -> dict:
         "dup_lines": None if r["jscpd"].get("error") else r["jscpd"].get("duplicated_lines") or 0,
         "big_files": sum(1 for s in r["sizes"] if s["lines"] >= BIG_FILE_LINES),
         # Extra copies only: a pair of identical files counts 1.
-        "dup_files": sum(len(g) - 1 for g in r["dup_files"]),
+        "dup_files": None if r["dup_files"] is None else sum(len(g) - 1 for g in r["dup_files"]),
     }
     # knip not run (no package.json) means no JS counts at all, not zeros; knip failing means unknown (None).
     if "skipped" not in knip:
@@ -249,7 +250,8 @@ def write_md(r: dict, path: Path, delta: dict | None) -> None:
     if r["jscpd"].get("error"):
         L.append(f"\njscpd error: {r['jscpd']['error']}")
     L += ["", f"## Identical files (≥ {DUP_FILE_MIN_BYTES} bytes)", ""]
-    L += ["- " + " = ".join(f"`{n}`" for n in g) for g in r["dup_files"][:40]] or ["None."]
+    L += (["Unknown: a tracked file could not be read."] if r["dup_files"] is None else
+          ["- " + " = ".join(f"`{n}`" for n in g) for g in r["dup_files"][:40]] or ["None."])
     L += ["", "## Dead Python code (vulture, ≥ 90% confidence)", ""]
     L += [f"- `{v['file']}:{v['line']}` {v['message']}" for v in r["vulture"] if v["confidence"] >= 90 and not is_test(v["file"])][:60] or ["None."]
     L += ["", "## Dead Python code (vulture, 60–89%: check before removing)", ""]
