@@ -1,6 +1,6 @@
 # Platform product architecture: one product from the approved designs (design)
 
-Date: 2026-11-01 · Status: decisions D1-D9 approved by the owner on 1 Nov 2026, amended by A1 to A42 (A24, a draft, is not in that list); see `## Amendments`.
+Date: 2026-11-01 · Status: decisions D1-D9 approved by the owner on 1 Nov 2026, amended by A1 to A42 (A43 proposed; A24, a draft, is not in that list); see `## Amendments`.
 C1 (Backblaze B2) and D2's service (Healthchecks.io) approved the same day.
 **Baseline**: the authoritative platform architecture; implementation PRs follow it, and changes to it are
 amendments. Documentation only; no code, config or deploy changes.
@@ -1240,3 +1240,11 @@ Changes to this baseline after it was frozen. Each one is reviewed on its own an
   `page`; the reader, budgets and findings rules are unchanged. A dry run measures the gain before the rest is built;
   no silent backfill. D1-D7 as recommended. Proposed 30 Nov 2026; approved when merged. Amends A31 (D3 and its "Not
   decided here").
+- **A43. Claims, leases and the D2 merge authorization, reopened** (`2026-12-02-amendment-a43-claims-and-authorizations.md`):
+  claims on scope atoms (objective, task, PR, branch, path, release target) in A35's ledger. Acquisition is atomic,
+  leases renew from A35 freshness, stale claims are taken over explicitly, fences are bumped, checkpoints are kept,
+  and requests are idempotent and compare-and-set. Fences are mistake guards, not a security boundary. Reopens A35 D11:
+  LocalAI and appliance-ui are now public, so Pi Hub's GitHub App, `owner-authorized` pinned to its `app_id`,
+  `enforce_admins` and session tokens without administration can protect all four repos. Adds one baseline §10 row:
+  a Pi release proceeds and is recorded when its claim can't be checked. Proposed 2 Dec 2026; approved when merged.
+  Amends A35 (§6.1, §7.4, §11, D11) and baseline §10.
