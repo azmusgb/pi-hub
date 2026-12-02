@@ -286,7 +286,8 @@ def _main_headline(running, main):
     prs = [f"#{n}" for n in b["prs"]]
     more = len(prs) - 3 + b["prs_more"] if len(prs) > 3 else b["prs_more"]
     listed = ", ".join(prs[:3]) + (f" and {more} more" if more else "")
-    return (f"{_short(running)} is live; {b['commits']} commit{'s' if b['commits'] != 1 else ''} behind GitHub main "
+    # "running", not "live": a behind row isn't counted live (A21's head-only "X is live; Y is not deployed" stays)
+    return (f"{_short(running)} is running; {b['commits']} commit{'s' if b['commits'] != 1 else ''} behind GitHub main "
             f"{_short(main['github_main'])}" + (f" ({listed})" if listed else ""))
 
 
