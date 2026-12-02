@@ -82,7 +82,7 @@ run_browser_gate() {  # name port preview_args command
 # sandbox. Files: the sandbox may write only under the work directory (and /dev/null and friends); under /Users it may read only the
 # work directory and the toolchain roots in CANDIDATE_READ (colon-separated: the venv, the interpreter, node), so the trust directory
 # (the signing key), ~/.ssh and every other home file are out of reach by any path or config override. Network: localhost only; unix
-# sockets only inside the work directory (no ssh-agent, no launchd). The command runs in its own session, and anything still running
+# sockets only inside the work directory (no ssh-agent, no launchd). The command runs in its own session and process group, and anything still running
 # in it afterwards is killed and fails the run (return 98). Refuses to run without the sandbox.
 # This is a denylist over the OS defaults (system files stay readable so tests can run): it keeps secrets and the network away from
 # the commit's tests, it does not make a hostile commit harmless; its test files can still forge their own logs and JUnit report.
@@ -115,10 +115,10 @@ candidate_run() {  # work trust junit command
     perl -e 'use POSIX; setsid(); exec @ARGV' sandbox-exec -p "$prof" bash -c "$cmd" &
   pid=$!
   wait "$pid"; rc=$?
-  left=$(pgrep -s "$pid" 2>/dev/null | tr '\n' ' ')
+  left=$(pgrep -g "$pid" 2>/dev/null | tr '\n' ' ')
   if [ -n "${left// /}" ]; then
     echo "candidate_run: processes were still running after the command ended ($left): killed; the run fails" >&2
-    pkill -9 -s "$pid" 2>/dev/null
+    pkill -9 -g "$pid" 2>/dev/null
     return 98
   fi
   return "$rc"
