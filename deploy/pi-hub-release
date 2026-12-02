@@ -109,6 +109,32 @@ healthy_for() {
 }
 
 T_STEP=$(now)
+# Shadow mode (docs/superpowers/specs/2026-12-01-release-validation-evidence.md): once the full Pi validation has passed, say whether
+# signed off-Pi evidence for this commit would have been accepted, and why not. It never changes the release, and the verdict comes
+# from the verifier and policy installed by install.sh, never from the pushed tree. One JSON line per release is kept for comparison.
+shadow_evidence() {
+  local V=/usr/local/lib/pi-hub/pi-hub-evidence P=/etc/pi-hub/validation/policy.json S=/etc/pi-hub/validation/allowed_signers
+  local dir out live verdict ev_ref="refs/evidence/$SHA"
+  if [ ! -x "$V" ] || [ ! -f "$P" ] || [ ! -f "$S" ]; then say "evidence: not configured (verifier, policy or runner keys missing); the full validation ran"; return 0; fi
+  if ! git --git-dir="$REPO" cat-file -e "$ev_ref:evidence.json" 2>/dev/null; then say "evidence: none pushed for $SHORT; the full validation ran"; return 0; fi
+  dir=$(mktemp -d) || return 0
+  live=$(git --git-dir="$REPO" rev-parse --verify -q "$(basename "$(readlink -f "$CUR" 2>/dev/null)")^{commit}" 2>/dev/null || echo unknown)
+  git --git-dir="$REPO" cat-file blob "$ev_ref:evidence.json" > "$dir/evidence.json" 2>/dev/null || true
+  git --git-dir="$REPO" cat-file blob "$ev_ref:evidence.json.sig" > "$dir/evidence.json.sig" 2>/dev/null || true
+  out=$(timeout 60 python3 "$V" verify --gitdir "$REPO" --commit "$SHA" --evidence "$dir/evidence.json" --sig "$dir/evidence.json.sig" \
+        --signers "$S" --policy "$P" --live-commit "$live" 2>&1) && verdict=accepted || verdict=rejected
+  say "evidence: $verdict (shadow; the full validation ran) $out"
+  python3 - "$(dirname "$LOG")/evidence-shadow.jsonl" "$SHA" "$verdict" "$out" <<'PY' 2>/dev/null || true
+import json, os, sys, time
+path, sha, verdict, out = sys.argv[1:]
+os.makedirs(os.path.dirname(path), exist_ok=True)
+with open(path, "a") as f:
+    f.write(json.dumps({"sha": sha, "verdict": verdict, "detail": out[:600], "ts": int(time.time())}) + "\n")
+PY
+  rm -rf "$dir"
+  return 0
+}
+
 mkdir -p "$REL"
 rm -rf "$NEW.tmp" && mkdir -p "$NEW.tmp"
 git --git-dir="$REPO" archive "$SHA" | tar -x -C "$NEW.tmp" || { say "couldn't unpack $SHORT"; record failed "Couldn't unpack it."; report failed "" "Couldn't unpack it."; exit 1; }
@@ -159,7 +185,7 @@ say "JavaScript tests passed"
 rc=0
 # $SECONDS, not date: the Pi has no RTC, NTP can step the wall clock mid-run, and a bad date would abort under set -e.
 SECONDS=0
-(cd "$NEW.tmp" && HUB_NO_SAMPLER=1 HUB_DB="$TESTDB/t.db" timeout 900 python3 -m pytest -q -p no:cacheprovider $PARALLEL tests > "$TESTDB/test.log" 2>&1) || rc=$?
+(cd "$NEW.tmp" && HUB_NO_SAMPLER=1 HUB_DB="$TESTDB/t.db" timeout 900 python3 -m pytest -q -p no:cacheprovider --durations=15 $PARALLEL tests > "$TESTDB/test.log" 2>&1) || rc=$?
 if [ "$rc" != 0 ]; then
   tail -15 "$TESTDB/test.log"
   [ "$rc" = 124 ] && say "tests ran past 15 minutes and were stopped"
@@ -171,11 +197,15 @@ if [ "$rc" != 0 ]; then
 fi
 PY_SECONDS=$SECONDS
 say "$(tail -1 "$TESTDB/test.log")"
+# The slowest tests of the last release, for the next profile; a failure to save them never fails the release.
+DUR="$(dirname "$LOG")/last-test-durations.txt"
+{ sed -n '/slowest .*durations/,/^$/p' "$TESTDB/test.log" | head -40 > "$DUR.tmp" && chmod 644 "$DUR.tmp" && mv -f "$DUR.tmp" "$DUR"; } 2>/dev/null || true
 TESTED="Tests passed in $PY_SECONDS s$ON$JS_PART"
 if [ "$PY_SECONDS" -ge 600 ]; then TESTED="$TESTED, tests over budget (600 s)"; fi
 say "$TESTED"
 rm -rf "$TESTDB"
 unset TMPDIR
+shadow_evidence
 T_STEP=$(now)
 rm -rf "$NEW" && mv "$NEW.tmp" "$NEW"
 find "$NEW" -name __pycache__ -prune -exec rm -rf {} +
@@ -190,7 +220,7 @@ fi
 PREV=$(readlink -f "$CUR" 2>/dev/null || true)
 SNAP=$(mktemp -d)
 SUPPORT=(/usr/local/bin/pi-status.py)
-for f in pi-hub-helper.py pi-hub-backup.sh x2d-camera-failover.py pi-hub-selfcheck.py pi-hub-movies-mirror.py pi-hub-release pi-backup-serve pi-paperless-backup.sh pi-hub-heartbeat.sh; do
+for f in pi-hub-helper.py pi-hub-backup.sh x2d-camera-failover.py pi-hub-selfcheck.py pi-hub-movies-mirror.py pi-hub-release pi-hub-evidence pi-backup-serve pi-paperless-backup.sh pi-hub-heartbeat.sh; do
   SUPPORT+=("/usr/local/lib/pi-hub/$f")
 done
 for u in pi-hub.service pi-hub-helper.service pi-hub-backup.service pi-hub-backup.timer x2d-camera-failover.service pi-hub-selfcheck.service pi-hub-selfcheck.timer \
@@ -254,7 +284,7 @@ trap recover EXIT
 D="$NEW/deploy"
 install -d -m 755 /usr/local/lib/pi-hub
 install -m 755 "$D/pi-hub-helper.py" "$D/pi-hub-backup.sh" "$D/x2d-camera-failover.py" "$D/pi-hub-selfcheck.py" "$D/pi-hub-movies-mirror.py" \
-  "$D/pi-backup-serve" "$D/pi-paperless-backup.sh" "$D/pi-hub-heartbeat.sh" /usr/local/lib/pi-hub/
+  "$D/pi-backup-serve" "$D/pi-paperless-backup.sh" "$D/pi-hub-heartbeat.sh" "$D/pi-hub-evidence" /usr/local/lib/pi-hub/
 # Replace the runner atomically: a manual rollback may be executing this file.
 install -m 755 "$D/pi-hub-release" /usr/local/lib/pi-hub/pi-hub-release.new
 mv -f /usr/local/lib/pi-hub/pi-hub-release.new /usr/local/lib/pi-hub/pi-hub-release

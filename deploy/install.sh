@@ -19,7 +19,7 @@ CADDY_DUCKDNS=v0.5.0
 CADDY_SHA256=c7f294f87d4dada6c2322da95da15a07f6ad7897634507cf45ca84a705b21b5a
 CADDY_URL="https://caddyserver.com/api/download?os=linux&arch=arm64&version=$CADDY_VERSION&p=github.com%2Fcaddy-dns%2Fduckdns%40$CADDY_DUCKDNS"
 
-scp -q deploy/pi-hub-release deploy/bambuhelper-post-receive deploy/pi-hub-pre-receive pi:/tmp/ 2>&1 | quiet
+scp -q deploy/pi-hub-release deploy/pi-hub-evidence deploy/validation/policy.json deploy/bambuhelper-post-receive deploy/pi-hub-pre-receive pi:/tmp/ 2>&1 | quiet
 # ssh hands its arguments to the Pi's shell as one line, so the URL (full of &) is quoted for that shell.
 ssh -o BatchMode=yes pi "bash -s -- '$CADDY_URL' '$CADDY_SHA256'" <<'EOF' 2>&1 | quiet
 set -euo pipefail
@@ -35,6 +35,13 @@ fi
 sudo install -m 755 /tmp/pi-hub-release /usr/local/lib/pi-hub/pi-hub-release-incoming.new
 sudo mv -f /usr/local/lib/pi-hub/pi-hub-release-incoming.new /usr/local/lib/pi-hub/pi-hub-release-incoming
 rm -f /tmp/pi-hub-release
+# Release validation evidence (docs/superpowers/specs/2026-12-01-release-validation-evidence.md): the verifier and the policy are
+# installed here, from the Mac, and by nothing a release does. The policy is root-owned; the runner keys
+# (/etc/pi-hub/validation/allowed_signers) are added by hand on the Pi and never touched by this script.
+sudo install -m 755 /tmp/pi-hub-evidence /usr/local/lib/pi-hub/pi-hub-evidence
+sudo install -d -m 755 /etc/pi-hub/validation
+sudo install -m 644 -o root -g root /tmp/policy.json /etc/pi-hub/validation/policy.json
+rm -f /tmp/pi-hub-evidence /tmp/policy.json
 # The display's OTA publish hook (release:firmware); a live release also refreshes it.
 if [ -d /srv/bambuhelper-smart-display.git/hooks ]; then
   sudo install -m 755 /tmp/bambuhelper-post-receive /srv/bambuhelper-smart-display.git/hooks/post-receive.new

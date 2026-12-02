@@ -60,6 +60,9 @@ if name == 'git':
     elif 'log' in args and os.environ.get('MSG'): print(os.environ['MSG'])
     else: print('Test release')
 elif name == 'timeout':
+    if args and args[0] == '60':  # the evidence verifier's own bound: run it for real (the test suites below stay stubbed)
+        import subprocess
+        sys.exit(subprocess.run(args[1:]).returncode)
     with open(os.environ['CALLS'], 'a') as calls: calls.write('timeout ' + ' '.join(args) + '\n')
     if 'node' in args and os.environ.get('FAIL') == 'js':
         print('ok 1 - one that passes\nnot ok 2 - the one that fails\n' + 'ok 3 - later ones\n' * 20)
@@ -530,7 +533,7 @@ def test_tests_run_in_one_process_without_xdist(release):
     assert reports(root)[0]['tests']['workers'] == 1
     call = _pytest_call(root)
     assert '-n' not in call and '--dist' not in call
-    assert call[-5:] == ['pytest', '-q', '-p', 'no:cacheprovider', 'tests']
+    assert call[-6:] == ['pytest', '-q', '-p', 'no:cacheprovider', '--durations=15', 'tests']
 
 
 def test_parallel_tests_over_budget_still_say_so(release):
@@ -580,3 +583,45 @@ def test_the_javascript_tests_run_before_the_python_tests_on_a_good_release(rele
     js = next(i for i, c in enumerate(calls) if c.startswith('timeout 240 '))
     py = next(i for i, c in enumerate(calls) if c.startswith('timeout 900 '))
     assert js < py, calls
+
+
+# Shadow mode (docs/superpowers/specs/2026-12-01-release-validation-evidence.md): after the full validation passes the runner says
+# what the off-Pi evidence verdict would have been. It never changes the release.
+def _configure_evidence(root, verifier_body):
+    v = root / 'usr/local/lib/pi-hub/pi-hub-evidence'
+    v.write_text('#!/usr/bin/env python3\n' + verifier_body)
+    v.chmod(0o755)
+    (root / 'etc/pi-hub/validation').mkdir(parents=True, exist_ok=True)
+    (root / 'etc/pi-hub/validation/policy.json').write_text('{}')
+    (root / 'etc/pi-hub/validation/allowed_signers').write_text('')
+
+
+def test_shadow_evidence_says_when_it_is_not_configured(release):
+    root, _, run = release
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'pi-hub: evidence: not configured' in result.stdout, result.stdout
+
+
+@pytest.mark.parametrize('body, verdict', [
+    ('import sys\nprint(\'{"accepted": false, "reasons": ["signature does not verify"]}\')\nsys.exit(1)\n', 'rejected'),
+    ('import sys\nprint("boom", file=sys.stderr)\nsys.exit(2)\n', 'rejected'),
+    ('print(\'{"accepted": true, "runner": "mac-test", "reasons": []}\')\n', 'accepted'),
+])
+def test_shadow_evidence_never_changes_the_release(release, body, verdict):
+    root, _, run = release
+    _configure_evidence(root, body)
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f'pi-hub: evidence: {verdict} (shadow; the full validation ran)' in result.stdout, result.stdout
+    lines = (root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()
+    assert json.loads(lines[-1])['verdict'] == verdict
+    assert json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())[0]['status'] == 'live'
+
+
+def test_a_failed_release_never_reaches_the_evidence_step(release):
+    root, _, run = release
+    _configure_evidence(root, 'pass\n')
+    result = run('js', py=10, js=1)
+    assert result.returncode != 0
+    assert 'evidence:' not in result.stdout
