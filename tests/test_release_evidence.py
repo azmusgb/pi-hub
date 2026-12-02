@@ -29,7 +29,7 @@ DEPS = {"fastapi": "0.115.11", "starlette": "0.46.1", "uvicorn": "0.32.0", "pyda
         "recurring-ical-events": "3.3.3"}
 POLICY = json.loads((ROOT / "deploy/validation/policy.json").read_text())
 PY_FILES = ["tests/test_caddy_lock.py", "tests/test_caddy_streaming.py", "tests/test_deploy_key.py", "tests/test_movies_mirror.py",
-            "tests/test_pi_lock.py", "tests/test_stage3.py", "tests/test_release.py"]
+            "tests/test_pi_lock.py", "tests/test_stage3.py", "tests/test_release.py", "tests/test_release_isolation.py"]
 GATES = {"pytest:tests": {"exit": 0, "seconds": 80, "counts": {"passed": 2390, "failed": 0, "skipped": 14},
                           "command": POLICY["required_commands"]["pytest:tests"], "files_run": PY_FILES},
          "node:tests/*.mjs": {"exit": 0, "seconds": 20, "counts": {"passed": 1017, "failed": 0, "skipped": 0},
@@ -59,7 +59,7 @@ def make_env(tmp_path):
     for k, v in (("user.email", "t@t"), ("user.name", "t")):
         sh("git", "config", k, v, cwd=work)
     for f in ("tests/test_caddy_lock.py", "tests/test_caddy_streaming.py", "tests/test_deploy_key.py", "tests/test_movies_mirror.py",
-              "tests/test_pi_lock.py", "tests/test_stage3.py", "tests/test_release.py", "tests/probe.mjs", "hub/app.py"):
+              "tests/test_pi_lock.py", "tests/test_stage3.py", "tests/test_release.py", "tests/test_release_isolation.py", "tests/probe.mjs", "hub/app.py"):
         (work / f).parent.mkdir(parents=True, exist_ok=True)
         (work / f).write_text("x = 1\n")
     sh("git", "add", "-A", cwd=work)
@@ -442,3 +442,34 @@ def test_a_changed_executable_bit_is_caught(env):
 def test_staging_that_cannot_be_checked_is_not_a_pass(env):
     ok, why = ev.verify_staged(str(env.tmp / "no-such.git"), env.commit, str(env.tmp))
     assert not ok
+
+
+def test_a_module_skipped_whole_counts_only_when_the_policy_names_it(env):
+    listed, unlisted = "tests/test_release_isolation.py", "tests/test_stage3.py"
+    for skipped_file, accepted in ((listed, True), (unlisted, False)):
+        g = copy.deepcopy(GATES)
+        g["pytest:tests"]["files_run"] = [f for f in PY_FILES if f != skipped_file]
+        g["pytest:tests"]["files_skipped"] = [skipped_file]
+        build(env, gates=g)
+        res = check(env)
+        assert res["accepted"] is accepted, res
+        if not accepted:
+            rejected(res, f"did not run {skipped_file}")
+
+
+def test_a_skipped_file_list_that_is_not_a_list_is_ignored(env):
+    g = copy.deepcopy(GATES)
+    g["pytest:tests"]["files_run"] = [f for f in PY_FILES if f != "tests/test_release_isolation.py"]
+    g["pytest:tests"]["files_skipped"] = "tests/test_release_isolation.py"
+    build(env, gates=g)
+    rejected(check(env), "did not run tests/test_release_isolation.py")
+
+
+def test_junit_reports_a_module_skipped_whole(tmp_path):
+    xml = tmp_path / "j.xml"
+    xml.write_text('<testsuites><testsuite><testcase classname="" name="tests.test_release_isolation" time="0"><skipped message="collection skipped">x</skipped></testcase>'
+                   '<testcase classname="tests.test_stage3" name="test_a" time="0"/>'
+                   '<testcase classname="" name="tests.test_odd.extra" time="0"><skipped/></testcase></testsuite></testsuites>')
+    assert ev.junit_skipped_modules(str(xml)) == ["tests/test_release_isolation.py"]
+    assert ev.junit_files(str(xml), "pytest") == ["tests/test_stage3.py"]
+    assert ev.junit_skipped_modules(str(tmp_path / "absent.xml")) == []

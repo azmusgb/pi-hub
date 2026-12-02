@@ -126,6 +126,23 @@ def junit_files(path, kind):
     return sorted(found)
 
 
+def junit_skipped_modules(path):
+    """Test modules pytest skipped whole (pytest.skip at module level): they show as an empty-classname testcase named after
+    the module, so junit_files never sees them. [] when the report is absent or unreadable."""
+    try:
+        if os.path.getsize(path) > 64 * 1024 * 1024:
+            return []
+        root = ET.parse(path).getroot()
+    except (OSError, ET.ParseError):
+        return []
+    found = set()
+    for tc in root.iter("testcase"):
+        name = tc.get("name") or ""
+        if not tc.get("classname") and tc.find("skipped") is not None and name.startswith("tests.test_") and name.count(".") == 1:
+            found.add(name.replace(".", "/") + ".py")
+    return sorted(found)
+
+
 def count_of(log, pattern):
     m = re.search(pattern, log, re.M)
     return int(m.group(1)) if m else 0
@@ -151,7 +168,8 @@ def gates_record(args):
         "node:tests/*.mjs": {"exit": int(args.node_exit), "seconds": int(args.node_secs), "counts": nodec, "command": args.node_cmd,
                              "files_run": junit_files(args.node_junit, "node")},
         "pytest:tests": {"exit": int(args.pytest_exit), "seconds": int(args.pytest_secs), "counts": pyc, "command": args.pytest_cmd,
-                         "files_run": junit_files(args.pytest_junit, "pytest")},
+                         "files_run": junit_files(args.pytest_junit, "pytest"),
+                         "files_skipped": junit_skipped_modules(args.pytest_junit)},
     }
 
 
@@ -275,7 +293,11 @@ def check(args, now, installed=None):
             directory, name = os.path.split(pattern)
             in_commit = [f for f in git(args.gitdir, "ls-tree", "-r", "--name-only", commit).splitlines()
                          if os.path.dirname(f) == directory and fnmatch.fnmatchcase(os.path.basename(f), name)]
-            missing = sorted(set(in_commit) - set(ran))
+            # A module skipped whole counts as covered only where the policy names it (the isolation tests cannot run inside the
+            # validation sandbox, and skip on the Pi): an unlisted skipped file is a file that did not run.
+            skipped = g.get("files_skipped")
+            allowed = set(policy.get("skip_ok_files", [])) & set(skipped if isinstance(skipped, list) else [])
+            missing = sorted(set(in_commit) - set(ran) - allowed)
             need(not missing, f"required suite {suite} did not run {', '.join(missing[:3])}" + (f" and {len(missing) - 3} more" if len(missing) > 3 else ""))
     versions = installed if installed is not None else installed_versions(policy["runtime_packages"])
     for name in policy["runtime_packages"]:
