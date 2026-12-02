@@ -634,7 +634,7 @@ def test_a_failed_release_never_reaches_the_evidence_step(release):
 
 
 # --- the Pi side of the negative cases: concurrent, interrupted, and staged files that changed
-def _untouched(root, run_result):
+def _untouched(root):
     assert (root / 'opt/pi-hub/current').resolve().name == 'previous'
     assert not list((root / 'opt/pi-hub/releases').glob('*.tmp')), 'a staging folder was left behind'
     assert not list((root / 'var/tmp').glob('pi-hub-test.*')), 'test data was left behind'
@@ -644,7 +644,7 @@ def test_a_second_release_while_one_runs_is_refused_and_changes_nothing(release)
     root, _, run = release
     result = run('locked', py=10, js=1)
     assert result.returncode == 1 and 'another release is running' in result.stdout, result.stdout
-    _untouched(root, result)
+    _untouched(root)
     assert not (root / 'var/lib/pi-hub-releases/releases.json').exists() or \
         json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())[0]['status'] != 'live'
     assert 'tests' not in (root.parent / 'calls').read_text() if (root.parent / 'calls').exists() else True
@@ -654,7 +654,7 @@ def test_an_interrupted_release_leaves_the_running_one_and_no_litter(release):
     root, _, run = release
     result = run('interrupt', py=10, js=1)
     assert result.returncode in (143, -15), (result.returncode, result.stdout, result.stderr)
-    _untouched(root, result)
+    _untouched(root)
     assert 'is live' not in result.stdout
     log = root / 'var/lib/pi-hub-releases/releases.json'
     assert not log.exists() or json.loads(log.read_text())[0]['status'] != 'live'
@@ -680,7 +680,7 @@ def test_staged_files_that_changed_after_unpacking_stop_the_release(release):
     assert result.returncode == 1, result.stdout + result.stderr
     assert 'staged: 1 staged file(s) differ from the commit: hub/app.py' in result.stdout
     assert 'is live' not in result.stdout
-    _untouched(root, result)
+    _untouched(root)
     assert json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())[0]['status'] == 'failed'
 
 
@@ -705,3 +705,11 @@ def test_the_shadow_log_records_the_trust_files_it_judged_with(release):
     run(py=10, js=1)
     entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
     assert len(entry['trust'].split()) == 2 and all(len(h) == 16 for h in entry['trust'].split()), entry
+
+
+def test_the_timing_line_is_also_kept_on_the_pi(release):
+    root, _, run = release
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    kept = (root / 'var/lib/pi-hub-releases/last-release-timing.txt').read_text().strip()
+    assert kept.startswith('aaaaaaaaaa unpack ') and 'python tests 10s' in kept and kept.endswith('s'), kept

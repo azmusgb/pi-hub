@@ -358,7 +358,10 @@ if [ $ok = 1 ]; then
 fi
 if [ $ok = 1 ]; then
   say "$SHORT is live"
-  say "timing: unpack ${UNPACK_S}s, python tests ${PY_SECONDS}s, js tests ${JS_SECONDS:-0}s, install and switch $(( $(since "$T_STEP") - RESTART_S - $(since "$T_ACT") ))s, restart ${RESTART_S}s, checks $(since "$T_ACT")s, total $(since "$T_START")s"
+  TIMING="unpack ${UNPACK_S}s, python tests ${PY_SECONDS}s, js tests ${JS_SECONDS:-0}s, install and switch $(( $(since "$T_STEP") - RESTART_S - $(since "$T_ACT") ))s, restart ${RESTART_S}s, checks $(since "$T_ACT")s, total $(since "$T_START")s"
+  say "timing: $TIMING"
+  # Kept on the Pi too: the push output is gone once the push returns. Never fails the release.
+  { mkdir -p "$(dirname "$LOG")" && echo "$SHORT $TIMING" > "$(dirname "$LOG")/last-release-timing.txt" && chmod 644 "$(dirname "$LOG")/last-release-timing.txt"; } 2>/dev/null || true
   record live "$TESTED; every page and API answered."
   report deployed "" "$TESTED; every page and API answered." "$PY_SECONDS" "$JS_SECONDS" "$TEST_WORKERS"
 else
