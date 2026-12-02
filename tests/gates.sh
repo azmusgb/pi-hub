@@ -117,7 +117,8 @@ candidate_run() {  # work trust junit command
   wait "$pid"; rc=$?
   left=$(pgrep -g "$pid" 2>/dev/null | tr '\n' ' ')
   if [ -n "${left// /}" ]; then
-    echo "candidate_run: processes were still running after the command ended ($left): killed; the run fails" >&2
+    echo "candidate_run: processes were still running after the command ended: killed; the run fails" >&2
+    ps -o pid=,etime=,command= -p "${left// /,}" 2>/dev/null | cut -c1-200 | sed 's/^/candidate_run:   /' >&2
     pkill -9 -g "$pid" 2>/dev/null
     return 98
   fi
