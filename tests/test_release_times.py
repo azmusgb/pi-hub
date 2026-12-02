@@ -222,7 +222,7 @@ def test_an_older_check_for_a_new_commit_is_unknown_not_the_old_commit_s():
     r = lab(commit=B, main=main(github_main=B, live=B, fetched_at=T - 500), at=T + 100, now=T + 110)
     assert (r["state"], r["detail"]["main"]["reason"], r["detail"]["drift_reason"]) == \
         ("unknown", "older_check", "older_check")
-    assert r["headline"].endswith("isn't known: the check was older than the last one")
+    assert r["headline"].endswith("isn't known: the report's check of GitHub main was older than the one kept")
     assert (r["detail"]["upstream_sha"], r["detail"]["upstream_checked_at"]) == (A, T - 5)
 
 
@@ -241,7 +241,7 @@ def test_a_first_main_without_fetched_at_is_unknown(state, github_main, behind):
     assert (r["state"], d["main"]["state"], d["main"]["reason"], d["drift_state"], d["drift_reason"]) == \
         ("unknown", "unknown", "no_check_time", "unknown", "no_check_time")
     assert r["headline"] == "aaaaaaa is running; whether it is GitHub main's latest isn't known: " \
-                            "the check didn't say when it was made"
+                            "the report didn't say when it checked GitHub main"
 
 
 def test_a_main_without_fetched_at_keeps_the_stored_main_for_the_same_commit():
