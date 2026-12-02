@@ -40,6 +40,16 @@ NEWER_MAX = 200  # commits after the published one that a firmware report may li
 # A35 decision 13: a report's test time, {key: (low, high)}; js_s may be left out (a release with no JavaScript tests)
 TESTS = {"python_s": (0, 3600), "js_s": (0, 3600), "workers": (1, 16)}
 PROBE_LAG = 180  # seconds the same probe mismatch must last before it is drift (a deploy and its probe lag each other)
+# `main`: where the running checkout stands against GitHub main (print-lab's lab pull, through mac-watch). Optional; a
+# report with one that isn't valid is still kept, with main `unknown` (invalid_main) in its place, never `current`.
+MAIN_STATES = {"current", "behind", "unknown"}
+MAIN_REASON = re.compile(r"[a-z_]{1,40}")
+MAIN_PRS = 20  # PR numbers a report lists; the rest are counted in prs_more
+MAIN_COUNT = 10 ** 6  # the most commits (or unlisted PRs) behind a report may say
+MAIN_PR = 10 ** 7  # the highest PR number taken
+MAIN_WORDS = {"fetch_failed": "couldn't fetch GitHub main", "no_github_main": "GitHub main isn't known on the Mac",
+              "log_failed": "couldn't compare it with GitHub main", "not_a_commit": "the running commit couldn't be read",
+              "invalid_main": "the report about it wasn't valid", "other_commit": "the report was about another commit"}
 
 for _t, _label in TARGETS.items():
     records.LABELS[PREFIX + _t] = _label + " deploy"
@@ -112,6 +122,82 @@ def _tests(tests):
     return {"tests": dict(tests)} if ok else None
 
 
+def _count(v, low=0):
+    return type(v) is int and low <= v <= MAIN_COUNT
+
+
+def _behind(behind):
+    """`behind` is {commits, prs, prs_more}, or None; True when it is valid."""
+    if behind is None:
+        return True
+    if not isinstance(behind, dict) or set(behind) != {"commits", "prs", "prs_more"}:
+        return False
+    prs = behind["prs"]
+    return (_count(behind["commits"]) and _count(behind["prs_more"]) and isinstance(prs, list)
+            and len(prs) <= MAIN_PRS and all(type(n) is int and 0 < n <= MAIN_PR for n in prs))
+
+
+def _main_fault(main, now):
+    """Why `main` isn't valid, or "" when it is. `current` and `behind` must hold together: the commits after the
+    running one, and GitHub main itself, agree with the state."""
+    if not isinstance(main, dict):
+        return "main is not an object"
+    state, reason, behind = main.get("state"), main.get("reason"), main.get("behind")
+    if state not in MAIN_STATES:
+        return "state is not current, behind or unknown"
+    if reason is not None and not (isinstance(reason, str) and MAIN_REASON.fullmatch(reason)):
+        return "reason is not a short name"
+    for key in ("github_main", "live"):
+        if main.get(key) is not None and not _hex(main[key]):
+            return f"{key} is not a commit"
+    if not _behind(behind):
+        return "behind is not {commits, prs, prs_more} in range"
+    at = main.get("fetched_at")
+    if at is not None and (type(at) not in (int, float) or not 0 <= at <= now + FUTURE):
+        return "fetched_at is not a time"
+    if main.get("error") is not None and not (isinstance(main["error"], str) and len(main["error"]) <= 200):
+        return "error is not a short text"
+    if state == "unknown":
+        return ""
+    if reason is not None:
+        return f"reason is set, but the state is {state}"
+    if not (main.get("github_main") and main.get("live") and behind):
+        return f"{state} needs github_main, live and behind"
+    level = _same(main["github_main"], main["live"]) and behind["commits"] == 0
+    if state == "current" and not level:
+        return "current, but GitHub main is another commit"
+    if state == "behind" and (level or behind["commits"] == 0):
+        return "behind, but no commits after the running one"
+    return ""
+
+
+def _unknown_main(reason, error):
+    """What the hub keeps in place of a main it couldn't take: unknown, never current."""
+    return {"state": "unknown", "reason": reason, "github_main": None, "live": None, "behind": None,
+            "fetched_at": None, "error": error}
+
+
+def _main(body, now):
+    """{"main": …} for a report: the sent main with only its known keys, or, when it isn't valid, an unknown one and
+    why (`main_dropped`, logged when the report is applied). {} when the report has none."""
+    if body.get("main") is None:
+        return {}
+    main = body["main"]
+    why = _main_fault(main, now)
+    if not why and main["state"] != "unknown" and body.get("head") is not None and not _same(
+            body["head"], main["github_main"] if main["state"] == "behind" else main["live"]):
+        why = "head disagrees with main"
+    if why:
+        return {"main": _unknown_main("invalid_main", why), "main_dropped": why}
+    keys = ("state", "reason", "github_main", "live", "behind", "fetched_at")
+    out = {k: main.get(k) for k in keys}
+    if out["behind"] is not None:
+        out["behind"] = {**out["behind"], "prs": list(out["behind"]["prs"])}
+    if main.get("error") is not None:
+        out["error"] = main["error"]
+    return {"main": out}
+
+
 def valid(target, body, now):
     """A normalised report, or None. `commit` is the commit the deploy was about; `running` is what runs after it
     (required for rolled-back; for failed, None means unchanged)."""
@@ -152,7 +238,7 @@ def valid(target, body, now):
     if tests is None or not _newer_ok(target, body.get("newer")):
         return None
     out["newer"] = body.get("newer") or []
-    return {**out, **tests}
+    return {**out, **tests, **_main(body, now)}
 
 
 def _state(running, head, detail):
@@ -160,6 +246,8 @@ def _state(running, head, detail):
         return "unknown"
     if detail.get("drift_from") == running:
         return "drifted"
+    if (detail.get("main") or {}).get("state") == "unknown":
+        return "unknown"  # whether a newer commit is on GitHub main isn't known: not live
     if head and not _same(head, running):
         return "behind"
     return "live"
@@ -185,6 +273,19 @@ def _firmware_state(published, detail):
     return "ahead" if shown and mine and theirs and theirs > mine else "behind"
 
 
+def _main_headline(running, main):
+    """The headline for a record whose main says behind or unknown."""
+    if main["state"] == "unknown":
+        words = MAIN_WORDS.get(main.get("reason"), "GitHub main couldn't be checked")
+        return f"{_short(running)} is running; whether it is GitHub main's latest isn't known: {words}"
+    b = main["behind"]
+    prs = [f"#{n}" for n in b["prs"]]
+    more = len(prs) - 3 + b["prs_more"] if len(prs) > 3 else b["prs_more"]
+    listed = ", ".join(prs[:3]) + (f" and {more} more" if more else "")
+    return (f"{_short(running)} is live; {b['commits']} commit{'s' if b['commits'] != 1 else ''} behind GitHub main "
+            f"{_short(main['github_main'])}" + (f" ({listed})" if listed else ""))
+
+
 def _build(target, detail, prev, now, source):
     """The stored record for `detail`, with severity, headline and since."""
     label, last, running = TARGETS[target], detail.get("last") or {}, detail.get("commit")
@@ -208,6 +309,8 @@ def _build(target, detail, prev, now, source):
                     else f"{label} deploy of {_short(last['commit'])} failed")
     elif last.get("result") == "rolled-back":
         headline = f"{label} deploy of {_short(last['commit'])} was rolled back: {_short(running)} is running"
+    elif state in ("behind", "unknown") and (detail.get("main") or {}).get("state") in ("behind", "unknown"):
+        headline = _main_headline(running, detail["main"])
     elif state == "behind":
         headline = f"{_short(running)} is live; {_short(detail['head'])} is not deployed"
     else:
@@ -218,23 +321,47 @@ def _build(target, detail, prev, now, source):
     return rec
 
 
+def _keeps_deployed_at(detail, running, report):
+    """A deployed report of the commit already running, from a clean tree and of the same version, is a re-report (a
+    target says again what runs, as print-lab does when GitHub main moves): the commit went live when it first did."""
+    return bool(detail.get("deployed_at") and running and _same(running, report["commit"]) and not detail.get("dirty")
+                and not report.get("dirty") and detail.get("version") == report.get("version"))
+
+
+def _main_for(report, running):
+    """The main to keep for a report whose deploy leaves `running` running, and why the one sent wasn't taken ("" when
+    it was, or none was sent)."""
+    main, why = report.get("main"), report.get("main_dropped", "")
+    if main and main.get("live") and not _same(main["live"], running):
+        why = f"main is about {_short(main['live'])}, not {_short(running)}"
+        main = _unknown_main("other_commit", why)
+    return main, why
+
+
 def put(target, report, now):
-    """Applies one validated report; returns the record. The same report twice, or one older than the last, is a no-op."""
+    """Applies one validated report; returns the record. The same report twice, or one older than the last, is a no-op
+    (the same deploy re-reported with a new main is not the same report)."""
     with _lock:
         prev = records.get(PREFIX + target)
         detail = dict(prev["detail"]) if prev else {}
         last = detail.get("last") or {}
+        after = report["commit"] if report["result"] == "deployed" else report.get("running") or detail.get("commit")
+        main, dropped = _main_for(report, after)
         if last and (report["at"] < last["at"] or
-                     (report["at"], report["commit"], report["result"]) == (last["at"], last["commit"], last["result"])):
+                     ((report["at"], report["commit"], report["result"]) == (last["at"], last["commit"], last["result"])
+                      and main == detail.get("main"))):
             return prev
+        if dropped:
+            print(f"releases: {target}: the report's main was dropped: {dropped}", file=sys.stderr)
         running = detail.get("commit")
         if report["result"] == "deployed":
             if running and not _same(running, report["commit"]):
                 detail["previous"] = running
             elif report.get("previous"):
                 detail["previous"] = report["previous"]
+            if not _keeps_deployed_at(detail, running, report):
+                detail["deployed_at"] = report["at"]
             running = report["commit"]
-            detail["deployed_at"] = report["at"]
         elif report.get("running"):
             if not _same(report["running"], running):
                 detail["previous"], detail["deployed_at"] = running, report["at"]
@@ -243,8 +370,14 @@ def put(target, report, now):
             # dirty: deployed from a working tree with uncommitted changes (netmon), so the commit is only its base
             detail["version"], detail["dirty"] = report.get("version"), report.get("dirty", False)
             detail["newer"] = report.get("newer") or []
-        detail.update(target=target, label=TARGETS[target], commit=running, mechanism=report["mechanism"],
-                      head=report.get("head"),
+        head = report.get("head")
+        if main and main["state"] == "behind" and not head:
+            head = main["github_main"]
+        if main:
+            detail["main"] = main
+        else:
+            detail.pop("main", None)
+        detail.update(target=target, label=TARGETS[target], commit=running, mechanism=report["mechanism"], head=head,
                       last={k: report[k] for k in ("commit", "result", "at", "message", "tests") if k in report})
         detail.pop("drift_from", None)  # a deploy says what runs now; the next probe checks it again
         detail.pop("mismatch", None)
