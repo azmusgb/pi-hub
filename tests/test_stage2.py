@@ -118,6 +118,7 @@ def test_unreachable_prometheus_is_unknown_not_all_clear(fresh_db, monkeypatch):
     for _ in range(3):
         w.check_network(prometheus(up=True))
     assert kinds().count("wan_loss") == 1
+    sources._cache.pop("net_alerts", None)
 
 
 def test_rule_validation():
