@@ -180,7 +180,7 @@ release_evidence() {
   noderoot=$(cd "$(dirname "$(command -v node)")/.." && pwd -P) || return 2
   # The venv's python is a symlink that may go through another symlink (uv's cpython-3.13 -> cpython-3.13.x): that name is read too.
   local pylink; pylink=$(readlink "$py" 2>/dev/null) && pylink=$(dirname "$(dirname "$pylink")") || pylink=""
-  export CANDIDATE_READ="$(printf '%s' "$pyroot" | tr '\n' ':')$noderoot${pylink:+:$pylink}"
+  export CANDIDATE_READ="$(printf '%s' "$pyroot" | tr '\n' ':'):$noderoot${pylink:+:$pylink}"
 
   local started finished suites i n suite tmpl cmd secs rc t0 kind
   started=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)
