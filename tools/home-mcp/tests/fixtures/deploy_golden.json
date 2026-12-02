@@ -30,6 +30,7 @@
     "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "live": null,
     "prs": null,
+    "reason": "unread",
     "state": "unknown"
    },
    "ok": false,
@@ -80,6 +81,7 @@
     "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "live": null,
     "prs": null,
+    "reason": "unread",
     "state": "unknown"
    },
    "ok": false,
@@ -211,6 +213,7 @@
     "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "live": null,
     "prs": null,
+    "reason": "unread",
     "state": "unknown"
    },
    "ok": false,
@@ -305,6 +308,7 @@
     "github_main": null,
     "live": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "prs": null,
+    "reason": "unread",
     "state": "unknown"
    },
    "ok": false,
@@ -546,6 +550,7 @@
     "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "live": null,
     "prs": null,
+    "reason": "unread",
     "state": "unknown"
    },
    "ok": false,
@@ -596,6 +601,7 @@
     "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "live": null,
     "prs": null,
+    "reason": "unread",
     "state": "unknown"
    },
    "ok": false,
@@ -725,6 +731,7 @@
     "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "live": null,
     "prs": null,
+    "reason": "unread",
     "state": "unknown"
    },
    "ok": false,
@@ -878,6 +885,7 @@
     "github_main": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "live": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "prs": null,
+    "reason": "log_failed",
     "state": "unknown"
    },
    "ok": true,
@@ -933,6 +941,7 @@
     "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "live": "cccccccccccccccccccccccccccccccccccccccc",
     "prs": null,
+    "reason": "log_failed",
     "state": "unknown"
    },
    "ok": true,
@@ -1307,6 +1316,7 @@
     "github_main": null,
     "live": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "prs": null,
+    "reason": "unread",
     "state": "unknown"
    },
    "ok": false,
@@ -1531,6 +1541,7 @@
     "github_main": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "live": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "prs": null,
+    "reason": "log_failed",
     "state": "unknown"
    },
    "ok": true,
@@ -1684,6 +1695,7 @@
     "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "live": null,
     "prs": null,
+    "reason": "unread",
     "state": "unknown"
    },
    "ok": false,
@@ -1731,6 +1743,7 @@
     "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "live": null,
     "prs": null,
+    "reason": "unread",
     "state": "unknown"
    },
    "ok": false,
@@ -2018,6 +2031,7 @@
      "github_main": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
      "live": "cccccccccc",
      "prs": null,
+     "reason": "release_not_local",
      "state": "unknown"
     },
     "ok": true,
