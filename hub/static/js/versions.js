@@ -62,15 +62,19 @@ export function versionRows(records = [], now = Date.now() / 1000) {
       // Anything other than a clean, live deploy says what happened, in the record's own words. Unknown against GitHub
       // main says why first, then the hub's last good check of it.
       note: quiet ? "" : standing ? [reasonOf(r.headline), lastCheck(d, now)].filter(Boolean).join(". ")
-        : [r.headline, last.result !== "deployed" ? r.cause : ""].filter(Boolean).join(". "),
+        : [r.state === "behind" ? withoutSha(r.headline) : r.headline, last.result !== "deployed" ? r.cause : ""].filter(Boolean).join(". "),
     };
   });
 }
 
-// The record's reason, without the commit the row's line already shows: "aaaaaaa is running; whether it is GitHub
-// main's latest isn't known: couldn't fetch GitHub main" is "Couldn't fetch GitHub main".
+// A headline without the running commit the row's line already shows: "aaaaaaa is running; 3 commits behind …" is
+// "3 commits behind …", and A21's "aaaaaaa is live; bbbbbbb is not deployed" is "bbbbbbb is not deployed".
+const withoutSha = (headline) => String(headline || "").replace(/^[0-9a-f]{7,40} is (running|live); /, "");
+
+// The record's reason, without that commit: "aaaaaaa is running; whether it is GitHub main's latest isn't known:
+// couldn't fetch GitHub main" is "Couldn't fetch GitHub main".
 function reasonOf(headline) {
-  const said = String(headline || "").replace(/^[0-9a-f]{7,40} is running; /, "");
+  const said = withoutSha(headline);
   const why = said.match(/isn't known: (.+)$/)?.[1] || said;
   return why ? why[0].toUpperCase() + why.slice(1) : "";
 }
