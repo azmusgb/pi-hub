@@ -7,6 +7,7 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -18,7 +19,8 @@ spec = importlib.util.spec_from_loader("pi_hub_evidence", loader)
 ev = importlib.util.module_from_spec(spec)
 loader.exec_module(ev)
 
-pytestmark = pytest.mark.skipif(not shutil.which("ssh-keygen"), reason="needs ssh-keygen")
+if not shutil.which("ssh-keygen"):
+    pytest.skip("needs ssh-keygen", allow_module_level=True)
 NOW = 1_800_000_000.0
 ISO = lambda t: __import__("datetime").datetime.fromtimestamp(t, __import__("datetime").timezone.utc).isoformat()
 DEPS = {"fastapi": "0.115.11", "starlette": "0.46.1", "uvicorn": "0.32.0", "pydantic": "2.10.6", "httpx": "0.28.1",
@@ -94,13 +96,9 @@ def build(e, edit=None, runner="mac-test", key=None, commit=None, clean=True, ga
 
 
 def check(e, commit=None, live=None, evidence=None, sig=None, installed=None, now=NOW, policy=None):
-    class A:
-        pass
-    a = A()
-    a.gitdir, a.commit, a.policy = e.bare, commit or e.commit, str(policy or e.policy)
-    a.evidence = str(evidence or e.out / "evidence.json")
-    a.sig = str(sig or e.out / "evidence.json.sig")
-    a.signers, a.live_commit = str(e.signers), live or e.live
+    a = SimpleNamespace(gitdir=e.bare, commit=commit or e.commit, policy=str(policy or e.policy),
+                        evidence=str(evidence or e.out / "evidence.json"), sig=str(sig or e.out / "evidence.json.sig"),
+                        signers=str(e.signers), live_commit=live or e.live)
     return ev.verify(a, now=now, installed=DEPS if installed is None else installed)
 
 
