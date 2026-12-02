@@ -1,6 +1,6 @@
 # Platform product architecture: one product from the approved designs (design)
 
-Date: 2026-11-01 · Status: decisions D1-D9 approved by the owner on 1 Nov 2026, amended by A1 to A42 (A24, a draft, is not in that list); see `## Amendments`.
+Date: 2026-11-01 · Status: decisions D1-D9 approved by the owner on 1 Nov 2026, amended by A1 to A42 (A43 proposed; A24, a draft, is not in that list); see `## Amendments`.
 C1 (Backblaze B2) and D2's service (Healthchecks.io) approved the same day.
 **Baseline**: the authoritative platform architecture; implementation PRs follow it, and changes to it are
 amendments. Documentation only; no code, config or deploy changes.
@@ -1240,3 +1240,18 @@ Changes to this baseline after it was frozen. Each one is reviewed on its own an
   `page`; the reader, budgets and findings rules are unchanged. A dry run measures the gain before the rest is built;
   no silent backfill. D1-D7 as recommended. Proposed 30 Nov 2026; approved when merged. Amends A31 (D3 and its "Not
   decided here").
+- **A43. Claims, leases and the D2 merge authorization, reopened** (`2026-12-02-amendment-a43-claims-and-authorizations.md`):
+  claims on scope atoms (objective, task, PR, branch, path, release target, shared contract) in A35's ledger.
+  Acquisition is atomic, leases are configurable and observable, a stale claim is taken over only after Pi Hub verifies
+  GitHub's current heads and records a reason, and requests are idempotent. Claims and fences are mistake guards that no
+  merge or security gate depends on; the boundaries are named, and a credential is called one only after a test shows a
+  session can't use it without presence (WebAuthn per tap, a security-key Pi admin route, sudo mode). Reopens A35 D11,
+  approved in direction on 2 Dec: the owner's tap is the merge instruction for one PR, base, head SHA and policy
+  version (two hours by default), and a Pi Hub merge executor, staged from shadow mode, merges at the exact SHA as the
+  only bypass actor of the ruleset after checking expiry, pinned checks, protected paths and freshness under a lock.
+  Workflow, deploy, gate, policy and authorization changes need a scoped owner tap. Trusted CI for pi-hub and LocalAI is
+  GitHub Actions (reverses the rule that it doesn't run for LocalAI, needing the owner's yes). **Changes baseline §10:**
+  a Pi release needs GitHub to show the commit is an ancestor of `main` (else the owner's emergency file), merges stop
+  while Pi Hub is down (the owner's override is documented), and LocalAI can't ship while Pi Hub is down; three rows
+  are added and a fail-closed versus controlled-recovery table covers every consequential operation. Proposed 2 Dec
+  2026; approved when merged. Amends A35 (§6.1, §7.4, §9.4, §11, D11) and baseline §10.
