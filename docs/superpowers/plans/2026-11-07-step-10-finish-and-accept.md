@@ -1,6 +1,6 @@
 # Step 10 Atlas on release records: finish and accept — Plan
 
-Date: 2026-11-07 · Status: **proposed** · Covers: baseline §11 step 10, §6.4; LocalAI's Atlas plan and redesign spec.
+Date: 2026-11-07 · Status: **approved** (plan merged 7 Nov 2026, pi-hub #171) · Covers: baseline §11 step 10, §6.4; LocalAI's Atlas plan and redesign spec.
 
 **Goal:** the owner opens Assistant › System › Advanced › Architecture and confirms, by looking, that it does what was
 approved. Every core repository has a map at the commit that is live. A release becomes a snapshot without anyone pressing a

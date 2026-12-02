@@ -1,6 +1,6 @@
 # Step 13, One site: the shared values and the check. Both apps read one `tokens.css`, and a check stops new literals — Plan
 
-Date: 2026-11-12 · Status: **proposed** · Covers: baseline §11 step 13, amendment A22 brief 3
+Date: 2026-11-12 · Status: **approved** (plan merged 12 Nov 2026, pi-hub #240) · Covers: baseline §11 step 13, amendment A22 brief 3
 (`docs/superpowers/specs/2026-11-11-amendment-a22-one-site.md`, merged in #230 as 15d858d).
 
 **Goal:** every colour, size, space, radius, shadow, duration and layer in Pi Hub and the Assistant comes from the

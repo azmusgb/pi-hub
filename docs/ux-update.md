@@ -1,6 +1,6 @@
 # Household usability updates
 
-See [current status](status.md) for deployment and acceptance checks. The validation notes below are dated records.
+See the release records (System > Versions) and [operations](operations.md) for deployment and acceptance checks. The validation notes below are dated records.
 
 ## 21 October 2026
 

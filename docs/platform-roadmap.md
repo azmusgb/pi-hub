@@ -12,7 +12,7 @@ It carries no build status, because status goes stale in a day. For that, read:
 - [operations.md](operations.md) for recorded acceptances;
 - `docs/superpowers/plans/` for the plan of each step in flight.
 
-[roadmap.md](roadmap.md) is the 20 October plan for Pi Hub alone and its delivery history. It is kept as history.
+[roadmap.md](archive/roadmap.md) is the 20 October plan for Pi Hub alone and its delivery history. It is kept as history.
 
 ## The goal
 
@@ -48,7 +48,7 @@ not of the work.
 
 | Stage | The gap it answers | Where it is defined |
 |---|---|---|
-| 0. A hub for the house | Nothing showed the house in one place | [roadmap.md](roadmap.md): show it, then fix it, then run it |
+| 0. A hub for the house | Nothing showed the house in one place | [roadmap.md](archive/roadmap.md): show it, then fix it, then run it |
 | 1. One front door | Four systems, each with its own truth, alerts and names | Baseline; migration steps 1 to 10; A1 to A5 |
 | 2. One site | One front door, but two menus, two looks, two sign-ins | A6, A7, A10, A14, A22; steps 11 to 16 |
 | 3. One product | The sites look like one, but a print is drawn five ways and actions report differently | A25; steps 17 to 21 |

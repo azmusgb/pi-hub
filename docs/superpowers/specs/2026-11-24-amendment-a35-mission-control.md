@@ -1,6 +1,6 @@
 # Amendment A35: Mission Control — initiatives, decisions and evidence in Pi Hub; Agent World draws them
 
-Date: 2026-11-24 · Status: **proposed** (this PR; approval is its merge; D1-D10 answered as recommended, 24 Nov) · Amends:
+Date: 2026-11-24 · Status: **approved** (merged 24 Nov 2026, pi-hub #319; D1-D10 answered as recommended, 24 Nov) · Amends:
 - **A34 D4** (Agent World stays framed, tier 3) and A34's page-table row "agents (Agent World), Main Street": the
   initiative views become Pi Hub tier-1 pages. Agent World's spatial renderer stays framed in Local AI. From M5 it
   draws initiative state that Local AI's server reads from Pi Hub. It is never a source of that state.

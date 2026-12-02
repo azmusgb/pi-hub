@@ -2,19 +2,19 @@
 
 A household dashboard and self-service app for the Raspberry Pi: movies, smart-home controls, lists, document printing, workshop status, weather, alerts and guided recovery.
 
-The app uses FastAPI, SQLite and browser JavaScript modules, with no frontend build step. On the Pi it runs at `http://pi.local`; privileged actions go through a separate helper with a fixed action list.
+The app uses FastAPI, SQLite and browser JavaScript modules, with no frontend build step. On the Pi it runs at `https://hub.rahe-home.duckdns.org`; privileged actions go through a separate helper with a fixed action list.
 
 ## Documentation
 
-- [Current status and remaining checks](docs/status.md)
+- [Platform baseline: design and sequence](docs/superpowers/specs/2026-11-01-platform-product-architecture-design.md)
 - [Deployment, verification and rollback](docs/operations.md)
 - [Household interface changes](docs/ux-update.md)
-- [Movie nights, Workshop projects and automation previews](docs/household-features.md)
+- [Movie nights, Workshop spools and projects, and automation previews](docs/household-features.md)
 - [Workshop camera setup](docs/camera.md)
 - [Home platform: goal and evolution](docs/platform-roadmap.md)
-- [Original plan](docs/plan.md) and [roadmap history](docs/roadmap.md)
+- [Original plan](docs/archive/plan.md), [roadmap history](docs/archive/roadmap.md) and [status checklist (last updated 2 Nov 2026)](docs/archive/status.md)
 
-The status checklist is the current source of truth. Historical delivery notes describe checks made at the time, rather than proving the equipment's present state.
+The baseline is the source for design and sequence. What is live is recorded in the release records (System > Versions), and how things run is in [operations](docs/operations.md). The archived plan, roadmap and status files and the historical delivery notes describe checks made at the time, rather than proving the equipment's present state.
 
 ## Local development
 
@@ -58,7 +58,7 @@ After restarting Plex/Homebridge or remounting movie storage, Help checks the af
 ## More to do together
 
 - **Movies:** make a shared Movie night shortlist, filter unwatched suggestions by time and rating, nominate a film from library search, vote, and choose tonight's pick.
-- **Workshop:** keep a project board with model files, notes, spool estimates and filament warnings alongside live printer status.
+- **Workshop:** see spools and projects from Bambuddy, with filament warnings, alongside live printer status.
 - **Automations:** preview a rule without running it, then inspect durable outcomes from real household events.
 
 See the [household feature guide](docs/household-features.md) for permissions, limits and backup behaviour.

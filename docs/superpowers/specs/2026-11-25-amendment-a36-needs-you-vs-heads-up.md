@@ -1,6 +1,6 @@
 # Amendment A36: Needs you lists only what the owner can act on; conditions that clear themselves are Heads up
 
-Date: 2026-11-25 · Status: **proposed** (approved when the owner merges this PR) · Amends: one-needs-you (N2 item shape,
+Date: 2026-11-25 · Status: **approved** (merged 25 Nov 2026, pi-hub #341) · Amends: one-needs-you (N2 item shape,
 the `count`), baseline section 6 (Needs you is built from records) · Builds on: A7 (one page), A21 (forwarded
 notices), A25 (every action reports the same way), A33 (decisions are their own group and stay out of the count).
 

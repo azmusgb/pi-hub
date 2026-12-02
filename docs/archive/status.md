@@ -1,12 +1,14 @@
 # Pi Hub status — 24 October 2026
 
+Archived. This file stopped being updated on 2 November 2026 and is no longer a checklist. For what is live, read the release records (System > Versions) and [operations](../operations.md); for design and sequence, the [baseline](../superpowers/specs/2026-11-01-platform-product-architecture-design.md).
+
 ## Amendment A3: print-lab publishes; step 5 can start — 2 November 2026
 
 A3 (option 1, #57) added a seventh target. `release:print-lab` is live `ae2e82f`, reported by `lab pull` when its
 checkout changes (print-lab #15), queued through mac-watch's outbox (LocalAI #463, live `87fd719`), accepted by Pi Hub
 (#58, live `fe0a958`). Only uncommitted code counts as "+ local changes"; the lab's project data doesn't. A2's gate for
 step 5 is met: step 2 accepted (#44) and every sender publishes. Step 5's plan:
-[2026-11-02-step-5-pushes-onto-pi-hub.md](superpowers/plans/2026-11-02-step-5-pushes-onto-pi-hub.md).
+[2026-11-02-step-5-pushes-onto-pi-hub.md](../superpowers/plans/2026-11-02-step-5-pushes-onto-pi-hub.md).
 
 ## Platform step 3: every target publishes — 2 November 2026
 
@@ -25,15 +27,15 @@ deploy. Step 4 has started: Local AI's Running now links to Versions (LocalAI #4
 `/var/lib/pi-hub-releases/inbox`; the other five targets read "Not publishing yet" until their PRs (3.3-3.6). Checked
 on the Pi after `eea7f07`: `/api/records` lists all six release records, each `unknown`/`info`, because the release that
 installed the new runner was run by the old one. The release of this entry is the first one the new runner reports.
-See [operations](operations.md#release-records-platform-step-3-since-2-november-2026).
+See [operations](../operations.md#release-records-platform-step-3-since-2-november-2026).
 
 ## Display on Pi Hub, step 1 — built, not yet in use
 
-Pi Hub now serves the workshop display's household feed, pairing and banners, with a "Workshop display" pairing card on System and key and CA setup in `deploy/install.sh`. Not released, not paired, and Local AI does not yet have `LOCALAI_HUB_KEY_SHA256`; nothing was checked live. Steps and rollback: [operations](operations.md).
+Pi Hub now serves the workshop display's household feed, pairing and banners, with a "Workshop display" pairing card on System and key and CA setup in `deploy/install.sh`. Not released, not paired, and Local AI does not yet have `LOCALAI_HUB_KEY_SHA256`; nothing was checked live. Steps and rollback: [operations](../operations.md).
 
 ## One home, step 6: lock — 31 October 2026
 
-Live release `82fa0bd` (step 6 merged as `759bde2`, plus the allow-list fix). The Pi's tools answer only through the gate; plain `http://10.0.0.80` keeps only the machine paths; Bambuddy's `:8000` takes an allow-list; Paperless on the PC answers only the Pi. See [operations](operations.md) for what stays open, why, and the undo commands.
+Live release `82fa0bd` (step 6 merged as `759bde2`, plus the allow-list fix). The Pi's tools answer only through the gate; plain `http://10.0.0.80` keeps only the machine paths; Bambuddy's `:8000` takes an allow-list; Paperless on the PC answers only the Pi. See [operations](../operations.md) for what stays open, why, and the undo commands.
 
 Checked on 31 October: `lock-check.sh locked` all ok except Paperless from the Mac (answered over Tailscale; known gap, see operations); `gate-check.sh` all ok; the browser structure check passed all 28 views; the Mac and Local AI's container reach Bambuddy (200); `pi-lock.py status` all locked, and the boot-time firewall file matches the release. Found at lock time and fixed: the Mac and the PC reach the Pi through Tailscale, so the allow-list first refused them (Local AI's Materials card and print-lab lost Bambuddy for about 20 minutes). Uptime Kuma's three monitors on closing ports were moved to `127.0.0.1` (database copy kept as `kuma.db.pre-step6-*`). Not done: the iPhone was checked on Tailscale only; devices without Tailscale no longer reach the house tools (by decision, see the spec's open items).
 
@@ -49,7 +51,7 @@ Live Caddy and Pi Hub are active. The existing gate-check passes signed-out refu
 
 The existing public root certificate was exported through SSH for device installation; its SHA-256 fingerprint is `C1:B4:0C:93:3F:4D:F2:5E:F7:04:DE:D4:11:65:AD:31:7B:3D:5C:B4:C9:D0:B4:03:75:B2:E8:77:9D:09:12:45`. Device trust installation and Orbi DNS changes still require completion. Application-level sign-in integration, including Paperless's deferred trusted-user login, remains separate from the working outer gate.
 
-This is the current checklist. See the [README](../README.md) for local checks and the [operations guide](operations.md) for deployment and rollback. [The original plan](plan.md) and [roadmap](roadmap.md) preserve delivery history; neither is a live equipment inventory.
+This was the checklist when it was last updated. See the [README](../../README.md) for local checks and the [operations guide](../operations.md) for deployment and rollback. [The original plan](plan.md) and [roadmap](roadmap.md) preserve delivery history; neither is a live equipment inventory.
 
 ## Built
 
@@ -83,7 +85,7 @@ Checked live on 27 October at 11:09–11:11: the Pi's gate passed 390 tests; `/a
 - Workshop has a four-stage planning board with notes, reference links, downloadable model files, estimates and spool shortage/overcommit warnings. Existing live printer status remains first.
 - Automations have safe previews against recent events, durable run outcomes and a Needs a look filter. Missing telemetry is excluded from event transitions.
 - Backups include a consistent snapshot of both the database and referenced project files. Parallel first-request column initialization is serialized.
-- See the [feature guide](household-features.md) for exact behaviour, permissions and limits. These additions are deployed in application release `2be5dcc9eb`, including search-to-shortlist nomination and offline shell v64.
+- See the [feature guide](../household-features.md) for exact behaviour, permissions and limits. These additions are deployed in application release `2be5dcc9eb`, including search-to-shortlist nomination and offline shell v64.
 
 ## 23 October additions
 
@@ -150,7 +152,7 @@ These were reviewed from two nOvaxtech "self-hosted app spotlight" carousels (AI
 
 | Rank | Idea | Status | Value | Where | Review |
 |---|---|---|---|---|---|
-| 1 | **Paperless-ngx** (documents, OCR, search) | Done 24 Oct | High | PC, `http://10.0.0.81:8010` | Fills a real gap. Nightly export at 03:15, pulled to the Pi at 04:00 (14 daily snapshots), with a self-check line and a two-days-stale alert. See [operations](operations.md#paperless-and-scanning). |
+| 1 | **Paperless-ngx** (documents, OCR, search) | Done 24 Oct | High | PC, `http://10.0.0.81:8010` | Fills a real gap. Nightly export at 03:15, pulled to the Pi at 04:00 (14 daily snapshots), with a self-check line and a two-days-stale alert. See [operations](../operations.md#paperless-and-scanning). |
 | 2 | **Scan to Paperless** (scanservjs) | Done 24 Oct | High | Pi, `:8095`, App Suite → Scan | One tap from the HP (feeder or glass) or the Epson to Paperless. Every PDF is uploaded and the Pi's copy is deleted. Not yet tested end to end with a real document from the page. |
 | 3 | **Immich** (photo library) | Waiting on you | High | PC (its machine learning is too heavy for the Pi) | The best replacement for iCloud/Google Photos. Needs a second drive in the PC and a UPS first: C: is the PC's only disk, and its power keeps getting cut by a problem outside the PC. |
 | 4 | **Audiobookshelf** (audiobooks, podcasts) | Waiting on you | High if you have audiobooks, otherwise None | Pi, next to Plex | Good iPhone app that remembers your place. Plex handles audiobooks badly. Worth it only if there's a collection of audiobook files. |
@@ -175,7 +177,7 @@ These were reviewed from two nOvaxtech "self-hosted app spotlight" carousels (AI
 
 ## Bambuddy holds spools and projects — 24 October
 
-Four places each had their own spool list: the hub's filament shelf, its project board, the Filament Inventory app and print-lab's `filaments.json`. Bambuddy is now the record for spools, projects, the queue and the archive. The hub's shelf and board (both empty) were removed, along with their write routes (`POST /api/filament…`, `/api/projects…`, `/api/prints/{id}/filament`, project files). Workshop reads Bambuddy instead, and `filament_low` now comes from Bambuddy's spools. See [household features](household-features.md#workshop-projects-and-filament-bambuddy-since-24-october-2026).
+Four places each had their own spool list: the hub's filament shelf, its project board, the Filament Inventory app and print-lab's `filaments.json`. Bambuddy is now the record for spools, projects, the queue and the archive. The hub's shelf and board (both empty) were removed, along with their write routes (`POST /api/filament…`, `/api/projects…`, `/api/prints/{id}/filament`, project files). Workshop reads Bambuddy instead, and `filament_low` now comes from Bambuddy's spools. See [household features](../household-features.md#workshop-projects-and-filament-bambuddy-since-24-october-2026).
 
 Still to do: the Workshop display's filament line comes from the Filament Inventory feed, which isn't configured. Point it at Bambuddy through Local AI's display feed, and change Workshop OS's "Filament Inventory is the sole authority" docs. The owner is checking whether the Filament Inventory app holds anything worth importing; if not, it will be retired.
 

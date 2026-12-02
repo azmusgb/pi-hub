@@ -1,6 +1,6 @@
 # Amendment A10: Responsive, not adaptive
 
-Date: 2026-11-05 · Status: **proposed** (owner, 5 Nov 2026: "use Responsive Design not adaptive -- for full site") ·
+Date: 2026-11-05 · Status: **approved** (merged 6 Nov 2026, pi-hub #129; owner, 5 Nov 2026: "use Responsive Design not adaptive -- for full site") ·
 Amends: the platform baseline's page rules as restated in A6 and A7 (layout by named widths), A8 D5 and A9 (Home's size
 table, the phone switch and the TV zoom), and the appliance-ui design contract (`DESIGN.md`: Type, Space and shape,
 Navigation's "Layouts adapt to the width", and "Before a screen is done"), for every Pi Hub page.

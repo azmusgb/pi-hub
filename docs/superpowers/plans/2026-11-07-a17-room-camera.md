@@ -1,6 +1,6 @@
 # A17 Room view: the Pi's camera on Workshop › Printer — Plan
 
-Date: 2026-11-07 · Status: **proposed** · Covers: amendment A17 (`docs/superpowers/specs/2026-11-07-amendment-a17-room-camera.md`,
+Date: 2026-11-07 · Status: **approved** (plan merged 8 Nov 2026, pi-hub #174) · Covers: amendment A17 (`docs/superpowers/specs/2026-11-07-amendment-a17-room-camera.md`,
 merged in #173).
 
 **Goal:** on Workshop › Printer, the owner can switch between the printer's camera and the Room view. When the printer's

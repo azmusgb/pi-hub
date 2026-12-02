@@ -1,6 +1,6 @@
 # Amendment A14: a text size for each device
 
-Date: 2026-11-06 · Status: **proposed** · Amends: the appliance-ui design contract (`DESIGN.md`, Type: "One fluid
+Date: 2026-11-06 · Status: **approved** (merged 6 Nov 2026, pi-hub #149) · Amends: the appliance-ui design contract (`DESIGN.md`, Type: "One fluid
 scale", A10 D1) and Pi Hub's footer (`hub/static/js/main.js`, beside Theme).
 
 ## Why

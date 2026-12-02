@@ -1,6 +1,6 @@
 # A23 Room view controls on the picture: bars on the image, drag to frame, looks as chips, one group at a time — Plan
 
-Date: 2026-11-09 · Status: **proposed** · Covers: amendment A23
+Date: 2026-11-09 · Status: **approved** (plan merged 9 Nov 2026, pi-hub #220) · Covers: amendment A23
 (`docs/superpowers/specs/2026-11-09-amendment-a23-room-view-controls-on-the-picture.md`, merged in #218 as 7390981).
 
 **Goal:** the owner changes the Room view without scrolling. Turn, flip, zoom and framing are done on the picture

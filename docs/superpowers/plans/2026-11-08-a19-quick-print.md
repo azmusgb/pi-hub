@@ -1,7 +1,7 @@
 # A19 Quick Print: an ordinary STL from the phone to the X2D — Plan
 
-Date: 2026-11-08 · Status: **proposed. Merge order is fixed: #183 (A19), then this plan (#184), then P0.** Do not merge
-this plan before A19 merges, and re-check its wording against A19 as merged · Baseline:
+Date: 2026-11-08 · Status: **approved** (plan merged 8 Nov 2026, pi-hub #184; merge order was #183 (A19), then this plan (#184), then P0)
+re-check its wording against A19 as merged · Baseline:
 `2026-11-01-platform-product-architecture-design.md` plus amendment A19 (`2026-11-08-amendment-a19-quick-print.md`,
 #183, **proposed**), which amends A12 D1/D2/D3 and makes one exception to A16 P3/P10 for the Quick Print page.
 

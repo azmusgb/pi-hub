@@ -1,6 +1,6 @@
 # A26, the model before it is sliced — Plan
 
-Date: 2026-11-14 · Status: **proposed** · Covers: `docs/superpowers/specs/2026-11-14-amendment-a26-model-before-slice.md`.
+Date: 2026-11-14 · Status: **approved** (plan merged 14 Nov 2026, pi-hub #263) · Covers: `docs/superpowers/specs/2026-11-14-amendment-a26-model-before-slice.md`.
 
 **Goal:** an uploaded STL can be opened in Quick Print's 3D view before any slice exists.
 

@@ -1,6 +1,6 @@
 # Amendment A41: Home is finished to one standard (rhythm, type, states) and moves only to explain a change
 
-Date: 2026-11-30 · Status: **proposed** (approved when the owner merges this PR; D1-D5 as recommended) · Amends:
+Date: 2026-11-30 · Status: **approved** (merged 30 Nov 2026, pi-hub #395; D1-D5 as recommended) · Amends:
 - **A40** (`2026-11-29-amendment-a40-home-sentence-first.md`): adds the finish standard to its build; A40's layout and
   decisions D1-D7 are unchanged.
 - **A8** D1: the Now sweep stays; this adds the full list of what else may move on Home.

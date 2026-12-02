@@ -1,6 +1,6 @@
 # A10 Responsive, not adaptive: one fluid scale and layouts that flow, site-wide — Plan
 
-Date: 2026-11-05 · Status: **proposed** · Baseline: `2026-11-01-platform-product-architecture-design.md` plus amendment
+Date: 2026-11-05 · Status: **approved** (plan merged 6 Nov 2026, pi-hub #130) · Baseline: `2026-11-01-platform-product-architecture-design.md` plus amendment
 A10 (`2026-11-05-amendment-a10-responsive.md`, #129), which amends the page rules as restated in A6 and A7, A8 D5, A9,
 and the appliance-ui design contract (`DESIGN.md`). Updated 2026-11-06: amendment A11 (the phone's day dial, #135) folds
 into P4, and the owner's iPhone review of every other page adds decisions 12-17 to P5-P9.

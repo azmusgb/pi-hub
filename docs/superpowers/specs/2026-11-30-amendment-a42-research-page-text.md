@@ -1,6 +1,6 @@
 # Amendment A42: research intake may fetch the page a feed entry links to, when the entry has too little text to read
 
-Date: 2026-11-30 · Status: **proposed** (approved when the owner merges this PR; D1-D7 as recommended) · Amends: A31
+Date: 2026-11-30 · Status: **approved** (merged 30 Nov 2026, pi-hub #396; D1-D7 as recommended) · Amends: A31
 (D3's "LocalAI fetches Atom and RSS feeds" and its "Not decided here" item "Page fetching beyond feeds, and with it
 robots.txt handling") · Builds on: baseline 10 (a failed read is never shown as empty), A28 D5 (stored text is data),
 A31 D3 (network rules), A32 D2 and D4 (budgets before any model call), A32 D5 (a later phase starts with an amendment)

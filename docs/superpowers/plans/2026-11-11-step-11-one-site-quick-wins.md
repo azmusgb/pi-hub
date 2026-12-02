@@ -1,6 +1,6 @@
 # Step 11, One site: quick wins. Every page is headed by its own name, and the leftover names go — Plan
 
-Date: 2026-11-11 · Status: **proposed** · Covers: baseline §11 step 11, amendment A22 brief 1
+Date: 2026-11-11 · Status: **approved** (plan merged 12 Nov 2026, pi-hub #231) · Covers: baseline §11 step 11, amendment A22 brief 1
 (`docs/superpowers/specs/2026-11-11-amendment-a22-one-site.md`, merged in #230 as 15d858d).
 
 **Goal:** a page says its own name at the top (Printer, not Workshop), each thing has one name wherever the owner
