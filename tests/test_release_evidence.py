@@ -304,8 +304,12 @@ def test_the_cli_defaults_to_root_owned_trust_files(env, capsys):
                     "--sig", str(env.out / "evidence.json.sig"), "--signers", str(env.signers), "--policy", str(env.policy),
                     "--live-commit", env.live])
     out = json.loads(capsys.readouterr().out)
-    assert code == (0 if os.getuid() == 0 else 1)
-    assert os.getuid() == 0 or "trusted user" in out["reasons"][0]
+    # The release runs these tests as root on the Pi: root-owned trust files must pass the default check. Whether the rest of
+    # the evidence is accepted depends on the host's clock and packages (NOW and DEPS are fixtures), so only the trust reason counts.
+    if os.getuid() == 0:
+        assert not any("trusted user" in r for r in out["reasons"])
+    else:
+        assert code == 1 and "trusted user" in out["reasons"][0]
 
 
 def test_counts_come_from_the_logs_and_a_run_with_no_summary_counts_zero(tmp_path, capsys):
