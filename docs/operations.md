@@ -134,6 +134,7 @@ when it finishes. Probes only check it. Targets: `pi-hub`, `localai`, `firmware`
   | `observed_at` | When the target last said it runs `deployed_sha` (the report's own `at`) | a `deployed` report, or one with `running`; never a `failed` one without it |
   | `reported_at` | When the hub received the last report | every report applied |
   | `upstream_sha`, `upstream_checked_at` | GitHub main and when it was fetched (`main.github_main`, `main.fetched_at`), as the reporter says | a `main` of `current` or `behind` with a `fetched_at` no older than the kept one. An `unknown` one, one without `fetched_at`, or an older one leaves the last good values: they never go back, and `upstream_sha` is never set without its time |
+  | `upstream_behind` | How many commits GitHub main had after the running one at `upstream_checked_at` (0 when current) | with `upstream_sha`; cleared (null) when another commit starts running, since the count was about the old one |
   | `verified_at` | When a live check last confirmed the release's behaviour | nothing yet: always null (unknown). A probe's commit match is `verified.at`, not this |
   | `drift_state`, `drift_reason` | `current`, `behind`, `unknown` or `drift` against the upstream (`main`, else `head`), and why when unknown or drift: `not_reported`, `no_upstream`, `main`'s reason (`fetch_failed`, `invalid_main`, `other_commit`, ...), `dirty`, `drifted`, `ahead` | every build of the record |
 

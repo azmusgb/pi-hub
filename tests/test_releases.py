@@ -784,3 +784,26 @@ def test_a_main_without_fetched_at_leaves_upstream_alone(state, github_main, beh
 def test_any_target_may_send_main(target, mechanism):
     r = put(target=target, mechanism=mechanism, main=main("behind", github_main=B, behind=BEHIND), head=B)
     assert (r["state"], r["detail"]["main"]["state"], fields(r)["upstream_sha"]) == ("behind", "behind", B)
+
+
+# ---- the last good check's behind count, for Versions' "Last checked …" (one source: the hub's upstream_*) ----
+
+def test_the_last_good_check_keeps_its_behind_count_through_an_unknown_one():
+    lab(main=main("behind", github_main=B, behind=BEHIND), head=B)
+    assert records.get("release:print-lab")["detail"]["upstream_behind"] == 3
+    r = lab(main=main("unknown", github_main=C, live=A, behind={"commits": 99, "prs": [], "prs_more": 0},
+                      reason="fetch_failed"), at=T + 900, now=T + 910)
+    assert (r["detail"]["upstream_sha"], r["detail"]["upstream_behind"]) == (B, 3), "never the unknown main's numbers"
+    assert lab(main=main(fetched_at=T + 950), at=T + 960, now=T + 970)["detail"]["upstream_behind"] == 0
+
+
+def test_a_new_commit_forgets_the_behind_count_of_the_old_one():
+    lab(main=main("behind", github_main=B, behind=BEHIND), head=B)
+    r = lab(commit=C, main=main("unknown", github_main=None, live=C, fetched_at=None, reason="fetch_failed"),
+            at=T + 900, now=T + 910)
+    assert (r["detail"]["upstream_sha"], r["detail"]["upstream_behind"]) == (B, None), \
+        "the count was about the commit that ran then"
+
+
+def test_a_record_with_no_check_has_no_behind_count():
+    assert put()["detail"]["upstream_behind"] is None

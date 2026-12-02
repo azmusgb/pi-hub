@@ -324,7 +324,7 @@ def _build(target, detail, prev, now, source):
     detail["drift_state"], detail["drift_reason"] = _drift(target, state, detail)
     detail["deployed_sha"] = running
     detail.setdefault("verified_at", None)
-    for key in ("deployed_at", "observed_at", "reported_at", "upstream_sha", "upstream_checked_at"):
+    for key in ("deployed_at", "observed_at", "reported_at", "upstream_sha", "upstream_checked_at", "upstream_behind"):
         detail.setdefault(key, None)
     severity = "attention" if last.get("result") in ("failed", "rolled-back") else SEVERITY[state]
     cause = last.get("message") or ""
@@ -378,6 +378,7 @@ def _upstream(detail, main):
     if detail.get("upstream_checked_at") is not None and at < detail["upstream_checked_at"]:
         return
     detail["upstream_sha"], detail["upstream_checked_at"] = main["github_main"], at
+    detail["upstream_behind"] = main["behind"]["commits"]  # commits after the running one, by that check
 
 
 def _main_for(report, running):
@@ -406,6 +407,8 @@ def put(target, report, now):
         if dropped:
             print(f"releases: {target}: the report's main was dropped: {dropped}", file=sys.stderr)
         running = detail.get("commit")
+        if running and not _same(running, after):
+            detail["upstream_behind"] = None  # how far behind was about the commit that ran then
         if report["result"] == "deployed":
             if running and not _same(running, report["commit"]):
                 detail["previous"] = running
