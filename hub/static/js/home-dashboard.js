@@ -219,12 +219,15 @@ export function renderDashboard(state, src, onReload) {
   const headsOpen = !!hd.needs.querySelector(".hd-heads-up")?.open;  // a refresh keeps Heads up as the owner left it
   const headsSummary = `${headsUp.length} heads up: ${headsUp.slice(0, HEADS_NAMED).map((p) => conditionTitle(p, src.records)).join(", ")}${headsUp.length > HEADS_NAMED ? "…" : ""}`;
   const headsBefore = hd.needs.querySelector(".hd-heads-up > summary")?.textContent;
+  // The kit draws each row's Details closed: a row the owner opened stays open when the list is drawn again.
+  const openRows = new Set([...hd.needs.querySelectorAll(".ui-need[data-key]")].filter((li) => li.querySelector(".ui-need__details")?.open).map((li) => li.dataset.key));
   const worded = (list) => list.map((p) => ({ ...p, title: needTitle(p, src.records) }));
   hd.needs.replaceChildren(...[
     asks?.length ? renderProblems(worded(asks), onReload, { clearing: true }) : null,
     note,
     headsUp.length ? h("details", { class: "hd-heads-up", open: headsOpen || null }, h("summary", { class: "hd-summary" }, headsSummary), renderProblems(worded(headsUp), onReload)) : null,
   ].filter(Boolean));
+  for (const li of hd.needs.querySelectorAll(".ui-need[data-key]")) if (openRows.has(li.dataset.key)) li.querySelector(".ui-need__details")?.setAttribute("open", "");
   showNeeds(hd);
   const headsNow = hd.needs.querySelector(".hd-heads-up > summary");
   if (headsBefore && headsNow && headsBefore !== headsNow.textContent) tint(headsNow);  // what the Heads up line says changed (A41 D2)
