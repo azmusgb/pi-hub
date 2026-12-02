@@ -209,7 +209,7 @@ def summarise(r: dict) -> dict:
     # Test files are counted apart: pytest fixtures look like unused or redefined names to ruff and vulture.
     prod_ruff = Counter(i["rule"] for i in r["ruff"] if not is_test(i["file"]))
     prod_dead = [v for v in r["vulture"] if not is_test(v["file"])]
-    return {
+    s = {
         "py_unused_imports": prod_ruff.get("F401", 0),
         "py_redefined": prod_ruff.get("F811", 0),
         "py_unused_variables": prod_ruff.get("F841", 0),
@@ -223,10 +223,13 @@ def summarise(r: dict) -> dict:
         "big_files": sum(1 for s in r["sizes"] if s["lines"] >= BIG_FILE_LINES),
         # Extra copies only: a pair of identical files counts 1.
         "dup_files": sum(len(g) - 1 for g in r["dup_files"]),
-        "js_unused_files": None if "error" in knip else len(knip.get("files", [])),
-        "js_unused_exports": None if "error" in knip else len(knip.get("exports", [])),
-        "js_unused_deps": None if "error" in knip else len(knip.get("dependencies", [])) + len(knip.get("devDependencies", [])),
     }
+    # knip not run (no package.json) means no JS counts at all, not zeros; knip failing means unknown (None).
+    if "skipped" not in knip:
+        s["js_unused_files"] = None if "error" in knip else len(knip.get("files", []))
+        s["js_unused_exports"] = None if "error" in knip else len(knip.get("exports", []))
+        s["js_unused_deps"] = None if "error" in knip else len(knip.get("dependencies", [])) + len(knip.get("devDependencies", []))
+    return s
 
 
 def write_md(r: dict, path: Path, delta: dict | None) -> None:
@@ -304,6 +307,8 @@ def main() -> None:
             die(f"cannot read baseline {a.baseline}: {e}")
         delta = {k: {"baseline": base[k], "change": None if v is None or base[k] is None else v - base[k]}
                  for k, v in r["summary"].items() if k in base}
+        # A count the baseline has but this run didn't measure (e.g. knip stopped running) is unknown, not dropped.
+        delta.update({k: {"baseline": base[k], "change": None} for k in base if k not in r["summary"]})
         worse = [k for k, d in delta.items() if d["change"] is not None and d["change"] > 0]
         unknown = [k for k, d in delta.items() if d["change"] is None]
         r["delta"] = delta
@@ -321,7 +326,7 @@ def main() -> None:
     if worse and delta:
         print("rose above baseline: " + ", ".join(f"{k} {delta[k]['change']:+d}" for k in worse))
     if unknown:
-        print("unknown against baseline (a tool failed): " + ", ".join(unknown))
+        print("unknown against baseline (a tool failed or did not run): " + ", ".join(unknown))
     if worse:
         sys.exit(1)
     if unknown:
