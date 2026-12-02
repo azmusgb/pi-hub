@@ -108,7 +108,9 @@ function refocus(hd, spot) {
 // scroll back by what they grew is made that much taller than the window (the shell's own minimum height would swallow
 // room added inside Home). Leaving the ruler (a mouse or focus going, or a press elsewhere: a tap that doesn't focus) gives
 // the words their own height back (A41 D1: no gap of empty lines) and scrolls by what that moved the reader's mark: the
-// control focus went to, what was pressed, what the mouse went to (else what is under it), else the ruler. The page keeps
+// control focus went to, what was pressed, what the mouse reached, else (out of the window, focus gone) the ruler. A mouse leaving into a box that holds the
+// ruler (Home's own, the body: the gap between sections, which a stepped move crosses) lets nothing go until it reaches
+// something else; that box starts above the words, and holding it, or the ruler, moved what the pointer was going to. The page keeps
 // its window's height through the shrink, so at its end the browser doesn't clamp the scroll and move that mark. Where the
 // page can't scroll up that far the words keep their room. After, the page's room is trimmed to its window. Both go whole when the window's width changes
 // (a turned tablet: px measured for the old width) or Home is left. A height-only resize is a phone's toolbar.
@@ -120,9 +122,10 @@ function keepRoom(hd, change) {
   if (grew > 0 && window.scrollY + grew > page.scrollHeight - page.clientHeight) page.style.minHeight = `${page.clientHeight + window.scrollY + grew}px`;
 }
 const letGo = (hd) => { hd.detail.style.minHeight = ""; document.documentElement.style.minHeight = ""; };
+const aside = (hd, el) => !!el?.getBoundingClientRect && el.isConnected && !hd.plot.contains(el) && !el.contains(hd.plot);  // beside the ruler, not around it
 function leaveRuler(hd, to) {
   const held = hd.detail.style.minHeight, page = document.documentElement;
-  const mark = to?.getBoundingClientRect && to !== document.body && to !== page && to.isConnected && !hd.plot.contains(to) ? to : hd.plot;
+  const mark = aside(hd, to) ? to : hd.plot;
   if (held) {
     page.style.minHeight = `${window.scrollY + page.clientHeight}px`;
     const top = mark.getBoundingClientRect().top;
@@ -136,18 +139,25 @@ function leaveRuler(hd, to) {
 }
 function letRoomGo(hd) {
   let mouseIn = false, width = window.innerWidth;
+  const reached = (e) => {
+    if (aside(hd, e.target)) { document.removeEventListener("pointerover", reached); leaveRuler(hd, e.target); }
+    else if (hd.plot.contains(e.target)) document.removeEventListener("pointerover", reached);  // back in the ruler
+  };
   hd.plot.addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch") mouseIn = true; });
   hd.plot.addEventListener("pointerleave", (e) => {
     if (e.pointerType === "touch") return;
     mouseIn = false;
-    if (!hd.plot.contains(document.activeElement)) leaveRuler(hd, e.relatedTarget || document.elementFromPoint?.(e.clientX, e.clientY));
+    if (hd.plot.contains(document.activeElement)) return;
+    const to = e.relatedTarget || document.elementFromPoint?.(e.clientX, e.clientY);
+    if (!to || aside(hd, to)) leaveRuler(hd, to);  // nothing: out of the window, the ruler is held
+    else document.addEventListener("pointerover", reached, { passive: true });  // in the gap: wait for what it reaches
   });
   hd.plot.addEventListener("focusout", (e) => { if (!mouseIn && !hd.plot.contains(e.relatedTarget)) leaveRuler(hd, e.relatedTarget); });
   const pressed = (e) => { if (!hd.plot.contains(e.target)) leaveRuler(hd, e.target); };
   const resized = () => { if (window.innerWidth !== width) { width = window.innerWidth; letGo(hd); } };
   document.addEventListener("pointerdown", pressed, { passive: true });
   window.addEventListener?.("resize", resized, { passive: true });
-  hd.unwatch = () => { document.removeEventListener("pointerdown", pressed); window.removeEventListener?.("resize", resized); };
+  hd.unwatch = () => { for (const [t, fn] of [["pointerdown", pressed], ["pointerover", reached]]) document.removeEventListener(t, fn); window.removeEventListener?.("resize", resized); };
 }
 
 // Today (A40 D3). `today` null is /api/today not answering: its source's words in place of the ruler. A day that is read
