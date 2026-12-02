@@ -424,14 +424,15 @@ async def test_releases_carry_the_named_times_and_drift_state():
     fx = _fixtures_with_lab(LAB_MAIN)
     lab = fx["/api/records"]["records"][-1]
     lab["detail"] = {**lab["detail"], "deployed_sha": "a" * 40, "observed_at": NOW - 60, "reported_at": NOW - 55,
-                     "upstream_sha": "b" * 40, "upstream_checked_at": NOW - 900, "verified_at": None,
-                     "drift_state": "unknown", "drift_reason": "fetch_failed"}
+                     "upstream_sha": "b" * 40, "upstream_checked_at": NOW - 900, "upstream_behind": 4,
+                     "verified_at": None, "drift_state": "unknown", "drift_reason": "fetch_failed"}
     d = await data(build_server(serve(fx)), "releases")
     r = next(x for x in d["releases"] if x["target"] == "print-lab")
     assert {k: r[k] for k in ("deployed_sha", "deployed_at", "observed_at", "reported_at", "upstream_sha",
-                              "upstream_checked_at", "verified_at", "drift_state", "drift_reason")} == {
+                              "upstream_checked_at", "upstream_behind", "verified_at", "drift_state",
+                              "drift_reason")} == {
         "deployed_sha": "a" * 40, "deployed_at": hub.iso(NOW - 3600), "observed_at": hub.iso(NOW - 60),
         "reported_at": hub.iso(NOW - 55), "upstream_sha": "b" * 40, "upstream_checked_at": hub.iso(NOW - 900),
-        "verified_at": None, "drift_state": "unknown", "drift_reason": "fetch_failed"}
+        "upstream_behind": 4, "verified_at": None, "drift_state": "unknown", "drift_reason": "fetch_failed"}
     assert r["commit"] == "a" * 40 and r["main"]["state"] == "unknown", "the old names stay"
     assert "drift_state" not in d["releases"][0], "a record from a hub without them reads as before"
