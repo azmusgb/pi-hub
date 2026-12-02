@@ -3,6 +3,7 @@
     PYTHONPATH=/home/bjrmc/octoeverywhere /home/bjrmc/octoeverywhere-env/bin/python3 test_override.py [patched-file]
 It loads the patched file next to the installed connector without touching the installed copy."""
 import http.server
+import importlib
 import json
 import logging
 import os
@@ -10,17 +11,18 @@ import sys
 import threading
 import time
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 
 PATCHED = Path(sys.argv.pop(1)) if len(sys.argv) > 1 else Path(__file__).with_name("bambuwebcamhelper.patched.py")
-import bambu_octoeverywhere  # noqa: E402  (the installed package gives the relative imports a home)
+importlib.import_module("bambu_octoeverywhere")  # the installed package gives the relative imports a home
 
 
 def load():
     src = PATCHED.read_text()
     mod = type(sys)("bambu_octoeverywhere.bambuwebcamhelper_patched")
-    mod.__package__ = "bambu_octoeverywhere"
-    mod.__file__ = str(PATCHED)
+    setattr(mod, "__package__", "bambu_octoeverywhere")
+    setattr(mod, "__file__", str(PATCHED))
     sys.modules[mod.__name__] = mod
     exec(compile(src, str(PATCHED), "exec"), mod.__dict__)
     return mod
@@ -49,7 +51,7 @@ class OverrideTests(unittest.TestCase):
             os.environ.pop(k, None)
         os.environ.update(env)
         h = load().BambuWebcamHelper(logging.getLogger("t"), None)
-        h._GetStreamingUrl = lambda: "rtsps://printer/native"
+        setattr(h, "_GetStreamingUrl", lambda: "rtsps://printer/native")
         return h
 
     def item(self, h):
@@ -84,13 +86,13 @@ class OverrideTests(unittest.TestCase):
                             OCTO_BAMBU_CAMERA_HEALTH_URL=base + "/h")
             self.assertEqual(self.item(h).StreamUrl, STREAM)
             Health.body = {"ok": True, "ffmpegRunning": True, "frameAgeMs": 60000}   # stale frames: unhealthy
-            h.OverrideCheckedSec = 0.0
+            setattr(h, "OverrideCheckedSec", 0.0)
             self.assertEqual(self.item(h).StreamUrl, STREAM, "inside the 20 s grace the override stays")
-            h.OverrideBadSinceSec = time.time() - 25
-            h.OverrideCheckedSec = 0.0
+            setattr(h, "OverrideBadSinceSec", time.time() - 25)
+            setattr(h, "OverrideCheckedSec", 0.0)
             self.assertEqual(self.item(h).StreamUrl, "rtsps://printer/native")
             Health.body = {"ok": True, "ffmpegRunning": True, "frameAgeMs": 100}
-            h.OverrideCheckedSec = 0.0
+            setattr(h, "OverrideCheckedSec", 0.0)
             self.assertEqual(self.item(h).StreamUrl, STREAM, "recovers when the source is healthy again")
         finally:
             Health.body = {"ok": True, "ffmpegRunning": True, "frameAgeMs": 100}
@@ -100,22 +102,12 @@ class OverrideTests(unittest.TestCase):
         h = self.helper(OCTO_BAMBU_CAMERA_OVERRIDE="on", OCTO_BAMBU_CAMERA_SNAPSHOT_URL=SNAP, OCTO_BAMBU_CAMERA_STREAM_URL=STREAM,
                         OCTO_BAMBU_CAMERA_HEALTH_URL="http://127.0.0.1:1/h")
         self.assertEqual(self.item(h).StreamUrl, STREAM)
-        h.OverrideBadSinceSec = time.time() - 25
-        h.OverrideCheckedSec = 0.0
+        setattr(h, "OverrideBadSinceSec", time.time() - 25)
+        setattr(h, "OverrideCheckedSec", 0.0)
         self.assertEqual(self.item(h).StreamUrl, "rtsps://printer/native")
 
 
-class FakeClient:
-    class _S:
-        def IsPrinting(self, _):
-            return True
-
-    @staticmethod
-    def Get():
-        class C:
-            def GetState(self):
-                return FakeClient._S()
-        return C()
+FAKE_CLIENT = SimpleNamespace(Get=lambda: SimpleNamespace(GetState=lambda: SimpleNamespace(IsPrinting=lambda _: True)))
 
 
 class KeepAliveTests(unittest.TestCase):
@@ -127,7 +119,7 @@ class KeepAliveTests(unittest.TestCase):
         if health:
             os.environ["OCTO_BAMBU_CAMERA_HEALTH_URL"] = health
         mod = load()
-        mod.BambuClient = FakeClient
+        setattr(mod, "BambuClient", FAKE_CLIENT)
         return mod.BambuWebcamHelper(logging.getLogger("t"), None)
 
     def test_keep_alive_unchanged_without_a_native_capture(self):
@@ -146,7 +138,7 @@ class KeepAliveTests(unittest.TestCase):
         h.OnQuickCamStreamStart("rtsps://printer/native")
         self.assertFalse(h.ShouldQuickCamStreamKeepRunning(), "the native capture must be allowed to end")
         self.assertFalse(h.ShouldQuickCamStreamKeepRunning(), "every capture asking in the window ends, not just the first")
-        h.NativeEndWindowSec = time.time() - 1
+        setattr(h, "NativeEndWindowSec", time.time() - 1)
         self.assertTrue(h.ShouldQuickCamStreamKeepRunning(), "after the window the normal keep-alive resumes")
         self.assertFalse(h.NativeCaptureStarted)
 
@@ -154,8 +146,8 @@ class KeepAliveTests(unittest.TestCase):
         h = self.helper(health="http://127.0.0.1:1/h")
         self.assertTrue(h._IsOverrideUsable())        # inside the 20 s grace
         h.OnQuickCamStreamStart("rtsps://printer/native")
-        h.OverrideBadSinceSec = time.time() - 25
-        h.OverrideCheckedSec = time.time()
+        setattr(h, "OverrideBadSinceSec", time.time() - 25)
+        setattr(h, "OverrideCheckedSec", time.time())
         self.assertTrue(h.ShouldQuickCamStreamKeepRunning(), "during an outage the native capture is the fallback")
 
 
