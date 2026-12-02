@@ -128,7 +128,7 @@ labelled **convenience**, in this document and on `/missions`:
 |---|---|---|---|---|
 | Owner's GitHub admin access: the browser login, and the admin OAuth token in the `gh` configuration | yes: the logged-in browser profile can be driven, and the token is a plaintext file | the admin token is removed from the Mac. Admin actions (settings, rulesets, App keys) need GitHub **sudo mode** with a passkey or security key (touch or biometric), **and S10 shows that sudo mode gates ruleset and App-key edits**; if it doesn't, admin actions are done only from a browser profile or device a session can't reach (a separate macOS user with its own Keychain and no shared login, or the phone). No password or one-time-code generator is stored where a session can read it | X1, X2 | convenience until S10 passes with that property tested |
 | Owner's Pi admin route (SSH and sudo on the Pi) | yes: a passphraseless key file | a FIDO2 `ed25519-sk` key with `verify-required`, held on a security key or a second device, for a dedicated `owner-admin` account whose sudo needs the same; the Mac's session key is retired (§6.2) | X3 | convenience until D4 |
-| The Authorize/Merge tap (A35's cookie-based page) | yes: a session can drive the page | a per-tap **WebAuthn assertion with `userVerification=required`**. The challenge binds repo id, PR, **base ref, head SHA, scope (`merge`, `merge+release`, `merge+protected:<classes>`), `diff_digest`, `policy_version`, the merge method**, a tap nonce and an expiry, and is single-use. Source keys and cookies alone are refused | X4 | convenience |
+| The Authorize/Merge tap (A35's cookie-based page) | yes: a session can drive the page | a per-tap **WebAuthn assertion with `userVerification=required`**. The challenge binds repo id, PR, **base ref, head SHA, scope (`merge`, `merge+release`, `merge+protected:<classes>`, `+ack:superseded_push`), `diff_digest`, `policy_version`, the merge method**, a tap nonce and an expiry, and is single-use. Source keys and cookies alone are refused | X4 | convenience |
 | Every other GitHub credential a session can reach: SSH keys on the account, `git-credential-osxkeychain` entries, `GH_TOKEN`/`GITHUB_TOKEN` and similar environment variables, a second account in `gh`'s multi-account store, deploy keys | yes, each | each is **removed or limited to the session token's scope**. Git and `gh` use **HTTPS with the fine-grained token only**; no SSH key for GitHub exists on the Mac that isn't a repo-scoped deploy key without write on `main`'s ruleset targets | X1, X5 | convenience |
 | Session token (fine-grained) | yes, by design | restricted scope (§7.1); the admin token and every row above are gone | X5 | boundary by restriction, once X1 and X5 pass |
 | The merge App key (the signer's) | no route from the Mac once there is no Pi shell; readable only by the signer's unix user | D4 (§6.2) | X6 | convenience until D4 |
@@ -356,12 +356,89 @@ nothing conflicts with them and they don't appear. `/missions` says so: "Only at
 already in flight when C1 ships get no claim until a session attaches to them. After C3b, an unattached session that
 pushes to the Pi or ships is refused for `no_claim` (D3, coordination stage), which is how it learns to attach.
 
+### 3.10 Ownership discovery, conflict detection and stale-session recovery
+
+**Evidence (2 Dec 2026, reported by the coordinating session; not re-verified here).** pi-hub PR #432
+(release-sandbox) had an unknown owner. Its author is the owner's account, as every session's PR is, so authorship says
+nothing about which session holds it. Its worktree had been idle for 2 hours. Two peer sessions tried cross-session
+messages and the messages were held, because their permission modes differ, and expired undelivered. #432 and #434
+both touch `tests/gates.sh`, a protected path (§5.6), and nothing flagged it. Ownership could not be discovered, and
+silence was at risk of being read as availability. The five requirements below are each testable (§9); none adds a
+store, framework or dashboard: they are projections and reads over A35's ledger and the `ops` initiative (§4).
+
+**O1. Durable ownership discovery.** Every branch, PR, worktree and deploy target maps to an owning session and
+initiative through the ledger, and the map can be read **without messaging the session**.
+- *Sources of ownership:* the claim atoms (§3.1), and two reported events the mission-report hook sends: `pr.opened`
+  and `branch.pushed`, each carrying the session id (the execution), repo, branch or PR, and head SHA. They are
+  **reported** facts (A35 §8 trust), never verified.
+- *Query:* `GET /api/missions/ownership?repo=&kind=branch|pr|worktree|target&name=` on Pi Hub, and a read-only
+  home-mcp tool `owner` (an extension of `claims`). The answer is `{owner execution, initiative, claim id,
+  claim state, last report, basis: claim|reported|none, as_of}`. **No record is an explicit `owner: unknown`**, never an
+  empty list and never "free".
+- *A worktree* is keyed by repo and branch (the `wt new` layout makes the branch name the worktree's identity), not by
+  a path: §3.7's rule that no worktree paths are sent holds.
+- *Survives the session ending:* the latest `claim.granted`, `pr.opened` or `branch.pushed` per atom is retained as the
+  **owner of record** until the PR is merged or closed, or the branch is deleted, plus 30 days (a tunable). A claim
+  freed by `session.ended` leaves the owner of record in place with `claim state: ended`, so "who had this" stays
+  answerable.
+- *Authorship is not evidence:* a PR's GitHub author is shown but never used as an owner, because it is the same
+  account for every session.
+
+**O2. Conflict detection before and after the fact.**
+- *Before a branch or PR is created:* `GET /api/missions/claims/conflicts?repo=&atoms=` (and the CLI's `claim` dry
+  run) reports every overlap: live claims, **open PRs whose owner is unknown or ended** (their changed paths are read
+  from GitHub, so a PR with no claim still counts), overlapping paths, contracts (§3.1) and release targets. It is
+  advice: it reports and doesn't refuse (coordination, §2.2).
+- *Standing detection:* Pi Hub's sweep compares the changed paths of all open PRs per repository. **Two open PRs that
+  touch the same protected path** (today #432 and #434 on `tests/gates.sh`) raise a Needs-you item naming both PRs,
+  their owners of record (or `unknown`) and the path. The same applies to a shared contract.
+
+**O3. Stale-session recovery.** A session is *unreachable* for one of these recorded reasons, shown beside the claim as
+`reachability`: **ended** (`session.ended`), **idle** past the lease (`stale`, §3.4), **message held** (a cross-session
+message queued and not delivered), **permission mismatch** (a peer whose permission mode can't receive it), or
+**no hook** (§3.9). The sender records a held or expired message as `coordination.limited {claim, kind, at}`.
+- *An unanswered or held message is never evidence of consent or of availability.* It doesn't extend a lease, doesn't
+  move a claim out of `stale`, and doesn't authorize or block a take-over. Only the lease (§3.4) and the verified
+  state of §3.5 decide.
+- *Take-over* is §3.5 unchanged: Pi Hub recomputes the state, verifies the PR and branch heads from GitHub, requires a
+  recorded reason, bumps fences, hands over only what is on GitHub, and tells the old holder once.
+- *Unknown owner:* an open PR with owner `unknown` and no activity past `stale_after` is listed under "Blocked and
+  interrupted" (§8) with the take-over action; the first take-over creates the claim that was missing, with the same
+  verified heads and reason.
+
+**O4. Fencing of PR-branch pushes after a take-over.** GitHub can't run a fence on a push, so no push can be refused
+at the source. The choice, **made at the executor: a push by a superseded session is refused at merge, and flagged
+earlier.**
+- *Detection:* after a take-over, a `branch.pushed` event from the old execution for that branch is stored with
+  `superseded = 1` (§3.8), and the head SHA it names is marked "pushed by a superseded session".
+- *Flag:* the tap page (§5.2) shows "head <sha7> was pushed by a superseded session at <time>".
+- *Refuse:* the gate gains check 10 (§5.3): refused `superseded_push` if the head SHA to merge, or any commit between
+  the verified take-over head and it, is marked. The owner's tap may acknowledge it explicitly
+  (`scope` gains `+ack:superseded_push`, inside the signed challenge, §2.2), which is the owner's decision and not
+  ownership data allowing anything.
+- *Why refuse rather than only flag:* the executor is the only enforcement point on a PR branch, a flag alone lets a
+  stale worker's push merge on a routine tap, and the refusal can be lifted by the owner at no cost. *Why it is safe to
+  refuse on reported data:* the hook is a convenience, so an unreported push is simply not marked (no refusal), and a
+  marked one adds a refusal only (O5). The head-moved check (§5.3 check 4) already invalidates any authorization whose
+  head the stale push changed.
+
+**O5. Enforcement is independent of ownership.** Ownership, claims, fences and reachability are coordination data.
+- **No enforcement point trusts them to allow anything:** the merge gate's checks 1 to 9, the rulesets, the signer and
+  the Pi hooks' authorization stage (§6.2) give the same answer with the ownership data missing, wrong or stopped
+  (§9). Ownership data can **only add a refusal or a warning**, and the sole refusal it adds is check 10, which the
+  owner's tap can acknowledge.
+- **Cross-session permission boundaries are not weakened to improve coordination.** There is no relay, no "deliver
+  anyway" hook, no shared elevated channel and no permission-mode override between sessions. Coordination works by
+  **reading the ledger** (O1, O2), not by messaging a session that may not be allowed to receive.
+- **A held message is a coordination limitation, recorded as such** (O3), not an error to be worked around.
+
 ## 4. Routes, events, configuration and budget
 
 | Route | Who |
 |---|---|
 | `POST /api/missions/claims`, `/claims/{id}/release`, `/claims/{id}/checkpoint` | that execution's source key (a mistake guard, A35 §7.4) |
 | `POST /claims/{id}/takeover` | a source key per §3.4, or the owner session |
+| `GET /api/missions/ownership?repo=&kind=&name=` and `GET /api/missions/claims/conflicts?repo=&atoms=` | Mac deploy key (read), owner session; home-mcp `owner` and `claims` (§3.10) |
 | `GET /api/missions/claims?repo=&atom=&state=` | Mac deploy key (read), owner session |
 | `GET /api/missions/claims/check?repo=&atom=&fence=&sha=` | the §6.1 enforcers: `ok`, `no_claim`, `stale_fence` or `unavailable` |
 | `POST /api/missions/authorizations` (the tap: "Merge #N at <sha7>"), `/{id}/revoke` | the owner session only, with a WebAuthn assertion (user verification required, §2.2). Source keys and cookies alone are refused |
@@ -377,7 +454,7 @@ Events, all added to `docs/contracts/mission-events-v1.json`:
 
 **Who may write which event (the ingest allow-list).** The ingest contract gains a per-source allow-list in
 `mission-events-v1.1.json` (`emitters`). A source key may emit **only** `claim.released`, `checkpoint.saved`,
-`merge_request.created` (**capped at 5 open requests per source and 1 per PR, and 10 a minute per source; a repeat
+`pr.opened`, `branch.pushed`, `coordination.limited`, `merge_request.created` (**capped at 5 open requests per source and 1 per PR, and 10 a minute per source; a repeat
 for the same PR and SHA updates the existing item**) and (the Pi hook and LocalAI sources only) `recover.used`. **Pi Hub itself** writes, and no
 source key can: `claim.granted`, `claim.taken_over`, `claim.expired`, every `authorization.*` (including
 `authorization.used`), every `override.*`. Claims are granted and taken over through the routes above, which validate and
@@ -523,16 +600,19 @@ fresh from GitHub in the same call:
    (§5.6). A diff GitHub truncates (more files than the API returns) fails this check: unverifiable is refused.
 9. Freshness holds (§5.7), under the per-repo, per-base lock that this call has held since step 1.
 
-**Claims are not in the list.** The first draft's tenth check (no take-over since the grant) is removed. With the tap
+**Claims are not an input to checks 1 to 9.** The first draft's tenth check (no take-over since the grant) is removed. With the tap
 as the merge instruction (§5.2) and the executor as the only merger (§5.5), no session can merge, so a superseded
 worker has nothing to do at this gate. A claim taken over since the page loaded shows a **warning** at the tap and is
 never a refusal. Keeping claims out of the gate means the claims feature can be late, wrong or down without affecting
 any merge.
 
+10. **Ownership can only refuse (§3.10 O4):** no commit from the verified take-over head to `head_sha` is marked
+    "pushed by a superseded session", unless `scope` carries `+ack:superseded_push`. Missing ownership data passes.
+
 Any other outcome is a named refusal (`head_moved`, `expired`, `policy_changed`, `protected_path`, `not_fresh`, ...),
 recorded as `authorization.refused_at_merge`.
 
-**Testable:** each of the nine has a fixture that flips only that input and expects only that refusal (§9).
+**Testable:** each of the ten has a fixture that flips only that input and expects only that refusal (§9).
 
 ### 5.4 Expiry, revocation and the armed window
 
@@ -1162,6 +1242,24 @@ events without losing rows or changing `seq`; a v1 event log replays under v1.1 
 (`differences()` empty); a v1.1 event carrying `superseded` round-trips; a source can't set `superseded`; the new event
 types and the `emitters` map validate against `mission-events-v1.1.json`.
 
+**Ownership, conflicts, recovery, fencing and independence (§3.10):**
+- *O1:* for a branch, a PR, a worktree and a target, `ownership` returns the owner execution and initiative with no
+  message sent; a PR with no record returns `owner: unknown` with `basis: none`; after `session.ended` the owner of
+  record and `claim state: ended` remain; the GitHub author is never returned as an owner; a worktree is keyed by repo
+  and branch and no path is stored.
+- *O2:* the `conflicts` dry run reports an open PR with an unknown owner and one with an ended owner, an overlapping
+  path, a contract and a target; two open PRs on the same protected path (the #432 and #434 fixture on
+  `tests/gates.sh`) raise one Needs-you item naming both and their owners of record; a PR with no claim still counts.
+- *O3:* a held, expired, or permission-mismatched message is stored as `coordination.limited` and changes no claim
+  state, lease or take-over eligibility; an unknown-owner PR idle past `stale_after` appears with the take-over action,
+  and the take-over runs §3.5's checks.
+- *O4:* after a take-over, a `branch.pushed` from the old execution is stored with `superseded = 1`, shown at the tap,
+  and the merge is refused `superseded_push`; with `+ack:superseded_push` in the signed challenge it passes; with the
+  event missing it passes.
+- *O5:* with the ownership projection emptied, corrupted or the claims service stopped, checks 1 to 9, the signer and
+  the Pi authorization stage answer exactly as with it running (a differential test); no code path lets ownership data
+  turn a refusal into an allow; no endpoint relays a message across permission modes.
+
 **Signed challenge (third review, 1):** for each of `base_ref`, `scope`, `diff_digest`, `policy_version` and the merge
 method, a test edits only that field in the ledger row, and separately requests an action that differs from the signed
 value; the signer acts on the signed value or refuses, never on the row's.
@@ -1191,7 +1289,7 @@ refused; a repeat for the same PR and SHA changes no count.
 - A late `checkpoint` from a superseded holder: appended with `superseded = 1`, projection unchanged.
 
 **Authorizations (Corrections 1, 3):**
-- For each of the nine checks in §5.3: a fixture that flips only that input and expects only that refusal. A required
+- For each of the ten checks in §5.3: a fixture that flips only that input and expects only that refusal. A required
   check run that concluded `skipped` or `neutral` is refused (check 7).
 - Two PRs share a head SHA; only one has a row: the other is refused (check 1).
 - Retarget after the tap: refused `base_changed`. Close and reopen: the old row is `invalidated`; a new tap is needed.
@@ -1303,7 +1401,7 @@ and for no other reason.
 | C2b | Executor enforced on appliance-ui and print-lab: design C (or B if S3 fails); protected-path classes live | C2a clean for two weeks, the owner's yes |
 | C2c | pi-hub, then LocalAI: ruleset plus `release` protection; ship sends a merge request; T2 `release-verified`. If T1 isn't done, the gate is the tap plus post-merge evidence (§5.8) | C2b; T1 or its fallback |
 | **Coordination track** | | |
-| C1 | Claims: tables, routes, the `ops` initiative, the policy source's `tunables` and `contracts`, the home-mcp `claims` tool, the CLI, the 5-minute `tool.running` report; advisory | A35 M1a installed and proven live; independent of the security track |
+| C1 | Claims and ownership discovery (§3.10): tables, routes, the `ownership` and `conflicts` reads, the `pr.opened` and `branch.pushed` reports, the protected-path conflict sweep, the `ops` initiative, the policy source's `tunables` and `contracts`, the home-mcp `claims` tool, the CLI, the 5-minute `tool.running` report; advisory | A35 M1a installed and proven live; independent of the security track |
 | C3b | Claim and fence checks at the Pi pre-receive (a separate module) and LocalAI ship; `recover`; checkpoints; the take-over UI | C1, C3a |
 
 **Spikes (C0 unless noted).** Each is an experiment on a scratch repository, with the result recorded in this document:
@@ -1538,3 +1636,21 @@ Over-build:
 6. **Canary.** The ruleset covers the canary branch pattern; the canary token is out of the web service's reach: §5.4.
 7. **Merge-request flood.** Capped per source, per PR and per minute: §4, §9.
 8. **S12.** The signer's read-only SQLite open is listed: §10.
+
+### 11.6 Ownership, conflict and recovery requirements (the owner's request, on `67e14ee`)
+
+- **Evidence.** #432's unknown owner, the shared account, the idle worktree, the held and expired messages, and
+  #432 and #434 on `tests/gates.sh`, stated and marked as reported, not re-verified: §3.10.
+- **1 Durable ownership discovery.** The claim atoms plus `pr.opened` and `branch.pushed` reports; a read without
+  messaging; `owner: unknown` explicit; the owner of record survives the session; worktrees keyed by repo and branch:
+  §3.10 O1, §4, §9.
+- **2 Conflict detection.** A dry run before creating a branch or PR, including open PRs with unknown or ended owners;
+  a standing protected-path and contract conflict sweep: §3.10 O2, §9.
+- **3 Stale-session recovery.** Reachability states; a held or unanswered message is never consent or availability;
+  take-over is §3.5's verified, reasoned, fenced path: §3.10 O3, §9.
+- **4 Fencing of PR-branch pushes.** Refused at the executor (gate check 10) and flagged at the tap, with the reason
+  and the owner's explicit acknowledgement: §3.10 O4, §5.3, §9.
+- **5 Independent enforcement.** Ownership can only add a refusal; checks 1 to 9, rulesets, the signer and the Pi hooks
+  don't depend on it; no cross-session permission boundary is weakened; a held message is a recorded limitation:
+  §3.10 O5, §9.
+- **Scope.** No new store, framework or dashboard; new events and routes are in §4 and phased into C1 in §10.
