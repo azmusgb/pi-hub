@@ -1,6 +1,6 @@
 {
   "id": "pi-hub-release-validation",
-  "version": 2,
+  "version": 3,
   "repo": "azmusgb/pi-hub",
   "enforce": false,
   "max_age_s": 259200,
@@ -16,6 +16,9 @@
     "node:tests/*.mjs": 950,
     "pytest:tests": 2300
   },
+  "skip_ok_files": [
+    "tests/test_release_isolation.py"
+  ],
   "suite_files": {
     "node:tests/*.mjs": "tests/*.mjs",
     "pytest:tests": "tests/test_*.py"

@@ -156,6 +156,8 @@ release_evidence() {
     (cd "$src" && candidate_run "$work" "$trust" "$work/$kind.xml" "$cmd" > "$work/$kind.log" 2>&1); rc=$?
     secs=$(( $(date +%s) - t0 ))
     echo "release: $suite exit $rc in ${secs}s: $(grep -E '^ℹ pass|passed|failed' "$work/$kind.log" | tail -1)"
+    # A failing suite names its failing tests, so a flake is identified, not just counted.
+    [ "$rc" = 0 ] || grep -E '^(FAILED|ERROR) |^✖ |^not ok ' "$work/$kind.log" | head -15 | sed 's/^/release:   /'
     eval "${kind}_rc=$rc ${kind}_secs=$secs"
     printf -v "${kind}_tmpl" '%s' "$tmpl"
   done
