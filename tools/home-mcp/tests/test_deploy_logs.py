@@ -69,8 +69,8 @@ class FakeHosts:
             if a in self.unknown or d in self.unknown:
                 return shell.Run(128, "", "fatal: Not a valid commit name")
             return ok() if (a, d) in self.ancestors else shell.Run(1, "", "")
-        if args[:2] == ["log", "--format=%s"] and len(args) == 3:
-            return ok(self.logs[args[2]]) if args[2] in self.logs else shell.Run(128, "", "fatal: bad revision")
+        if args[:3] == ["log", "--format=%s", "--end-of-options"] and len(args) == 4:
+            return ok(self.logs[args[3]]) if args[3] in self.logs else shell.Run(128, "", "fatal: bad revision")
         raise AssertionError(f"unexpected command {argv}")
 
 
@@ -482,7 +482,7 @@ async def test_pi_hub_github_ahead_of_live_counts_commits_and_prs():
     hosts.logs[f"{LIVE}..{NEW}"] = GH_AHEAD
     d = await deploy.deploy_state(hosts, "pi-hub")
     assert f"GitHub main ({NEW[:10]}) has merged work that isn't live (live {LIVE[:10]}): 3 commits, PRs #430, #431" in d["warnings"]
-    assert d["merged_not_live"] == {"state": "behind", "github_main": NEW, "live": LIVE, "commits": 3, "prs": [430, 431]}
+    assert d["merged_not_live"] == {"state": "behind", "reason": None, "github_main": NEW, "live": LIVE, "commits": 3, "prs": [430, 431]}
     assert f"local main ({LIVE[:10]}) is behind GitHub main ({NEW[:10]}); fetch before releasing" in d["warnings"]
     assert d["ready"]  # information, not a reason to refuse a deploy
 
@@ -492,7 +492,7 @@ async def test_pi_hub_github_ahead_but_not_in_the_checkout_says_fetch():
     hosts.unknown.add(NEW)
     del hosts.refs[NEW]
     d = await deploy.deploy_state(hosts, "pi-hub")
-    assert d["merged_not_live"] == {"state": "behind", "github_main": NEW, "live": LIVE, "commits": None, "prs": None}
+    assert d["merged_not_live"] == {"state": "behind", "reason": "github_main_not_local", "github_main": NEW, "live": LIVE, "commits": None, "prs": None}
     assert any(w.startswith(f"GitHub main ({NEW[:10]}) has merged work that isn't live (live {LIVE[:10]})")
                and "count is unknown" in w and "fetch" in w for w in d["warnings"])
     assert any("is behind GitHub main" in w for w in d["warnings"])
@@ -504,8 +504,9 @@ async def test_pi_hub_running_release_not_in_the_checkout_is_unknown_not_behind(
     for ref in (LIVE, LIVE[:10]):
         del hosts.refs[ref]
     d = await deploy.deploy_state(hosts, "pi-hub")
-    assert d["merged_not_live"]["state"] == "unknown"
-    assert any(w.startswith(f"can't tell whether GitHub main ({NEW[:10]}) is live") for w in d["warnings"])
+    assert d["merged_not_live"]["state"] == "unknown" and d["merged_not_live"]["reason"] == "release_not_local"
+    assert any(w.startswith(f"can't tell whether GitHub main ({NEW[:10]}) is live") and "lacks the running release" in w
+               for w in d["warnings"])
 
 
 async def test_pi_hub_unreadable_github_main_is_unknown_never_in_step():
@@ -515,13 +516,14 @@ async def test_pi_hub_unreadable_github_main_is_unknown_never_in_step():
         return await hosts(argv, timeout)
     hosts = FakeHosts()
     d = await deploy.deploy_state(run, "pi-hub")
-    assert d["merged_not_live"] == {"state": "unknown", "github_main": None, "live": LIVE, "commits": None, "prs": None}
+    assert d["merged_not_live"] == {"state": "unknown", "reason": "unread", "github_main": None, "live": LIVE, "commits": None, "prs": None}
     assert not d["ok"] and not d["ready"] and any("GitHub main" in e["source"] for e in d["errors"])
 
 
 async def test_pi_hub_unreadable_live_is_unknown_never_in_step():
     d = await deploy.deploy_state(FakeHosts(pi_ssh=shell.Run(255, "", "timed out")), "pi-hub")
-    assert d["merged_not_live"]["state"] == "unknown" and d["merged_not_live"]["live"] is None
+    assert d["merged_not_live"]["state"] == "unknown" and d["merged_not_live"]["reason"] == "unread"
+    assert d["merged_not_live"]["live"] is None
 
 
 async def test_pi_hub_intended_that_ships_github_main_doesnt_repeat_it_as_a_warning():
@@ -537,4 +539,42 @@ async def test_localai_reports_merged_not_live_in_the_same_shape():
     hosts = FakeHosts(gh_main=NEW)
     hosts.logs[f"{LIVE}..{NEW}"] = "Merge pull request #12 from azmusgb/x\n"
     d = await deploy.deploy_state(hosts, "localai")
-    assert d["merged_not_live"] == {"state": "behind", "github_main": NEW, "live": LIVE, "commits": 1, "prs": [12]}
+    assert d["merged_not_live"] == {"state": "behind", "reason": None, "github_main": NEW, "live": LIVE, "commits": 1, "prs": [12]}
+
+
+# --- QA of 2 Dec 2026: a release name is only a commit range end once it is a SHA ---------------------------------
+
+async def test_pi_hub_hostile_live_name_never_reaches_git_log_as_an_option():
+    hosts = _github_ahead(live="--output=pwned")
+    d = await deploy.deploy_state(hosts, "pi-hub")
+    logs = [argv for argv in hosts.calls if argv[0] == "git" and argv[3] == "log"]
+    assert logs == []
+    assert not any(a.startswith("-") and "pwned" in a for argv in hosts.calls for a in argv[3:])
+    assert d["live"]["sha"] is None and not d["ready"]
+    assert any(e["error"] == "not_a_commit" and "readlink" in e["source"] for e in d["errors"])
+    assert d["merged_not_live"]["state"] == "unknown"
+
+
+@pytest.mark.parametrize("github_main,live", [(NEW, "--output=pwned"), ("--output=pwned", LIVE), (NEW, "HEAD")])
+async def test_merged_not_live_puts_only_shas_in_a_git_range(github_main, live):
+    hosts = FakeHosts()
+    m = await deploy._merged_not_live(hosts, "/repo", github_main, live)
+    assert hosts.calls == []
+    assert m["state"] == "unknown" and m["reason"] == "not_a_commit"
+    assert deploy._merged_not_live_warning(m).endswith("one of them is not a commit SHA")
+
+
+async def test_pi_hub_log_failure_with_both_commits_local_says_log_failed():
+    hosts = _github_ahead()  # both commits resolve; no log entry, so `git log` fails
+    d = await deploy.deploy_state(hosts, "pi-hub")
+    assert d["merged_not_live"]["state"] == "unknown" and d["merged_not_live"]["reason"] == "log_failed"
+    assert any("git log couldn't compare" in w for w in d["warnings"])
+    assert not any("lacks the running release" in w for w in d["warnings"])
+
+
+async def test_git_log_range_is_after_end_of_options():
+    hosts = _github_ahead()
+    hosts.logs[f"{LIVE}..{NEW}"] = GH_AHEAD
+    await deploy.deploy_state(hosts, "pi-hub")
+    log = next(argv for argv in hosts.calls if argv[0] == "git" and argv[3] == "log")
+    assert log[3:] == ["log", "--format=%s", "--end-of-options", f"{LIVE}..{NEW}"]

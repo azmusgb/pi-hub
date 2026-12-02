@@ -62,30 +62,43 @@ async def _resolve(run: Runner, repo: str, ref: str) -> str | None:
 
 
 async def _merged_not_live(run: Runner, repo: str, github_main: str | None, live: str | None) -> dict | None:
-    """What GitHub main has that the running release doesn't: None when they are in step. Unknown when either side
-    couldn't be read, so a failed read never looks in step. When the checkout has the running release but not GitHub
+    """What GitHub main has that the running release doesn't: None when they are in step. Unknown, with a reason, when
+    either side couldn't be read or isn't a commit SHA, so a failed read never looks in step; only a SHA is put in a
+    git range (the live name is a directory on the Pi). When the checkout has the running release but not GitHub
     main, GitHub main can't be in the release (a local commit's ancestors are local): behind, count unknown until a
-    fetch. When it lacks the running release, whether it contains GitHub main is unknown."""
-    out = {"state": "unknown", "github_main": github_main, "live": live, "commits": None, "prs": None}
+    fetch. When it lacks the running release, or git log fails, whether it contains GitHub main is unknown."""
+    out = {"state": "unknown", "reason": "unread", "github_main": github_main, "live": live, "commits": None,
+           "prs": None}
     if not github_main or not live:
         return out
+    if not SHA.fullmatch(github_main) or not SHA.fullmatch(live):
+        return out | {"reason": "not_a_commit"}
     if _same(github_main, live):
         return None
-    r = await run(["git", "-C", repo, "log", "--format=%s", f"{live}..{github_main}"])
-    if r.code != 0:
-        behind = await _resolve(run, repo, live) is not None and await _resolve(run, repo, github_main) is None
-        return out | {"state": "behind"} if behind else out
-    subjects = [line for line in r.out.splitlines() if line.strip()]
-    if not subjects:
-        return None  # the running release already contains GitHub main
-    prs = sorted({int(m.group(1) or m.group(2)) for m in map(PR_SUBJECT.search, subjects) if m})
-    return out | {"state": "behind", "commits": len(subjects), "prs": prs}
+    r = await run(["git", "-C", repo, "log", "--format=%s", "--end-of-options", f"{live}..{github_main}"])
+    if r.code == 0:
+        subjects = [line for line in r.out.splitlines() if line.strip()]
+        if not subjects:
+            return None  # the running release already contains GitHub main
+        prs = sorted({int(m.group(1) or m.group(2)) for m in map(PR_SUBJECT.search, subjects) if m})
+        return out | {"state": "behind", "reason": None, "commits": len(subjects), "prs": prs}
+    live_local, gh_local = await asyncio.gather(_resolve(run, repo, live), _resolve(run, repo, github_main))
+    if live_local and not gh_local:
+        return out | {"state": "behind", "reason": "github_main_not_local"}
+    return out | {"reason": "release_not_local" if not live_local else "log_failed"}
+
+
+UNKNOWN_WHY = {
+    "not_a_commit": "one of them is not a commit SHA",
+    "release_not_local": "the local checkout lacks the running release; fetch to compare",
+    "log_failed": "git log couldn't compare them although both are in the local checkout",
+}
 
 
 def _merged_not_live_warning(m: dict) -> str:
     if m["state"] == "unknown":
-        return (f"can't tell whether GitHub main ({m['github_main'][:10]}) is live (live {m['live'][:10]}): the "
-                "local checkout lacks the running release; fetch to compare")
+        return (f"can't tell whether GitHub main ({m['github_main'][:10]}) is live (live {m['live'][:10]}): "
+                f"{UNKNOWN_WHY[m['reason']]}")
     head = f"GitHub main ({m['github_main'][:10]}) has merged work that isn't live (live {m['live'][:10]})"
     if m["commits"] is None:
         return f"{head}; the local checkout lacks it, so the count is unknown: fetch to see it"
@@ -168,7 +181,12 @@ def _read_live(live_r: shell.Run, errors: list, blockers: list) -> dict[str, Any
         errors.append(_failed("the Pi's running release (ssh)", live_r))
         return live
     path, _, rest = live_r.out.partition("\n")
-    live["sha"] = path.strip().rsplit("/", 1)[-1] or None
+    name = path.strip().rsplit("/", 1)[-1]
+    # The release directory's name goes into git commands as a commit, so it must be one.
+    if not SHA.fullmatch(name):
+        errors.append(_bad("the Pi's running release (readlink)", "not_a_commit", name[:40] or "empty"))
+        return live
+    live["sha"] = name
     by_time = _release_history(rest, errors)
     newest = by_time[-1] if by_time else None
     mine = next((e for e in reversed(by_time) if _same(e.get("sha"), live["sha"])), None)
@@ -206,7 +224,7 @@ async def _github_findings(run: Runner, repo: str, intended: str | None, sha: st
     default intended ref read from a local main that is behind GitHub."""
     ships_it = bool(sha and github_main) and (sha == github_main or await _contains(run, repo, github_main, sha) is True)
     # An unknown with both sides read is a gap in the local checkout; one with a side unread is already an error.
-    if merged and (merged["state"] == "behind" or merged["github_main"] and merged["live"]) and not ships_it:
+    if merged and merged["reason"] != "unread" and not ships_it:
         warnings.append(_merged_not_live_warning(merged))
     if (intended is None and local_main and github_main and local_main != github_main
             and await _contains(run, repo, github_main, local_main) is not True):
