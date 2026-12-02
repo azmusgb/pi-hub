@@ -7,7 +7,7 @@ import { install, text } from "./helpers/fake_dom.mjs";
 import "./helpers/kit.mjs";
 import { dayRuler, downWords, drawRuler, markWhen, nextEvent, noDay, resetSweep, sweepOnce } from "../hub/static/js/home-day.js";
 import { failed } from "../hub/static/js/now.js";
-import { mountDashboard, renderDashboard } from "../hub/static/js/home-dashboard.js";
+import { leaveDashboard, mountDashboard, renderDashboard } from "../hub/static/js/home-dashboard.js";
 
 const START = 1_793_854_800, H = 3600;  // a local midnight
 const lanes = () => [
@@ -281,6 +281,57 @@ test("the hint under Today is hidden while Today is down, and returns when Today
     failed(k.state);  // a failed refresh keeps Today as drawn, and its line with it
     assert.equal(k.hd.detail.hidden, false);
     assert.ok(k.hd.root.querySelector(".hd-ruler"));
+  } finally { k.done(); }
+});
+
+// A41 D3, UI review finding 1: a mark's words that take fewer lines than the last pulled the ruler up under the pointer,
+// and at the page's top nothing can scroll to make up for it; a page too short to scroll couldn't make up for words that
+// took more. While the pointer or focus is in the ruler the words keep the tallest room seen, and a page that can't scroll
+// far enough is given the room at its end; both go when the pointer and focus have left.
+test("while the pointer or focus is in the ruler, the mark's words never take less room, and the page gets the room to hold it", () => {
+  const k = home();
+  try {
+    const LONG = { ...RUN, title: "RIFT10_PAIR70_CLEAN_X2D_WITH_HBS_plate_3.gcode.3mf: Printing, 98%" };
+    const SHORT = { start: START + 2 * H, end: START + 3 * H, kind: "ok", title: "Clip: Finished" };
+    renderDashboard(k.state, { today: withMarks([SHORT, LONG]), records: [], needs: NEEDS }, () => {});
+    const { detail, plot } = k.hd, page = globalThis.document.documentElement;
+    // Three lines for the long name, two for the rest (the stylesheet keeps two); the page fits the window, no scroll room.
+    detail.getBoundingClientRect = () => ({ top: 0, height: text(detail).length > 60 ? 75 : 50 });
+    Object.assign(globalThis.document.documentElement, { scrollHeight: 900, clientHeight: 900 });
+    Object.assign(globalThis.window, { scrollY: 0, scrollBy() {} });
+    const [short, long] = plot.querySelectorAll(".hd-ruler__hit");
+    const mouse = (type) => plot.dispatchEvent({ type, pointerType: "mouse" });
+    mouse("pointerenter");
+    short.dispatchEvent({ type: "mouseenter" });
+    long.dispatchEvent({ type: "mouseenter" });
+    assert.equal(page.style.minHeight, "925px", "the page can scroll back by what the third line pushed the ruler");
+    short.dispatchEvent({ type: "mouseenter" });
+    assert.equal(detail.style.minHeight, "75px", "two lines' words keep the three lines' room");
+    mouse("pointerleave");
+    assert.equal(detail.style.minHeight, "", "pointer gone, nothing focused in the ruler: let go");
+    assert.equal(page.style.minHeight, "");
+
+    long.dispatchEvent({ type: "mouseenter" });
+    long.focus();
+    long.dispatchEvent({ type: "focus" });
+    short.dispatchEvent({ type: "mouseenter" });
+    mouse("pointerleave");
+    assert.equal(detail.style.minHeight, "75px", "the pointer left, focus is still on a mark: held");
+    plot.dispatchEvent({ type: "focusout", relatedTarget: short });
+    assert.equal(detail.style.minHeight, "75px", "focus moved to another mark: held");
+    plot.dispatchEvent({ type: "focusout", relatedTarget: globalThis.document.body });
+    assert.equal(detail.style.minHeight, "", "focus left the ruler: let go");
+
+    // A tap: the finger lifts at once (pointerleave), and a phone's browser may not focus the button. Held until a mouse
+    // or focus leaves, so the words of the next tap don't pull the ruler under the finger.
+    long.dispatchEvent({ type: "mouseenter" });
+    plot.dispatchEvent({ type: "pointerenter", pointerType: "touch" });
+    short.dispatchEvent({ type: "click" });
+    plot.dispatchEvent({ type: "pointerleave", pointerType: "touch" });
+    assert.equal(detail.style.minHeight, "75px");
+    leaveDashboard(k.state);
+    assert.equal(detail.style.minHeight, "");
+    assert.equal(page.style.minHeight, "", "the next page doesn't keep Home's room");
   } finally { k.done(); }
 });
 

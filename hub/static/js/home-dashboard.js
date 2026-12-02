@@ -50,6 +50,7 @@ export function mountDashboard(state, parent) {
   document.getElementById("page-subtitle")?.parentNode?.append(hd.loading);
   hd.lit = null;
   hd.marks = {};
+  letRoomGo(hd);
 }
 
 export function leaveDashboard(state) {
@@ -57,6 +58,7 @@ export function leaveDashboard(state) {
   head?.removeAttribute("aria-live");  // another page's head doesn't announce
   head?.removeAttribute("aria-atomic");
   state.hd?.loading?.remove();
+  if (state.hd) letGo(state.hd);  // the room a held mark gave the page is Home's, not the next page's
   state.hd = null;  // a read still in flight renders nothing
 }
 
@@ -98,13 +100,40 @@ function refocus(hd, spot) {
   all[Math.min(spot, all.length - 1)]?.focus?.({ preventScroll: true });
 }
 
+// A mark's words sit above the ruler, and the ruler is under the reader's pointer or focus (A41 D3). drawRuler scrolls the
+// page back by whatever the words moved the mark, which does nothing where the page can't scroll: words that take fewer
+// lines than the last, at the page's top, or more lines on a page that fits the window. So while the pointer or focus is
+// in the ruler, the words keep the tallest room they have had (min-height, from the measured height), and a page too short
+// to scroll back by what they grew is made that much taller than the window (the shell's own minimum height would swallow
+// room added inside Home). Both are let go once a mouse and focus have left the ruler, or Home is left. A finger lifts as
+// it taps, so a touch doesn't count as leaving: the room stays until focus or a mouse leaves.
+function keepRoom(hd, change) {
+  const was = hd.detail.getBoundingClientRect().height;
+  hd.detail.style.minHeight = `${was}px`;
+  change();
+  const grew = hd.detail.getBoundingClientRect().height - was, page = document.documentElement;
+  if (grew > 0 && window.scrollY + grew > page.scrollHeight - page.clientHeight) page.style.minHeight = `${page.clientHeight + window.scrollY + grew}px`;
+}
+const letGo = (hd) => { hd.detail.style.minHeight = ""; document.documentElement.style.minHeight = ""; };
+function letRoomGo(hd) {
+  let mouseIn = false;
+  const go = () => letGo(hd);
+  hd.plot.addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch") mouseIn = true; });
+  hd.plot.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "touch") return;
+    mouseIn = false;
+    if (!hd.plot.contains(document.activeElement)) go();
+  });
+  hd.plot.addEventListener("focusout", (e) => { if (!mouseIn && !hd.plot.contains(e.relatedTarget)) go(); });
+}
+
 // Today (A40 D3). `today` null is /api/today not answering: its source's words in place of the ruler. A day that is read
 // but has nothing dated says so; a lane that couldn't be read is named, never drawn as a quiet one.
 function drawToday(hd, today, outside) {
   const model = dayRuler(today);
   hd.day = model ? today : null;
   hd.marks = {};
-  const say = (lane, m) => hd.detail.replaceChildren(h("b", {}, `${lane?.label ? `${lane.label}: ` : ""}${m.title}`), `, ${markWhen(m, hd.day)}`);
+  const say = (lane, m) => keepRoom(hd, () => hd.detail.replaceChildren(h("b", {}, `${lane?.label ? `${lane.label}: ` : ""}${m.title}`), `, ${markWhen(m, hd.day)}`));
   if (!model) {
     hd.plot.replaceChildren(h("p", { class: "hd-day__down" }, sourceDown("Pi Hub")));
     hd.note.hidden = true;
