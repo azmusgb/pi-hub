@@ -730,7 +730,11 @@ def test_odd_or_lookalike_entry_names_are_refused(env, tmp_path, name):
 def test_the_real_sliced_file_still_passes(env):
     from pathlib import Path
     f = Path("/Users/billrahe/dev/print-lab/projects/hex-tile/prints/sliced/hex-tile_E-022_BLD-022-01.gcode.3mf")
-    if not f.exists():
+    try:
+        present = f.exists()
+    except OSError:  # the release validation sandbox cannot read the owner's home: not on this machine, for this run
+        present = False
+    if not present:
         pytest.skip("the known-good sliced file isn't on this machine")
     ref = quick_check.load_reference(Path(quick_check.__file__).with_name("quick_start_reference.json"))
     assert quick_check.check_artifact(f, ref)[:2] == (True, [])

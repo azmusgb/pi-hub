@@ -15,6 +15,7 @@ with open(CODE_FILE, "w") as f:
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from helpers_disk import disk_writes  # noqa: E402
 
 from hub import room_camera  # noqa: E402
 from hub import app as hub_app  # noqa: E402
@@ -299,45 +300,12 @@ def test_a_still_during_live_is_the_newest_live_frame(cam):
     run(go())
 
 
-def walk_files(roots):
-    """Every file under the roots, except dependencies, git, and the repo's out/ (tests/gates.sh writes its logs there
-    from parallel gates while pytest runs, and those files are not the camera's)."""
-    out = set()
-    for root in roots:
-        skip = os.path.join(root, "out")
-        for d, _, names in os.walk(root):
-            if "node_modules" in d or ".git" in d or d == skip or d.startswith(skip + os.sep):
-                continue
-            out.update(os.path.join(d, n) for n in names)
-    return out
-
-
-def test_the_disk_walk_ignores_the_gates_output_folder(tmp_path):
-    (tmp_path / "out" / "gates").mkdir(parents=True)
-    (tmp_path / "out" / "gates" / "tabbar.exit").write_text("0")
-    (tmp_path / "keep.txt").write_text("x")
-    (tmp_path / "sub" / "out").mkdir(parents=True)
-    (tmp_path / "sub" / "out" / "real.txt").write_text("x")
-    assert walk_files([str(tmp_path)]) == {str(tmp_path / "keep.txt"), str(tmp_path / "sub" / "out" / "real.txt")}
-
-
-def test_nothing_is_written_to_disk(cam, monkeypatch):
-    scratch = tempfile.mkdtemp()  # the temporary directory, for this module and the capture it starts
-    monkeypatch.setattr(tempfile, "tempdir", scratch)
-    monkeypatch.setenv("TMPDIR", scratch)
-
-    def files():
-        return walk_files((os.getcwd(), scratch))
-
-    before = files()
-
+def test_nothing_is_written_to_disk(cam, monkeypatch, tmp_path):
     async def go():
         await cam.still()
         await take(cam.live(), 5)
         await asyncio.sleep(room_camera.STOP_AFTER + 0.4)
-    run(go())
-    new = {p for p in files() - before if "__pycache__" not in p and not p.endswith((".pyc", ".db", "-journal"))}
-    assert new == set()
+    assert disk_writes(monkeypatch, tmp_path, lambda: run(go())) == set()
 
 
 def test_frame_splitting_survives_chunks_cut_anywhere():

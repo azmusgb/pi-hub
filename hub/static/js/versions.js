@@ -1,8 +1,10 @@
 // System › Versions (platform step 3; spec D1, D7): what is live where, read only from the release:<target> records
 // each target's deploy writes. Read-only for every target; going back is Pi Hub's alone, and needs the owner.
 import { api, askFirst, empty, h, post, toast, when, whoami } from "./core.js";
+import { ageLabel } from "./freshness.js";
 import { faceplate, faceplateLoading, fillNeedsHere, needsHere, section } from "./page-parts.js";
 import { firstFew } from "./section-links.js";
+import { phrase } from "./sections.js";
 import { SITE } from "./site.js";
 
 export const every = 60;
@@ -33,16 +35,22 @@ const short = (c) => (c || "").slice(0, 7);
 const inLine = (ts) => when(ts).replace(/^(Today|Yesterday)\b/, (w) => w.toLowerCase());
 
 // One view row per release record, in the order the hub lists them. Pure, so it is tested without a page.
-export function versionRows(records = []) {
+export function versionRows(records = [], now = Date.now() / 1000) {
   return (records || []).filter((r) => r?.id?.startsWith("release:")).map((r) => {
     const d = r.detail || {};
     const last = d.last || {};
     const target = d.target || r.id.slice("release:".length);
     let [chip, tone] = CHIP[r.state] || [r.state, ""];
-    if (last.result === "failed" || last.result === "rolled-back") tone = "warn";
-    if (r.state === "unknown") {
-      return { id: r.id, target, label: d.label || target, chip, tone, unknown: true, line: "Not publishing yet", note: "" };
+    // Never reported a commit: the kit's "Not reported" (a hollow unknown), not "Unknown", which is a failed comparison.
+    if (r.state === "unknown" && !d.commit) {
+      return { id: r.id, target, label: d.label || target, chip: phrase("unknown_release"), tone: "unknown", unknown: true,
+        line: "Not publishing yet", note: "" };
     }
+    // A commit whose standing against GitHub main isn't known (detail.main) is Unknown, never Live.
+    if (r.state === "unknown") [chip, tone] = ["Unknown", "unknown"];
+    // A failed or rolled-back last deploy says so in amber; drift, the record's own first word, outranks it.
+    if ((last.result === "failed" || last.result === "rolled-back") && r.state !== "drifted") [chip, tone] = ["Deploy failed", "warn"];
+    const standing = r.state === "unknown" && d.main?.state === "unknown" && last.result === "deployed";
     const href = d.commit && REPO[target] ? `https://github.com/${REPO[target]}/commit/${d.commit}` : "";
     const atlas = d.commit && ATLAS[target] && /^[0-9a-f]{40}$/.test(d.commit)
       ? `/assistant?to=${encodeURIComponent(`architecture?repo=${ATLAS[target]}&commit=${d.commit}`)}` : "";
@@ -51,10 +59,34 @@ export function versionRows(records = []) {
     return {
       id: r.id, target, label: d.label || target, chip, tone, unknown: false,
       commit: short(d.commit), href, atlas, dirty: !!d.dirty, line: parts.filter(Boolean).join(" "),
-      // Anything other than a clean, live deploy says what happened, in the record's own words.
-      note: quiet ? "" : [r.headline, last.result !== "deployed" ? r.cause : ""].filter(Boolean).join(". "),
+      // Anything other than a clean, live deploy says what happened, in the record's own words. Unknown against GitHub
+      // main says why first, then the hub's last good check of it.
+      note: quiet ? "" : standing ? [reasonOf(r.headline), lastCheck(d, now)].filter(Boolean).join(". ")
+        : [r.state === "behind" ? withoutSha(r.headline) : r.headline, last.result !== "deployed" ? r.cause : ""].filter(Boolean).join(". "),
     };
   });
+}
+
+// A headline without the running commit the row's line already shows: "aaaaaaa is running; 3 commits behind …" is
+// "3 commits behind …", and A21's "aaaaaaa is live; bbbbbbb is not deployed" is "bbbbbbb is not deployed".
+const withoutSha = (headline) => String(headline || "").replace(/^[0-9a-f]{7,40} is (running|live); /, "");
+
+// The record's reason, without that commit: "aaaaaaa is running; whether it is GitHub main's latest isn't known:
+// couldn't fetch GitHub main" is "Couldn't fetch GitHub main".
+function reasonOf(headline) {
+  const said = withoutSha(headline);
+  const why = said.match(/isn't known: (.+)$/)?.[1] || said;
+  return why ? why[0].toUpperCase() + why.slice(1) : "";
+}
+
+// The hub's last good check of GitHub main (upstream_*, never an unknown main's own numbers), shown as stale with its
+// age. upstream_behind is about the running commit; with none for it, only GitHub main's commit is said.
+function lastCheck(d, now) {
+  if (!d.upstream_sha || !Number.isFinite(d.upstream_checked_at)) return "";
+  const n = d.upstream_behind, sha = short(d.upstream_sha);
+  const where = n === 0 ? `at GitHub main ${sha}` : Number.isInteger(n) && n > 0
+    ? `${n} commit${n === 1 ? "" : "s"} behind GitHub main ${sha}` : `GitHub main was ${sha}`;
+  return `Last checked ${ageLabel(now - d.upstream_checked_at)}: ${where}.`;
 }
 
 // Pi Hub's own history (the release runner's log), with "Go back to this" for a retained live version.
@@ -92,7 +124,7 @@ function rowEl(v) {
           v.dirty ? " + local changes" : "", v.line ? ` ${v.line}` : "",
           v.atlas ? [" · ", h("a", { href: v.atlas, "data-link": true }, "Architecture at this commit")] : ""]),
       v.note ? h("span", { class: "ui-row__detail version-note" }, v.note) : null),
-    chipEl(v.chip || (v.unknown ? "Unknown" : ""), v.unknown ? "unknown" : v.tone));
+    chipEl(v.chip, v.tone));
 }
 
 // The faceplate (A7 P1): how many parts run what they last reported, from the same rows. Records that can't be read are
@@ -109,9 +141,11 @@ export function versionsPlate(rows) {
   }
   const live = known.filter((v) => v.chip === "Live").length;
   const look = known.filter((v) => v.tone === "warn" || v.tone === "bad").length;
+  // Never "No problems" while a counted part's standing isn't known: the lamp is unknown and says how many.
+  const unsure = known.filter((v) => v.tone === "unknown").length;
   return faceplate({
     name: "Versions",
-    lamp: look ? ["warn", `${look} need${look === 1 ? "s" : ""} a look`] : ["ok", "No problems"],
+    lamp: look ? ["warn", `${look} need${look === 1 ? "s" : ""} a look`] : unsure ? ["unknown", `${unsure} not known`] : ["ok", "No problems"],
     readout: `${live} of ${known.length}`, unit: "live", size: "md",
     caption: "Each part's own deploy reports here when it finishes. A failed deploy, or a part running something other than its report, also shows in Needs you.",
   });
