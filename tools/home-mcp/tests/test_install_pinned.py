@@ -40,23 +40,25 @@ def repo(tmp_path) -> Path:
 
 
 def commit_on(repo: Path, parent: str, path: str, extra: str) -> str:
-    """A commit on `parent` with `extra` appended to `path`, made with plumbing so no checkout is needed."""
+    """A commit on `parent` with `extra` appended to `path` (a new file when `parent` has none), made with plumbing so
+    no checkout is needed."""
     env = {**os.environ, "GIT_INDEX_FILE": str(repo / ".git" / "scratch-index"), "GIT_AUTHOR_NAME": "t",
            "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
     git(repo, "read-tree", parent, env=env)
-    body = git(repo, "show", f"{parent}:{path}") + "\n" + extra + "\n"
+    has = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{parent}:{path}"]).returncode == 0
+    body = (git(repo, "show", f"{parent}:{path}") + "\n" if has else "") + extra + "\n"
     blob = subprocess.run(["git", "-C", str(repo), "hash-object", "-w", "--stdin"], input=body, capture_output=True,
                           text=True, check=True).stdout.strip()
-    git(repo, "update-index", "--cacheinfo", f"100644,{blob},{path}", env=env)
+    git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{path}", env=env)
     tree = git(repo, "write-tree", env=env)
     return git(repo, "commit-tree", tree, "-p", parent, "-m", f"throwaway: {path}", env=env)
 
 
-def run(root: Path, repo: Path, *args: str, fast: bool = True, wait: bool = True):
+def run(root: Path, repo: Path, *args: str, fast: bool = True, wait: bool = True, tests: str = FAST):
     env = {**os.environ, "HOME_MCP_INSTALL_ROOT": str(root)}
     env.pop("HOME_MCP_INSTALL_TEST_ARGS", None)
     if fast:
-        env["HOME_MCP_INSTALL_TEST_ARGS"] = FAST
+        env["HOME_MCP_INSTALL_TEST_ARGS"] = tests
     cmd = ["bash", str(SCRIPT), "--repo", str(repo), *args]
     if not wait:
         return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
@@ -198,3 +200,74 @@ def test_test_args_need_a_temp_root(tmp_path):
     r = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True, env=env, timeout=30)
     assert r.returncode == 2 and "HOME_MCP_INSTALL_ROOT" in r.stderr
     assert not (tmp_path / ".local").exists()
+
+
+@needs_install
+def test_a_suite_with_nothing_passed_is_refused_with_its_reason(tmp_path, repo):
+    root = tmp_path / "root"
+    new = full(repo, NEW)
+    assert run(root, repo).returncode == 0
+    skipped = commit_on(repo, new, "tools/home-mcp/tests/test_zz_skipped.py",
+                        "import pytest\n\n\n@pytest.mark.skip(reason='throwaway')\ndef test_skipped():\n    pass")
+    git(repo, "update-ref", "refs/remotes/origin/main", skipped)
+    r = run(root, repo, skipped, tests="tests/test_zz_skipped.py")
+    assert r.returncode == 1
+    assert "no passing tests reported" in r.stderr
+    assert link(root, "current") == f"releases/{new}"
+    assert sorted(p.name for p in (root / "releases").iterdir()) == [new]
+    assert not leftovers(root)
+
+
+@needs_install
+def test_unmerged_release_is_flagged_on_install_rollback_and_status(tmp_path, repo):
+    root = tmp_path / "root"
+    new = full(repo, NEW)
+    assert run(root, repo).returncode == 0
+    unmerged = commit_on(repo, new, "tools/home-mcp/README.md", "unmerged but passing")
+
+    r = run(root, repo, unmerged, "--allow-unmerged")
+    assert r.returncode == 0, r.stderr
+    installed = next(line for line in r.stdout.splitlines() if line.startswith("installed:"))
+    assert "NOT in origin/main" in installed
+
+    back = run(root, repo, "--rollback")  # onto the merged release: no banner
+    assert back.returncode == 0 and "WARNING" not in back.stderr
+    forward = run(root, repo, "--rollback")  # onto the unmerged one
+    assert forward.returncode == 0
+    assert "WARNING" in forward.stderr and "NOT in origin/main" in forward.stderr
+    assert "NOT in origin/main" in next(line for line in forward.stdout.splitlines() if line.startswith("rolled back:"))
+
+    status = run(root, repo, "--status").stdout
+    assert f"current -> releases/{unmerged} [UNMERGED]" in status
+    assert f"previous -> releases/{new}\n" in status
+
+
+@pytest.mark.parametrize("pid", [None, ""])
+def test_a_lock_without_a_pid_is_named_as_left_behind(tmp_path, pid):
+    root = tmp_path / "root"
+    (root / ".lock").mkdir(parents=True)
+    if pid is not None:
+        (root / ".lock" / "pid").write_text(pid)
+    env = {**os.environ, "HOME_MCP_INSTALL_ROOT": str(root)}
+    r = subprocess.run(["bash", str(SCRIPT), "--rollback"], capture_output=True, text=True, env=env, timeout=30)
+    assert r.returncode == 3
+    assert "no pid recorded" in r.stderr and f"remove {root / '.lock'}" in r.stderr
+    assert "run again when it finishes" not in r.stderr
+    assert (root / ".lock").is_dir()  # never stolen
+
+
+@needs_install
+def test_the_sweep_never_removes_what_current_or_previous_points_at(tmp_path, repo):
+    root = tmp_path / "root"
+    old, new = full(repo, OLD), full(repo, NEW)
+    assert run(root, repo, NEW).returncode == 0
+    (root / "releases" / new / "RELEASE").unlink()  # as if lost: current still serves from here
+
+    same = run(root, repo, NEW)  # never rebuilt in place under the running server
+    assert same.returncode == 1 and "no RELEASE" in same.stderr
+    assert (root / "releases" / new / ".venv").is_dir()
+
+    r = run(root, repo, OLD)
+    assert r.returncode == 0, r.stderr
+    assert (link(root, "current"), link(root, "previous")) == (f"releases/{old}", f"releases/{new}")
+    assert (root / "releases" / new / ".venv").is_dir()

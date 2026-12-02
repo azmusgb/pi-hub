@@ -57,11 +57,23 @@ switch() {
   if mv --version >/dev/null 2>&1; then mv -f -T "$tmp" "$root/$1"; else mv -f -h "$tmp" "$root/$1"; fi
 }
 
+# unmerged REL: true when REL's RELEASE says it was installed with --allow-unmerged.
+unmerged() { grep -qx 'merged=no' "$root/$1/RELEASE" 2>/dev/null; }
+
+unmerged_banner() {
+  {
+    echo "################################################################################"
+    echo "WARNING: $1 is NOT in origin/main."
+    echo "The deploy preflight will run unreviewed code until a merged commit is installed."
+    echo "################################################################################"
+  } >&2
+}
+
 describe() {
   local t
   t="$(target "$1")"
   if [ -z "$t" ]; then echo "$1: (none)"; return; fi
-  echo "$1 -> $t"
+  if unmerged "$t"; then echo "$1 -> $t [UNMERGED]"; else echo "$1 -> $t"; fi
   if [ -f "$root/$t/RELEASE" ]; then sed 's/^/  /' "$root/$t/RELEASE"; else echo "  (no RELEASE: missing or unfinished)"; fi
 }
 
@@ -97,7 +109,9 @@ take_lock() {
   fi
   local pid
   pid="$(cat "$lock/pid" 2>/dev/null || true)"
-  if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+  if [ -z "$pid" ]; then
+    echo "install-pinned: lock left by an interrupted run (no pid recorded); remove $lock if no install is running" >&2
+  elif ! kill -0 "$pid" 2>/dev/null; then
     echo "install-pinned: $lock was left by pid $pid, which is not running; remove it (rm -r '$lock') and run again" >&2
   else
     echo "install-pinned: another install-pinned (pid ${pid:-unknown}) holds $lock; run again when it finishes" >&2
@@ -113,7 +127,9 @@ if [ "$mode" = rollback ]; then
   [ -f "$root/$prev/RELEASE" ] || die "previous ($prev) has no RELEASE; not switching to it"
   switch current "$prev"
   [ -z "$cur" ] || switch previous "$cur"
-  echo "rolled back: current -> $prev${cur:+ (previous -> $cur)}"
+  note=""
+  if unmerged "$prev"; then unmerged_banner "$prev"; note=" -- NOT in origin/main"; fi
+  echo "rolled back: current -> $prev${cur:+ (previous -> $cur)}$note"
   echo "Restart the home server to load it (a new Claude Code session, or /mcp reconnect)."
   exit 0
 fi
@@ -134,12 +150,7 @@ if ! git -C "$repo" merge-base --is-ancestor "$sha" "$main"; then
     die "refusing $sha: it is not in origin/main, so it has not been merged; pass --allow-unmerged to install it anyway"
   fi
   merged=no
-  {
-    echo "################################################################################"
-    echo "WARNING: installing $sha, which is NOT in origin/main."
-    echo "The deploy preflight will run unreviewed code until a merged commit is installed."
-    echo "################################################################################"
-  } >&2
+  unmerged_banner "$sha"
 fi
 git -C "$repo" cat-file -e "$sha:tools/home-mcp/pyproject.toml" 2>/dev/null || die "$sha has no tools/home-mcp"
 
@@ -151,12 +162,18 @@ if [ "$(target current)" = "$rel" ] && [ -f "$final/RELEASE" ]; then
   exit 0
 fi
 
-# Under the lock, a .tmp or a release without RELEASE is what a killed run left behind.
+# Under the lock, a .tmp or a release without RELEASE is what a killed run left behind, unless current or previous
+# points at it: a running server may be using it.
+live=" $(target current) $(target previous) "
 for d in "$releases"/*; do
   [ -d "$d" ] || continue
   case "$d" in *.tmp) rm -rf "$d"; continue ;; esac
+  case "$live" in *" releases/$(basename "$d") "*) continue ;; esac
   [ -f "$d/RELEASE" ] || rm -rf "$d"
 done
+if [ -d "$final" ] && [ ! -f "$final/RELEASE" ]; then
+  die "$rel has no RELEASE but current or previous points at it; not rebuilding it in place (install another commit, or --rollback)"
+fi
 
 if [ -f "$final/RELEASE" ]; then
   echo "reusing release $sha (validated when it was installed)"
@@ -183,8 +200,12 @@ else
     tail -n 30 "$staging/test.log" >&2
     die "tests failed for $sha; current is unchanged ($(target current || true))"
   fi
-  summary="$(grep -E '[0-9]+ passed' "$staging/test.log" | tail -n 1 | sed -E 's/^=+ //; s/ =+$//')"
-  [ -n "$summary" ] || die "no passing tests reported for $sha; current is unchanged"
+  # grep finds nothing when every test skipped; under pipefail that must reach the message, not end the script.
+  summary="$({ grep -E '[0-9]+ passed' "$staging/test.log" || true; } | tail -n 1 | sed -E 's/^=+ //; s/ =+$//')"
+  if [ -z "$summary" ]; then
+    tail -n 5 "$staging/test.log" >&2
+    die "no passing tests reported for $sha; current is unchanged ($(target current || true))"
+  fi
 
   mv "$staging" "$final"
   staging=""
@@ -222,7 +243,12 @@ old="$(target current)"
 if [ -n "$old" ] && [ "$old" != "$rel" ]; then switch previous "$old"; fi
 switch current "$rel"
 built=""
-echo "installed: current -> $rel${old:+ (previous -> $old)}"
+if [ "$merged" = no ]; then
+  unmerged_banner "$sha"
+  echo "installed: current -> $rel${old:+ (previous -> $old)} -- NOT in origin/main"
+else
+  echo "installed: current -> $rel${old:+ (previous -> $old)}"
+fi
 
 # Keep the newest 3 releases, and current and previous whatever their age.
 keep=" $(target current) $(target previous) "
