@@ -5,8 +5,10 @@
 //    (--ui-kb-inset; a headless browser has no keyboard, so the variable is set the way the kit's watcher does);
 //  - the Assistant's one entry is the head's button; no area is marked on /assistant or an unknown address;
 //  - text at 200% (the root's font size) scrolls nothing sideways on the Home and System pages.
+//  - a Today mark whose words wrap to three or four lines stays clear of the tab bar when focused (Home from fixtures).
 // Usage (from the Mac): node tests/browser/shell-nav.mjs [base-url], e.g. against python3 tests/browser/preview.py
 import { chromium } from 'playwright';
+import { CASES, TODAY, lane, nowSec, routeHome } from './home-fixtures.mjs';
 
 const BASE = (process.argv[2] || 'http://127.0.0.1:8799').replace(/\/$/, '');
 const SIZES = [[390, 844], [1366, 900]];
@@ -157,6 +159,50 @@ for (const width of [320, 360, 390, 430]) {
       }
       await ctx.close();
     }
+  }
+}
+
+// A mark on Home's Today ruler whose words wrap to three or four lines stays clear of the tab bar when focused, whatever
+// the live hub's print is called today. Home's answers come from the fixtures (home-fixtures.mjs: two asks, so Today
+// starts below the fold), and the mark is put across the edge the tab bar's scroll padding leaves, as the live page had
+// it: focus then brings it up to that edge ("nearest"; a mark wholly out of view is centred instead and never tested
+// near the bar), and its words are written above it after.
+const LONG = 'RIFT10_PAIR70_CLEAN_X2D_WITH_HBS_plate_3.gcode.3mf: Printing, 98%';
+const longDay = () => {
+  const now = nowSec();
+  return { ...CASES.printing(), needs: CASES.busy_long().needs,
+    today: TODAY([lane('printer', 'X2D', 'Bambuddy', true, [{ start: now - 3 * 3600, end: now, until: now + 3600, kind: 'run', title: LONG }])]) };
+};
+for (const width of [320, 390, 430]) {
+  for (const colorScheme of ['light', 'dark']) {
+    const where = `${width}x844 ${colorScheme} long Today mark`;
+    const ctx = await browser.newContext({ viewport: { width, height: 844 }, colorScheme, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    await routeHome(page, longDay());
+    await page.goto(BASE + '/', { waitUntil: 'load' });
+    await page.waitForSelector('.ui-rail a[data-area]');
+    await page.waitForSelector('.hd-ruler__hit');
+    await page.waitForTimeout(800);
+    const mark = page.locator('.hd-ruler__hit').first();
+    const placed = await mark.evaluate((e) => {
+      const edge = innerHeight - parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom);
+      scrollTo(0, scrollY + e.getBoundingClientRect().top - edge + 20);
+      const r = e.getBoundingClientRect();
+      return { across: r.top < edge && r.bottom > edge, top: r.top, edge };
+    });
+    if (!placed.across) problems.push(`${where}: the mark could not be put across the padded edge (top ${Math.round(placed.top)}, edge ${Math.round(placed.edge)}), so focus is not tested`);
+    await mark.focus();
+    await page.waitForTimeout(150);
+    const r = await page.evaluate(([hitSrc]) => {
+      const hit = eval(hitSrc), e = document.activeElement.getBoundingClientRect(), bar = document.querySelector('.ui-rail').getBoundingClientRect();
+      const d = document.querySelector('.hd-day__detail');
+      return { on: document.activeElement.classList.contains('hd-ruler__hit'), under: hit(e, bar), bottom: e.bottom, barTop: bar.top,
+        lines: Math.round(d.getBoundingClientRect().height / parseFloat(getComputedStyle(d).lineHeight)), said: d.textContent };
+    }, [hit]);
+    if (!r.on) problems.push(`${where}: focus is not on the mark`);
+    if (r.lines < 3) problems.push(`${where}: the mark's words are ${r.lines} line(s), not the three or more this check is for: ${JSON.stringify(r.said)}`);
+    if (r.under) problems.push(`${where}: the focused mark ends at ${Math.round(r.bottom)}, under the tab bar (top ${Math.round(r.barTop)}), after its words wrapped to ${r.lines} lines`);
+    await ctx.close();
   }
 }
 
