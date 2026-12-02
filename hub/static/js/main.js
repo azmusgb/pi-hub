@@ -229,7 +229,23 @@ function markPage(page) {
   const pageRoot = page.state.root;
   const active = document.activeElement;
   const control = active && active !== pageRoot && pageRoot.contains(active) ? active : null;
-  return { control, page: tops(pageRoot), controlTop: control ? tops(control) : 0 };
+  return { control, page: tops(pageRoot), controlTop: control ? tops(control) : 0, y: window.scrollY, id: control ? focusId(pageRoot, control) : null };
+}
+
+// What a control is, so a redraw that replaced it can find its new copy: the same tag with the same words (or, when the
+// words changed, the same first class), and the same place among those.
+const wordsOf = (el) => (el.getAttribute("aria-label") || el.textContent || el.value || "").trim().slice(0, 60);
+const sameKind = (el, id) => el.tagName === id.tag && (wordsOf(el) === id.words || (id.cls && el.classList.contains(id.cls)));
+function focusId(root, el) {
+  const id = { tag: el.tagName, words: wordsOf(el), cls: el.classList[0] || "", nth: 0 };
+  id.nth = [...root.querySelectorAll(el.tagName)].filter((c) => sameKind(c, { ...id, cls: "" })).indexOf(el);
+  if (id.nth < 0) id.nth = 0;
+  return id;
+}
+function refocus(root, id) {
+  const exact = [...root.querySelectorAll(id.tag)].filter((c) => sameKind(c, { ...id, cls: "" }));
+  const likely = exact.length ? exact : [...root.querySelectorAll(id.tag)].filter((c) => sameKind(c, id));
+  return likely[Math.min(id.nth, likely.length - 1)] || null;
 }
 
 function holdScroll(page, change, taken = null) {
@@ -259,7 +275,11 @@ async function refresh() {
   let userMoved = false;
   const moveEvents = ["wheel", "touchmove", "keydown", "pointerdown"];
   const note = () => { userMoved = true; };
+  // A scroll with no wheel, touch or key event first (a scrollbar drag, find-in-page, an anchor jump, a screen reader) is the
+  // reader's move too. Only scrolls before the answer count: a redraw's own clamping lands after the listener is gone.
+  const scrolled = () => { if (Math.abs(window.scrollY - mark.y) > 0.5) userMoved = true; };
   for (const t of moveEvents) window.addEventListener(t, note, { passive: true, capture: true });
+  window.addEventListener("scroll", scrolled, { passive: true });
   mark.userMoved = () => userMoved;
   const retry = page.notice.querySelector("button");
   if (retry) { retry.disabled = true; retry.textContent = "Checking…"; }
@@ -268,6 +288,10 @@ async function refresh() {
     if (page !== current || skipped) return;
     page.lastOk = Date.now();
     page.error = false;
+    // A page that redrew its controls leaves focus on nothing: put it back on the new copy of what the reader had, unless
+    // they have moved on since (a key, a touch, a scroll) or focus went somewhere on purpose.
+    const lost = mark.control && !mark.control.isConnected && (!document.activeElement || document.activeElement === document.body);
+    if (lost && !userMoved && mark.id) refocus(page.state.root, mark.id)?.focus({ preventScroll: true });
     holdScroll(page, () => { page.notice.hidden = true; page.state.root.classList.remove("offline"); }, mark);
   } catch (e) {
     if (page !== current) return;
@@ -285,6 +309,7 @@ async function refresh() {
     }, mark);
   } finally {
     for (const t of moveEvents) window.removeEventListener(t, note, { capture: true });
+    window.removeEventListener("scroll", scrolled);
     page.loading = false;
     page.state.root.setAttribute("aria-busy", "false");
     if (page === current) { tick(); refreshFreshness(page); }
