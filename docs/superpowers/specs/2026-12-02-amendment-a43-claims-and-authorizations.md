@@ -208,6 +208,7 @@ counters (§8) and the value or a contract entry is changed by PR.
 | version | an integer for compare-and-set |
 | lease columns | `last_seen_at`, `lease_until`: in-place columns, recomputed when read (§3.4) |
 | checkpoint | the latest one (§3.7) |
+| owner of record | per branch, PR and target atom, the latest verified `claim.granted`, `pr.opened` or `branch.pushed` (§3.10 O1). A **projection table in `project.KEYS`** (rebuilt by replay of `ops`), retained until the PR merges or closes or the branch is deleted, plus 30 days; **not a new store** |
 | idempotency | `scope`, `key`, `payload_hash` (§3.8) |
 | reason | required for a take-over or an owner override |
 
@@ -225,7 +226,7 @@ transaction. With one writer, steps 1 and 2 can't interleave.
 3. If something conflicts, return `409` with the holder's execution, title, state, last report and checkpoint. A
    refusal is **not** appended to the log. Refusals count against the source's rate limit (A35: 60 a minute).
 
-`mission_claims`, `mission_claim_atoms` and `mission_authorizations` are added to `project.KEYS`. The lease columns
+`mission_claims`, `mission_claim_atoms`, `mission_authorizations` and the owner-of-record projection (`mission_owners`) are added to `project.KEYS`. The lease columns
 are added to the in-place set (like executions' `tool_*`), so `replay()`/`differences()` cover them.
 
 ### 3.4 Lease: long work told apart from abandoned work
@@ -381,6 +382,9 @@ initiative through the ledger, and the map can be read **without messaging the s
   **owner of record** until the PR is merged or closed, or the branch is deleted, plus 30 days (a tunable). A claim
   freed by `session.ended` leaves the owner of record in place with `claim state: ended`, so "who had this" stays
   answerable.
+- *Ownerless PRs get activity from GitHub, not from reports:* idleness and activity of a PR with no verified claim are
+  derived from GitHub (the head commit's time, the PR's `updated_at`). A reported event never keeps a PR "active" or
+  makes it "idle".
 - *Authorship is not evidence:* a PR's GitHub author is shown but never used as an owner, because it is the same
   account for every session.
 
@@ -396,7 +400,10 @@ initiative through the ledger, and the map can be read **without messaging the s
 **O3. Stale-session recovery.** A session is *unreachable* for one of these recorded reasons, shown beside the claim as
 `reachability`: **ended** (`session.ended`), **idle** past the lease (`stale`, §3.4), **message held** (a cross-session
 message queued and not delivered), **permission mismatch** (a peer whose permission mode can't receive it), or
-**no hook** (§3.9). The sender records a held or expired message as `coordination.limited {claim, kind, at}`.
+**no hook** (§3.9). The emitter of `coordination.limited {claim, kind, at}` is a **PostToolUse hook on the cross-session message tool's
+result**, which classifies it as `held`, `expired` or `permission_mismatch`. What that tool's result reports, and
+whether a hook sees it, is **spike S14** (C1); until it passes the event has no emitter and the reachability reasons
+that need it show "unknown". **Reachability reasons are display-only: they are never inputs to §3.4 or §3.5.**
 - *An unanswered or held message is never evidence of consent or of availability.* It doesn't extend a lease, doesn't
   move a claim out of `stale`, and doesn't authorize or block a take-over. Only the lease (§3.4) and the verified
   state of §3.5 decide.
@@ -406,21 +413,45 @@ message queued and not delivered), **permission mismatch** (a peer whose permiss
   interrupted" (§8) with the take-over action; the first take-over creates the claim that was missing, with the same
   verified heads and reason.
 
-**O4. Fencing of PR-branch pushes after a take-over.** GitHub can't run a fence on a push, so no push can be refused
-at the source. The choice, **made at the executor: a push by a superseded session is refused at merge, and flagged
+**O4. A mistake guard for PR-branch pushes after a take-over.** This is a guard against a **confused but hooked**
+worker, not a fence against a hostile or unhooked one: the hook's reports are forgeable and an unhooked session sends
+none (O6). GitHub can't run a fence on a push, so no push can be refused at the source. The choice, **made at the executor: a push by a superseded session is refused at merge, and flagged
 earlier.**
 - *Detection:* after a take-over, a `branch.pushed` event from the old execution for that branch is stored with
   `superseded = 1` (§3.8), and the head SHA it names is marked "pushed by a superseded session".
-- *Flag:* the tap page (§5.2) shows "head <sha7> was pushed by a superseded session at <time>".
+- *Flag:* the tap page (§5.2) shows "head <sha7> was pushed by a superseded session at <time>", **with the event,
+  its source, and whether GitHub verified the SHA (O6)**, so an acknowledgement is an informed decision and not a habit.
 - *Refuse:* the gate gains check 10 (§5.3): refused `superseded_push` if the head SHA to merge, or any commit between
   the verified take-over head and it, is marked. The owner's tap may acknowledge it explicitly
   (`scope` gains `+ack:superseded_push`, inside the signed challenge, §2.2), which is the owner's decision and not
-  ownership data allowing anything.
+  ownership data allowing anything. **`superseded_push` ends the row `invalidated`, the same as `not_fresh`**; the owner
+  taps again with the acknowledgement, which makes a new row.
 - *Why refuse rather than only flag:* the executor is the only enforcement point on a PR branch, a flag alone lets a
   stale worker's push merge on a routine tap, and the refusal can be lifted by the owner at no cost. *Why it is safe to
   refuse on reported data:* the hook is a convenience, so an unreported push is simply not marked (no refusal), and a
   marked one adds a refusal only (O5). The head-moved check (§5.3 check 4) already invalidates any authorization whose
   head the stale push changed.
+
+**O6. The reports are verified at ingest, and GitHub is read by a named identity.**
+- *Verify before it counts.* Every `pr.opened` and `branch.pushed` is checked against GitHub when it arrives (every
+  Mac session shares one key, so the key proves nothing about which session spoke). The PR or branch must **exist in
+  this repo id**, and the event's SHA must be **the branch head or an ancestor of it** (compare endpoint). Otherwise
+  the event is appended `superseded = 0` with `verified = false`, **sets no mark and creates no owner of record**.
+  A verified event records `verified = true` and the SHA's verification result, which the tap shows.
+- *Why a forged report can't do much.* A session that sends another execution's id, a SHA not on the branch, or a PR in
+  another repo gets no mark and no ownership. A session can still *truthfully* push, which is just a push. Nothing in
+  the claim grant or the take-over reads an owner of record, so a forged one can't block either (§9).
+- *The read identity.* The sweep, the ingest verification, the take-over's reads (§3.5) and the tap's re-read (§5.2)
+  run in the **Pi Hub web service** with the **reporter App** (§7.1), which gains read-only **Pull requests: read,
+  Contents: read and Metadata**. It still can't merge or push. (The signer reads GitHub itself with its own App for
+  the gate, §5.5.) A separate third read-only App was considered and rejected: it adds a key to rotate for no extra
+  isolation, since the reporter already has no write on Contents or Pull requests.
+- *Rate budget.* Requests use `ETag` and `If-None-Match`, so an unchanged answer is a `304` and costs nothing against
+  the primary limit. The sweep lists each repository's open PRs every 60 seconds (4 conditional requests a minute),
+  and reads a PR's files and commits only when its head SHA changed, cached by SHA. The budget is at most 1,500
+  requests an hour of an installation's 5,000; on `403` or `429` it backs off to `Retry-After` or the reset time.
+- *A failed read is a state.* If GitHub can't be read, the page and the `conflicts` route say **"GitHub not readable
+  since <time>"** and `unavailable`, never "no conflicts" and never an empty list.
 
 **O5. Enforcement is independent of ownership.** Ownership, claims, fences and reachability are coordination data.
 - **No enforcement point trusts them to allow anything:** the merge gate's checks 1 to 9, the rulesets, the signer and
@@ -1141,8 +1172,9 @@ Which credentials a session can reach, and what makes each a boundary, is §2.2.
     next bullet). **Checks: write only in a design-B build.** It holds the bypass role. Its key is readable only by
     the signer's unix user.
   - **`pi-hub-report` (the reporter):** Commit statuses: write (the `owner-merge-instruction` display) and Checks:
-    write (T2 `release-verified`). **No Contents, no Pull requests.** The Pi Hub service and the Pi's release service
-    use it. It can't merge or push.
+    write (T2 `release-verified`), and read-only **Pull requests: read, Contents: read and Metadata** for the ownership
+    sweep, ingest verification, take-over reads and the tap re-read (§3.10 O6). **No write on Contents or Pull
+    requests.** The Pi Hub service and the Pi's release service use it. It can't merge or push.
   - Neither App posts the name `owner-authorized` in a C build (§5.4).
   Rotation is the owner's action on GitHub plus a file replace on the Pi.
 - **How `release` moves under design C (LocalAI).** Chosen: **the signer fast-forwards `release` as the bypass actor**,
@@ -1256,6 +1288,18 @@ types and the `emitters` map validate against `mission-events-v1.1.json`.
 - *O4:* after a take-over, a `branch.pushed` from the old execution is stored with `superseded = 1`, shown at the tap,
   and the merge is refused `superseded_push`; with `+ack:superseded_push` in the signed challenge it passes; with the
   event missing it passes.
+- *Forgery (M-A):* an event with another execution's id, a SHA not on the branch, or a PR not in the repo creates no
+  mark and no owner of record and is stored `verified = false`; a verified push by the current holder is the only way a
+  mark can be set, and one by a superseded execution is marked. Idleness of an ownerless PR comes from the head
+  commit's time and `updated_at`: a reported event changes neither. A reported owner of record **never blocks a claim
+  grant or a take-over** (a test grants and takes over with a forged owner of record present).
+- *Superseded push (M-B):* `superseded_push` ends the row `invalidated`; a new tap with `+ack:superseded_push` makes a
+  new row that passes; the tap shows the event, its source and the SHA's verification result.
+- *Reachability (M-C):* a test greps and traces the code: **no path reads `coordination.limited` except the display**
+  (not §3.4, §3.5, the gate, nor the sweep's conflict logic). With S14 unpassed the reason shows "unknown".
+- *GitHub reads (M-D):* the reporter's read calls use `If-None-Match`; an unchanged poll costs no primary-limit
+  request; a PR's files are read only on a head change; with GitHub failing, the page and the `conflicts` route show
+  "GitHub not readable" and `unavailable`, never "no conflicts"; a `429` backs off.
 - *O5:* with the ownership projection emptied, corrupted or the claims service stopped, checks 1 to 9, the signer and
   the Pi authorization stage answer exactly as with it running (a differential test); no code path lets ownership data
   turn a refusal into an allow; no endpoint relays a message across permission modes.
@@ -1429,6 +1473,8 @@ and for no other reason.
   security key, **and whether sudo mode gates ruleset edits and App-key changes**. If it doesn't, admin actions move to
   a browser profile or device a session can't reach, and X1 stays "convenience" until that is tested.
 - **S11** The compare endpoint's status values for ancestor, tip, ahead and diverged; the unauthenticated rate limit.
+- **S14** (C1) What the cross-session message tool's result exposes to a PostToolUse hook, so held, expired and
+  permission-mismatched messages can be classified (§3.10 O3).
 - **S13** (optional) A scheduled workflow on a public repository that reads the effective rules and opens an issue
   when protection is off: its schedule limits (including GitHub disabling scheduled workflows after inactivity).
 - **S12** (C3a) The `.path` unit starting the root release; a read-only SQLite open beside the writer, for the hook
@@ -1654,3 +1700,16 @@ Over-build:
   don't depend on it; no cross-session permission boundary is weakened; a held message is a recorded limitation:
   §3.10 O5, §9.
 - **Scope.** No new store, framework or dashboard; new events and routes are in §4 and phased into C1 in §10.
+
+### 11.7 Review fixes for the ownership requirements (review of `9db89ad`: approve with fixes)
+
+- **M-A Forgeable reports.** `pr.opened` and `branch.pushed` are verified against GitHub at ingest (this repo id; SHA
+  is the head or an ancestor); idleness of ownerless PRs comes from GitHub; O4 is retitled a mistake guard; forge tests
+  and "owner of record never blocks a grant or take-over": §3.10 O1, O4, O6, §9.
+- **M-B `superseded_push`.** Ends the row `invalidated`, like `not_fresh`; the tap shows the event, source and SHA
+  verification; a test: §3.10 O4, §9.
+- **M-C `coordination.limited`.** Emitter named (a PostToolUse hook on the message tool's result), the behaviour is
+  spike S14, reasons are display-only, and a test that nothing else reads it: §3.10 O3, §10, §9.
+- **M-D GitHub read identity.** The reporter App gains read-only Pull requests, Contents and Metadata, used by the Pi
+  Hub web service; ETag and a poll budget; a failed read shows "GitHub not readable": §3.10 O6, §7.1, §9.
+- **Owner-of-record storage.** A projection table (`mission_owners`) in `project.KEYS`, not a new store: §3.2, §3.3.
