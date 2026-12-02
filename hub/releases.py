@@ -356,9 +356,26 @@ def _build(target, detail, prev, now, source):
 
 def _keeps_deployed_at(detail, running, report):
     """A deployed report of the commit already running, from a clean tree and of the same version, is a re-report (a
-    target says again what runs, as print-lab does when GitHub main moves): the commit went live when it first did."""
+    target says again what runs, as print-lab does when GitHub main moves): the commit went live when it first did.
+    A report that ends a drift is not one: something else ran in between, so putting the commit back is a deployment.
+    A version left out (on either side) is not stated, so it is no change; two stated versions compare strictly, so
+    v1.0.0 then V1.0.0 is a change (owner decision whether case should count; this keeps it counting)."""
+    stated = detail.get("version") is not None and report.get("version") is not None
     return bool(detail.get("deployed_at") and running and _same(running, report["commit"]) and not detail.get("dirty")
-                and not report.get("dirty") and detail.get("version") == report.get("version"))
+                and not report.get("dirty") and not detail.get("drift_from")
+                and not (stated and detail["version"] != report["version"]))
+
+
+def _upstream(detail, main):
+    """Takes `main`'s GitHub main as the upstream only from a good check (current or behind) that says when it was
+    fetched, and never one older than the upstream already kept: upstream_* never go back, and upstream_sha is never
+    set without its time. The upstream is the reporter's word (a deploy-key holder's), not checked against GitHub."""
+    at = (main or {}).get("fetched_at")
+    if not main or main["state"] == "unknown" or at is None:
+        return
+    if detail.get("upstream_checked_at") is not None and at < detail["upstream_checked_at"]:
+        return
+    detail["upstream_sha"], detail["upstream_checked_at"] = main["github_main"], at
 
 
 def _main_for(report, running):
@@ -394,6 +411,8 @@ def put(target, report, now):
                 detail["previous"] = report["previous"]
             if not _keeps_deployed_at(detail, running, report):
                 detail["deployed_at"] = report["at"]
+            if report.get("version") is None and _same(running, report["commit"]):
+                report = {**report, "version": detail.get("version")}  # the same commit, its version not said: kept
             running = report["commit"]
             detail["observed_at"] = report["at"]
         elif report.get("running"):
@@ -412,8 +431,7 @@ def put(target, report, now):
             detail["main"] = main
         else:
             detail.pop("main", None)
-        if main and main["state"] != "unknown":  # an unknown check leaves the last good one in place
-            detail["upstream_sha"], detail["upstream_checked_at"] = main["github_main"], main["fetched_at"]
+        _upstream(detail, main)  # an unknown, untimed or older check leaves the last good one in place
         detail["reported_at"] = now
         detail.update(target=target, label=TARGETS[target], commit=running, mechanism=report["mechanism"], head=head,
                       last={k: report[k] for k in ("commit", "result", "at", "message", "tests") if k in report})
