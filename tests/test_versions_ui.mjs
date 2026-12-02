@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { versionRows, historyRows } from "../hub/static/js/versions.js";
+import { install, text } from "./helpers/fake_dom.mjs";
+import { versionRows, historyRows, versionsPlate } from "../hub/static/js/versions.js";
 
 const A = "a".repeat(40), B = "b".repeat(40);
 const rec = (target, state, detail = {}, extra = {}) => ({
@@ -87,3 +88,51 @@ test("Atlas-kept repos link to Architecture at this commit, in the shell (A4); t
   assert.equal(versionRows([live("netmon")])[0].atlas, "");
 });
 
+
+// print-lab's report says where its checkout stands against GitHub main (detail.main).
+const labRec = (state, main, headline) => rec("print-lab", state,
+  { commit: A, deployed_at: 1000, mechanism: "lab-pull", last: { commit: A, result: "deployed", at: 1000 }, main },
+  { headline, severity: state === "live" ? "ok" : "info" });
+
+test("a checkout at GitHub main is a quiet live row", () => {
+  const [r] = versionRows([labRec("live", { state: "current", github_main: A, live: A, fetched_at: 900,
+    behind: { commits: 0, prs: [], prs_more: 0 } }, "aaaaaaa is live")]);
+  assert.deepEqual([r.chip, r.tone, r.note, r.unknown], ["Live", "ok", "", false]);
+});
+
+test("behind GitHub main is Behind, saying by how much in the record's words", () => {
+  const headline = "aaaaaaa is live; 3 commits behind GitHub main bbbbbbb (#12, #13)";
+  const [r] = versionRows([labRec("behind", { state: "behind", github_main: B, live: A, fetched_at: 900,
+    behind: { commits: 3, prs: [12, 13], prs_more: 0 } }, headline)]);
+  assert.deepEqual([r.chip, r.tone, r.note], ["Behind", "", headline]);
+});
+
+test("an unknown main is Unknown, never Live, and still shows what runs", () => {
+  const headline = "aaaaaaa is running; whether it is GitHub main's latest isn't known: couldn't fetch GitHub main";
+  const [r] = versionRows([labRec("unknown", { state: "unknown", reason: "fetch_failed", github_main: null, live: A,
+    fetched_at: null, behind: null }, headline)]);
+  assert.deepEqual([r.chip, r.tone, r.unknown], ["Unknown", "unknown", false]);
+  assert.equal(r.commit, "aaaaaaa");
+  assert.match(r.line, /^deployed .+ by print-lab's lab pull$/);
+  assert.equal(r.note, headline, "no last check to show: nothing about one is said");
+});
+
+test("an unknown main with an earlier comparison shows it as stale, with its age", () => {
+  const main = { state: "unknown", reason: "fetch_failed", github_main: B, live: A, fetched_at: 900,
+    behind: { commits: 3, prs: [12, 13], prs_more: 0 } };
+  const [r] = versionRows([labRec("unknown", main, "aaaaaaa is running; whether it is GitHub main's latest isn't known: couldn't fetch GitHub main")]);
+  assert.equal(r.chip, "Unknown");
+  assert.match(r.note, /\. Last checked .+: 3 commits behind bbbbbbb\.$/);
+  const [level] = versionRows([labRec("unknown", { ...main, github_main: A, behind: { commits: 0, prs: [], prs_more: 0 } }, "x")]);
+  assert.match(level.note, /^x\. Last checked .+: at GitHub main\.$/);
+  const [noTime] = versionRows([labRec("unknown", { ...main, fetched_at: null }, "x")]);
+  assert.equal(noTime.note, "x", "a comparison with no time is not shown as a last check");
+});
+
+test("an unknown row with a commit is counted, but not as live", () => {
+  const dom = install();
+  try {
+    const rows = versionRows([live(), labRec("unknown", { state: "unknown", reason: "fetch_failed" }, "x")]);
+    assert.match(text(versionsPlate(rows)), /1 of 2 live/);
+  } finally { dom.uninstall(); }
+});

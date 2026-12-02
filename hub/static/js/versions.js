@@ -39,10 +39,12 @@ export function versionRows(records = []) {
     const last = d.last || {};
     const target = d.target || r.id.slice("release:".length);
     let [chip, tone] = CHIP[r.state] || [r.state, ""];
-    if (last.result === "failed" || last.result === "rolled-back") tone = "warn";
-    if (r.state === "unknown") {
+    if (r.state === "unknown" && !d.commit) {
       return { id: r.id, target, label: d.label || target, chip, tone, unknown: true, line: "Not publishing yet", note: "" };
     }
+    // A commit whose standing against GitHub main isn't known (detail.main) is Unknown, never Live.
+    if (r.state === "unknown") [chip, tone] = ["Unknown", "unknown"];
+    if (last.result === "failed" || last.result === "rolled-back") tone = "warn";
     const href = d.commit && REPO[target] ? `https://github.com/${REPO[target]}/commit/${d.commit}` : "";
     const atlas = d.commit && ATLAS[target] && /^[0-9a-f]{40}$/.test(d.commit)
       ? `/assistant?to=${encodeURIComponent(`architecture?repo=${ATLAS[target]}&commit=${d.commit}`)}` : "";
@@ -52,9 +54,17 @@ export function versionRows(records = []) {
       id: r.id, target, label: d.label || target, chip, tone, unknown: false,
       commit: short(d.commit), href, atlas, dirty: !!d.dirty, line: parts.filter(Boolean).join(" "),
       // Anything other than a clean, live deploy says what happened, in the record's own words.
-      note: quiet ? "" : [r.headline, last.result !== "deployed" ? r.cause : ""].filter(Boolean).join(". "),
+      note: quiet ? "" : [r.headline, last.result !== "deployed" ? r.cause : "", lastCheck(d.main)].filter(Boolean).join(". "),
     };
   });
+}
+
+// An unknown main may keep its last good comparison with GitHub main (a fetch failed): shown as stale, with its age.
+function lastCheck(main) {
+  if (main?.state !== "unknown" || !main.github_main || !main.behind || !Number.isFinite(main.fetched_at)) return "";
+  const n = main.behind.commits;
+  const where = n ? `${n} commit${n === 1 ? "" : "s"} behind ${short(main.github_main)}` : "at GitHub main";
+  return `Last checked ${inLine(main.fetched_at)}: ${where}.`;
 }
 
 // Pi Hub's own history (the release runner's log), with "Go back to this" for a retained live version.
