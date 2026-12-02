@@ -1,5 +1,5 @@
 """Deploy preflight for the Pi Hub and Local AI, read from each target's own authoritative records. Read-only:
-git rev-parse, status, merge-base and ls-remote locally; fixed read commands over SSH; never fetch or push."""
+git rev-parse, status, merge-base, log and ls-remote locally; fixed read commands over SSH; never fetch or push."""
 import asyncio
 import json
 import re
@@ -14,6 +14,8 @@ Runner = Callable[..., Awaitable[shell.Run]]
 REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
 SHA = re.compile(r"^[0-9a-f]{7,40}$")
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
+# A PR number in a merge commit's subject ("Merge pull request #N from ...") or a squash merge's ("... (#N)").
+PR_SUBJECT = re.compile(r"^Merge pull request #(\d+)\b|\(#(\d+)\)\s*$")
 # What a Pi release attempt can end as (deploy/pi-hub-release's record()): only "live" means it is running and healthy.
 PI_OK = "live"
 # Get-LocalAI-DeployStatus.ps1 fields without which readiness cannot be judged.
@@ -57,6 +59,38 @@ async def _contains(run: Runner, repo: str, ancestor: str, descendant: str) -> b
 async def _resolve(run: Runner, repo: str, ref: str) -> str | None:
     r = await run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"])
     return r.out.strip() if r.code == 0 and r.out.strip() else None
+
+
+async def _merged_not_live(run: Runner, repo: str, github_main: str | None, live: str | None) -> dict | None:
+    """What GitHub main has that the running release doesn't: None when they are in step. Unknown when either side
+    couldn't be read, so a failed read never looks in step. When the checkout has the running release but not GitHub
+    main, GitHub main can't be in the release (a local commit's ancestors are local): behind, count unknown until a
+    fetch. When it lacks the running release, whether it contains GitHub main is unknown."""
+    out = {"state": "unknown", "github_main": github_main, "live": live, "commits": None, "prs": None}
+    if not github_main or not live:
+        return out
+    if _same(github_main, live):
+        return None
+    r = await run(["git", "-C", repo, "log", "--format=%s", f"{live}..{github_main}"])
+    if r.code != 0:
+        behind = await _resolve(run, repo, live) is not None and await _resolve(run, repo, github_main) is None
+        return out | {"state": "behind"} if behind else out
+    subjects = [line for line in r.out.splitlines() if line.strip()]
+    if not subjects:
+        return None  # the running release already contains GitHub main
+    prs = sorted({int(m.group(1) or m.group(2)) for m in map(PR_SUBJECT.search, subjects) if m})
+    return out | {"state": "behind", "commits": len(subjects), "prs": prs}
+
+
+def _merged_not_live_warning(m: dict) -> str:
+    if m["state"] == "unknown":
+        return (f"can't tell whether GitHub main ({m['github_main'][:10]}) is live (live {m['live'][:10]}): the "
+                "local checkout lacks the running release; fetch to compare")
+    head = f"GitHub main ({m['github_main'][:10]}) has merged work that isn't live (live {m['live'][:10]})"
+    if m["commits"] is None:
+        return f"{head}; the local checkout lacks it, so the count is unknown: fetch to see it"
+    prs = f", PRs {', '.join(f'#{n}' for n in m['prs'])}" if m["prs"] else ""
+    return f"{head}: {m['commits']} commit{'s' if m['commits'] != 1 else ''}{prs}"
 
 
 def _checkout(status: shell.Run) -> dict:
@@ -166,6 +200,19 @@ async def _against_intended(run: Runner, repo: str, ref: str, sha: str, targets:
             blockers.append(f"{name} ({target[:10]}) is not in the local checkout; fetch to compare before releasing")
 
 
+async def _github_findings(run: Runner, repo: str, intended: str | None, sha: str | None, local_main: str | None,
+                           github_main: str | None, merged: dict | None, warnings: list) -> None:
+    """Information, never a blocker: merged work that isn't live (unless the intended commit would ship it), and a
+    default intended ref read from a local main that is behind GitHub."""
+    ships_it = bool(sha and github_main) and (sha == github_main or await _contains(run, repo, github_main, sha) is True)
+    # An unknown with both sides read is a gap in the local checkout; one with a side unread is already an error.
+    if merged and (merged["state"] == "behind" or merged["github_main"] and merged["live"]) and not ships_it:
+        warnings.append(_merged_not_live_warning(merged))
+    if (intended is None and local_main and github_main and local_main != github_main
+            and await _contains(run, repo, github_main, local_main) is not True):
+        warnings.append(f"local main ({local_main[:10]}) is behind GitHub main ({github_main[:10]}); fetch before releasing")
+
+
 async def pi_hub(run: Runner, intended: str | None) -> dict:
     repo, host = shell.pihub_repo(), shell.pi_host()
     ref = intended or "main"
@@ -205,9 +252,12 @@ async def pi_hub(run: Runner, intended: str | None) -> dict:
             install_blockers.append(f"install.sh ships local main ({local_main_r[:10]}), not {ref}; the checks above are for {ref}")
         if _same(sha_r, live["sha"]):
             warnings.append("the intended commit is already live; a release would be a no-op")
+    merged = await _merged_not_live(run, repo, github_main, live_full or live["sha"])
+    await _github_findings(run, repo, intended, sha_r, local_main_r, github_main, merged, warnings)
     _unreadable(errors, blockers)
     return _shape("pi-hub", ref, sha_r, errors, blockers, warnings,
-                  github_main=github_main, deploy_remote_main=pi_main, live=live, checkout=checkout,
+                  github_main=github_main, merged_not_live=merged, deploy_remote_main=pi_main, live=live,
+                  checkout=checkout,
                   local_checkout_clean=None if checkout["state"] == "unknown" else checkout["state"] == "clean",
                   install_sh={"ready": not blockers and not install_blockers, "blockers": install_blockers,
                               "warnings": []})
@@ -325,11 +375,12 @@ async def localai(run: Runner, intended: str | None) -> dict:
     if st:
         _status_findings(st, task, blockers, warnings)
     _release_findings(live_sha, github_release, github_main, task["next_run"], blockers, warnings)
+    merged = await _merged_not_live(run, repo, github_main, live_sha)
     if intended:
         _intended_findings(intended, live_sha, github_release, blockers, warnings)
     _unreadable(errors, blockers)
     return _shape("localai", intended, None, errors, blockers, warnings,
-                  github_release=github_release, github_main=github_main, live=live,
+                  github_release=github_release, github_main=github_main, merged_not_live=merged, live=live,
                   pc_checkout={"head": st.get("repoHead"), "release_as_fetched": st.get("originRelease"),
                                "clean": pc_clean},
                   safe_deploy_task=task, target_checked_at=st.get("checkedAt"))
