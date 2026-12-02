@@ -203,12 +203,26 @@ async def test_pi_health_unreadable_backups_are_unknown_not_none():
 
 
 async def test_pi_health_carries_the_hubs_backup_verdict():
-    # The hub's own backups reading ("current" or "behind") rides along, so no caller has to judge raw hours.
-    fixtures = {**FIXTURES, "/api/freshness": {"as_of": NOW, "readings": [
-        {"key": "backups", "label": "Backups", "state": "behind", "checked_at": NOW - 30, "max_age": 900,
-         "reading": "Mac not backed up for 3 days"}]}}
+    # The hub's backups record (state ok/behind/unknown, as hub/things/network.py builds it) rides along, so no caller
+    # judges raw hours. /api/freshness can't serve: its rows only say whether a record is current, never "behind".
+    behind = {"id": "backups", "state": "behind", "severity": "attention", "source": "pi_status", "stale": False,
+              "as_of": NOW - 30, "headline": "The Mac hasn't backed up for 3 days", "detail": {"machines": []}}
+    fixtures = {**FIXTURES, "/api/records": {**FIXTURES["/api/records"], "records": [*FIXTURES["/api/records"]["records"], behind]}}
     d = await data(build_server(serve(fixtures)), "pi_health")
-    assert d["backups_verdict"] == {"state": "behind", "reading": "Mac not backed up for 3 days", "stale": False}
+    assert d["backups_verdict"] == {"state": "behind", "headline": "The Mac hasn't backed up for 3 days", "stale": False}
+    # No backups record: unknown, not fine.
+    assert (await data(build_server(serve()), "pi_health"))["backups_verdict"] is None
+
+
+@pytest.mark.parametrize("answer", [{"status": 502}, {"body": {"repos": []}}, {"body": {"available": True}}])
+async def test_pi_health_failed_or_malformed_backups_are_unknown(answer):
+    if "status" in answer:
+        server = build_server(serve(status={"/api/system/backups": answer["status"]}))
+    else:
+        server = build_server(serve({**FIXTURES, "/api/system/backups": answer["body"]}))
+    d = await data(server, "pi_health")
+    assert d["backups"] is None and d["ok"] is False
+    assert any(e["source"] == "pi-hub /api/system/backups" for e in d["errors"])
 
 
 async def test_recent_alerts_sorts_filters_and_limits():
@@ -231,7 +245,7 @@ async def test_unreachable_hub_is_a_structured_failure():
     d = await data(build_server(factory(handler)), "pi_health")
     assert d["ok"] is False and d["services"] == [] and d["health"] is None
     assert {e["error"] for e in d["errors"]} == {"unreachable"}
-    assert len(d["errors"]) == 3  # /api/pi, /api/system/backups, /api/freshness (backups verdict)
+    assert len(d["errors"]) == 3  # /api/pi, /api/system/backups, /api/records (backups verdict)
 
 
 async def test_timeout_and_bad_json_are_named():
