@@ -171,11 +171,11 @@ def test_a_tmp_left_by_a_writer_killed_mid_write_is_removed(release):
     assert not list(kept.glob('*.tmp')) and len(list(kept.glob('pi-hub-*.json'))) == 1
 
 
-def test_evidence_written_by_a_failed_release_is_read_by_the_hub(release, tmp_path):
+def test_evidence_written_by_a_failed_release_is_read_by_the_hub(release, tmp_path, monkeypatch):
     root, _, run = release
     run('py')
-    os.environ['HUB_NO_SAMPLER'] = '1'
-    os.environ['HUB_DB'] = str(tmp_path / 'hub.db')
+    monkeypatch.setenv('HUB_NO_SAMPLER', '1')
+    monkeypatch.setenv('HUB_DB', str(tmp_path / 'hub.db'))
     from hub import records, releases
     records._reset_memory()
     assert releases.read_inbox(time.time(), str(root / 'var/lib/pi-hub-releases/inbox')) == 1
