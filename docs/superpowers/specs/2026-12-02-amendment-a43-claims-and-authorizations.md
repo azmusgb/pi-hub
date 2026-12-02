@@ -7,6 +7,9 @@ an approval of the design details this text adds.
 Amends:
 - **A35 §6.1**: adds a `Claim` entity (§3) and gives the `Authorization` entity ("off in v1") a defined shape (§5.2).
 - **A35 §7.4**: new routes under `/api/missions/claims`, `/api/missions/authorizations` and the merge executor (§4).
+- **A35 D2 mechanism and App scope**: D2's "status on the head SHA, set by Pi Hub on your tap" becomes a merge
+  executor in Pi Hub whose GitHub App holds Pull requests and Contents write and no Administration (§5.5, §7.1). The
+  status is no longer the control.
 - **A35 §9.4 and §11**: authorization becomes real, but only through GitHub protection and the executor (§5). Direction
   stays advisory everywhere else.
 - **A35 §21.3 / D11**: answered "not now; revisit at M4" on 24 Nov; reopened on new evidence (§5.1) and **approved in
@@ -23,8 +26,14 @@ Builds on:
 Leaves unchanged:
 - Every repo's tests, gates and deploy mechanisms, except where §6.2 and §6.5 say so.
 - print-lab's printing rules. Nothing here starts, queues or approves a print.
-- The owner's `CLAUDE.md`, and the rule that merges happen on the owner's chat "merge". The authorization in §5 is
-  how that word gets enforced by GitHub, not a substitute for it.
+- The owner's `CLAUDE.md` rule that a merge happens only on the owner's word for that PR. The tap in §5.2 **is** that
+  word, for that PR and SHA, enforced by GitHub and the executor; a session can only request it.
+
+Rule changes that need the owner's own yes, separate from merging this PR:
+1. **T1 reverses the standing rule that GitHub Actions doesn't run for LocalAI** (§5.8, D13).
+2. **`CLAUDE.md`'s "deploys do not need my confirmation"** stays true about confirmation but becomes conditional on
+   GitHub: a Pi deploy is refused if GitHub can't show the commit is on `main` (§6.2, §6.5, D18).
+3. **LocalAI can't ship while Pi Hub is down**, a change to the failure-independent path baseline D2 gave it (§6.5).
 
 Read on 2 Dec 2026:
 - pi-hub `f372bfa`: A35 including §21-22, `hub/missions/store.py`, `deploy/pi-hub-pre-receive`,
@@ -44,7 +53,8 @@ Facts this text relies on:
   (jobs `lint`, `test`). Both run on pull requests and on pushes to `main`.
 
 Before this PR, an independent review read the first draft and found 4 blockers and 7 major issues (§11.2). The owner
-then decided D1-D7 and D11 and listed ten required corrections; §11.1 answers each.
+then decided D1-D7 and D11 and listed ten required corrections; §11.1 answers each. A second independent review
+of the revision (approve with fixes) is answered in §11.3.
 
 ## 1. Why
 
@@ -90,31 +100,57 @@ Non-goals:
 Anti-goals:
 - A claim never authorizes anything.
 - A tap never deploys, restarts, prints or changes a house setting (A33 and A35 are unchanged). A merge tap merges
-  one reviewed PR; nothing else.
+  one reviewed PR at one SHA; nothing else.
 
 ### 2.2 What is a boundary and what is a convenience
 
-Correction 7. The two kinds are different in kind, and this amendment names which each mechanism is.
+Correction 7, and the design review's first blocker. Sessions run as the owner on the Mac. They read the same files and
+Keychain, and they have browser-driving tools (Chrome, Playwright, devtools) that can use any browser session the
+owner is logged in to. So a credential that "stays in the browser", sits behind a cookie, or is a key file is
+**reachable by a session**. A credential counts as a boundary only if using it needs **physical presence or user
+verification** that a session cannot supply.
 
 **Integrity and convenience tooling.** It stops mistakes: a stale worker, a forgotten claim, a wrong SHA. A session
-running as the owner can bypass every item here, because it reads the same files and keys the owner does:
+running as the owner can bypass every item here:
 - The pinned home MCP install and its tools.
 - Local hooks and guards: `~/.claude` settings and deny/ask rules, the ask-first-guard, the cooperative `merge`
   guard, the mission hook.
-- Claims, leases, fences and checkpoints (§3), and the `-o claim=` push option.
-- `local-ci` and `gates` statuses, `--unclaimed`, `-o recover=`, and Mac-signed validation evidence (the runner key
-  is on the Mac).
+- Claims, leases, fences and checkpoints (§3), and the `-o claim=` push option. Claims are **not** an input to any
+  security gate (§5.3, §10).
+- `local-ci` and `gates` statuses, `-o recover=`, and Mac-signed validation evidence (the runner key is on the Mac).
 - `CLAUDE.md` and memory rules.
 
-**Real security boundaries.** Each holds only if the credential that could undo it is not on the Mac:
-- **GitHub protection** with `enforce_admins` on, checks pinned to an `app_id`, and **session tokens without
-  administration** (§7.1). Settings are changed only with the owner's admin credential in the browser.
+**Credentials, and what makes each a boundary.** Until the named test passes in C0 (or C3a for the Pi), the row is
+labelled **convenience**, in this document and on `/missions`:
+
+| Credential | Reachable by a session today | Required to count as a boundary | Test (§9) | Label now |
+|---|---|---|---|---|
+| Owner's GitHub admin access: the browser login, and the admin OAuth token in the `gh` configuration | yes: the logged-in browser profile can be driven, and the token is a plaintext file | the admin token is removed from the Mac. Admin actions (settings, rulesets, App keys) need GitHub **sudo mode** with a passkey or security key (touch or biometric). No password or one-time-code generator is stored where a session can read it | X1, X2 | convenience |
+| Owner's Pi admin route (SSH and sudo on the Pi) | yes: a passphraseless key file | a FIDO2 `ed25519-sk` key with `verify-required`, held on a security key or a second device, for a dedicated `owner-admin` account whose sudo needs the same; the Mac's session key is retired (§6.2) | X3 | convenience until D4 |
+| The Authorize/Merge tap (A35's cookie-based page) | yes: a session can drive the page | a per-tap **WebAuthn assertion with `userVerification=required`**. The challenge binds repo id, PR, head SHA, tap nonce and an expiry, and is single-use. Source keys and cookies alone are refused | X4 | convenience |
+| Session token (fine-grained) | yes, by design | restricted scope (§7.1); the admin token is gone | X5 | boundary by restriction, once X1 passes |
+| Pi Hub App key | no route from the Mac once there is no Pi shell | D4 (§6.2) | X6 | convenience until D4 |
+| Pi deploy identity | the forced-command key can push, nothing else | D4 | X7 | convenience until D4 |
+
+**Stated residual.** A platform authenticator on the same Mac can be *prompted* by a session; the owner's touch or
+biometric is still required, so the risk is the owner approving a prompt they did not start. The tap page shows the
+repo, PR and SHA before the prompt, and the owner's phone or a security key is the preferred authenticator. That
+residual remains until the owner uses a separate device for taps.
+
+**Real security boundaries**, each only once its row above and its prerequisite are live:
+- **GitHub protection** with required PRs, no bypass for the session identity, `enforce_admins` on, checks pinned to
+  an `app_id`, and **session tokens without administration** (§7.1).
 - **Root-owned Pi hooks** and a deploy identity with no shell and no sudo (§6.2).
 - **App-held keys:** Pi Hub's GitHub App key lives in the Pi's root-owned secrets and is never on the Mac (§5.5).
-- **GitHub Actions identity** (app 15368) for checks that a session can't post (§5.8).
+- **GitHub Actions identity** (app 15368) for checks a session can't post (§5.8).
 
-Each row in §6.1 says which kind it is. Until a boundary's prerequisite ships (D4, D6), the row stays convenience and
-says so. No document, status line or UI text may call a convenience mechanism "enforced".
+Each row in §6.1 says which kind it is. No document, status line or UI text may call a convenience mechanism
+"enforced".
+
+**Reviews and identity.** While sessions use a fine-grained token on the owner's own account, every session PR is
+authored by the owner. A reviewer-required rule can't help: GitHub doesn't let an author approve their own PR. So the
+"owner reads the diff" layer of §5.6 is a human control, **not a mechanical one**, until Q1 gives sessions an identity
+of their own.
 
 ## 3. Claims
 
@@ -237,14 +273,14 @@ claim last said.
    is visible.
 7. **Tells the old holder once.** Its next report gets `409 superseded` with the new holder (§3.8) and, through the
    hook's one-shot advisory context, a request to stop. "Delivered" never means "applied" (A35 §21.1).
-8. **Invalidates authorizations.** A take-over of a `pr:` claim marks every authorization on that PR `invalidated`
-   (`reason: taken_over`) and arms nothing for it (§5.4).
+8. **Doesn't touch merges.** Merging is the owner's tap and the executor's gate (§5), and no session can merge
+   (§5.5), so a take-over doesn't invalidate authorizations. The tap shows a warning if the PR's claim changed hands.
 
 If GitHub can't be read, a session's take-over is **refused**: it can't be verified. The owner may take over with a
 reason; the event then carries `unverified: true` and the take-over view and the daily sweep list it.
 
-**What fences gate:** only the operations in §6.1. GitHub can't check a fence, so a merge by a superseded worker is
-stopped by the authorization being invalidated, not by the fence.
+**What fences gate:** only the Pi push and LocalAI ship coordination checks (§6.1, C3b). A fence is not an input to
+any merge or security gate (§5.3).
 
 **Decisions:** a session refused by a claim that isn't stale may raise an A33 decision ("take over X from Y?"). The
 answer becomes the take-over's reason.
@@ -287,18 +323,21 @@ key. A repeat is classified:
   counter on `/missions` (§8) and is written to the service log.
 - A key seen after a refusal: evaluated again (a refusal stores no key).
 
-**Retention.** A key is kept as columns on the row it created, so it lives as long as the row and then 14 days after
-the row's last transition (a policy tunable). After that the key is unknown and a request is evaluated fresh. This is
-safe because the operations that matter bind to the current state, not to the key: an authorization names its head
-SHA and must equal the live PR head (§5.2), a claim must win the atom conflict test, a merge re-runs the whole gate.
+**Retention.** A key is stored only when an operation was granted or completed, as columns on the row it created, and
+is kept until 14 days after that row's last transition (a policy tunable). Refusals, gate refusals and **transient
+failures** (GitHub 5xx, a lock timeout, an executor restart) store no key, so a retry is evaluated afresh. After
+retention the key is unknown and a request is evaluated fresh. This is safe because the operations that matter bind to
+the current state, not to the key: an authorization names its head SHA and must equal the live PR head (§5.2), a claim
+must win the atom conflict test, a merge re-runs the whole gate.
 
 **Delayed and duplicate events after supersession.**
 - Duplicate `event_id`: dropped by A35's `known()`, as today.
 - A new event id that refers to a superseded claim (an old holder's renew, checkpoint or release): appended with
-  `late = 1` for the audit, changes nothing in the projection, and answers `409 superseded` naming the current
+  `superseded = 1` for the audit (a new event field, §4; `late` keeps A35's meaning), changes
+  nothing in the projection, and answers `409 superseded` naming the current
   holder. It cannot refresh the lease, change the checkpoint or release the new holder's claim: every claim event
   carries the atom fences, and a fence below the current one is stale.
-- An event for an authorization that is `invalidated`, `expired` or `used`: appended `late`, no state change. An
+- An event for an authorization that is `invalidated`, `expired` or `used`: appended with `superseded = 1`, no state change. An
   authorization never returns to `granted`; the owner taps again.
 - A retried authorization request after the PR head moved: refused by the head check, whatever its key.
 
@@ -307,7 +346,7 @@ SHA and must equal the live PR head (§5.2), a claim must win the atom conflict 
 Sessions without the hook, or not attached (A35 §7.3), hold no claims, so
 nothing conflicts with them and they don't appear. `/missions` says so: "Only attached sessions are shown". Branches
 already in flight when C1 ships get no claim until a session attaches to them. After C3b, an unattached session that
-pushes to the Pi or ships is refused for `no_claim` (D16), which is how it learns to attach.
+pushes to the Pi or ships is refused for `no_claim` (D3, coordination stage), which is how it learns to attach.
 
 ## 4. Routes, events, configuration and budget
 
@@ -317,8 +356,8 @@ pushes to the Pi or ships is refused for `no_claim` (D16), which is how it learn
 | `POST /claims/{id}/takeover` | a source key per §3.4, or the owner session |
 | `GET /api/missions/claims?repo=&atom=&state=` | Mac deploy key (read), owner session |
 | `GET /api/missions/claims/check?repo=&atom=&fence=&sha=` | the §6.1 enforcers: `ok`, `no_claim`, `stale_fence` or `unavailable` |
-| `POST /api/missions/authorizations` (grant), `/{id}/revoke` | the owner session only (passkey), never a source key |
-| `POST /api/missions/authorizations/{id}/merge` | the owner session, or a source key while the authorization is `granted` (§5.5) |
+| `POST /api/missions/authorizations` (the tap: "Merge #N at <sha7>"), `/{id}/revoke` | the owner session only, with a WebAuthn assertion (user verification required, §2.2). Source keys and cookies alone are refused |
+| `POST /api/missions/merge-requests` `{repo, pr, head_sha}` | a source key: creates a Needs-you item naming the session, PR and SHA. It never merges |
 | `GET /api/missions/authorizations/{id}/check` | read-only gate verdict (§5.3); used by wrappers and the page |
 
 Events, all added to `docs/contracts/mission-events-v1.json`:
@@ -326,7 +365,17 @@ Events, all added to `docs/contracts/mission-events-v1.json`:
 - Checkpoints: `checkpoint.saved`.
 - Authorizations: `authorization.granted`, `authorization.revoked`, `authorization.invalidated`,
   `authorization.expired`, `authorization.used`, `authorization.refused_at_merge` (executor verdicts, §5.5).
-- Recovery: `override.used`, `recover.used`.
+- Recovery: `override.used`, `override.ended`, `recover.used`.
+
+**Where these events live, and the contract change (M7).** A35's replay is per initiative (`store.replay(c, initiative)`),
+but a fence is global per atom, and a contract atom spans repositories. So **all claim, checkpoint and authorization
+events belong to one system initiative, `ops`**, whose tables carry `initiative = 'ops'`. Each claim's body names the
+mission initiative it serves, for display. `replay(c, 'ops')` folds `claim.granted` in `seq` order and takes each
+atom's fence from the body, so the highest fence per atom is reproduced exactly; authorizations fold the same way.
+The change to A35's frozen contract (§21) is **additive and declared**: `mission-events-v1.json` gains the event types
+above and the event field `superseded` (set by the server, never by a source), and `mission_events` gains the column
+`superseded INTEGER NOT NULL DEFAULT 0` by `ALTER TABLE` in `store.SCHEMA`. It is released as `v1.1`, additive, with a
+round-trip test that old events replay unchanged.
 
 home-mcp gains one read-only tool, `claims`. The Mac CLI gains `claim`, `release` and `checkpoint`. The hook never
 acquires claims, so attaching stays explicit (A35 D3).
@@ -381,8 +430,8 @@ Correction 3. One row in `mission_authorizations`, created by `authorization.gra
 | pr | the PR number |
 | base_ref | `main`, as the PR targeted when the owner tapped |
 | head_sha | the full 40-hex head the owner saw |
-| tested_base_sha | the base tip the evidence was produced against (§5.7) |
-| policy_version | first 12 hex of SHA-256 over canonical JSON of {the policy's `enforcement` block, the live protection settings read from GitHub at the tap}; recomputed at every check |
+| tested_base_sha | the base tip the pinned check run tested (defined in §5.7); `null` where no pre-merge evidence exists |
+| policy_version | first 12 hex of SHA-256 over canonical JSON of {the policy's `enforcement` block, the effective rules for the base branch from `GET /repos/{r}/rules/branches/{b}`, which needs no Administration (§7.1)}; recomputed at every check |
 | scope | `merge`, or `merge+protected:<class,...>` when the diff touches a protected class (§5.6) |
 | diff_digest | SHA-256 of the sorted list of changed paths with their status, so a scoped authorization names exactly the files shown |
 | evidence | the evidence ids the owner saw |
@@ -393,10 +442,14 @@ Correction 3. One row in `mission_authorizations`, created by `authorization.gra
 | used_merge_sha | the merge commit, set by the executor |
 | idempotency | `scope`, `key`, `payload_hash` (§3.8) |
 
-**What a tap does.** On `/missions` the owner taps "Authorize merge of #N at <sha7>" and sees the PR's checks, QA
-evidence and, for a protected diff, the list of protected files. Pi Hub re-reads the PR from GitHub and refuses if the
-head differs from what was shown, if the PR is closed, a draft or has auto-merge enabled, if its base isn't the
-repository's protected branch, or if a `pr:N` claim was taken over since the page loaded.
+**What a tap is.** The tap **is the owner's merge instruction** for that PR and that SHA. It is labelled "Merge #N at
+<sha7>", not "Authorize". On `/missions` the owner sees the PR's checks, QA evidence and, for a protected diff, the
+list of protected files, then taps; the tap is a WebAuthn assertion with user verification (§2.2). Pi Hub re-reads the
+PR from GitHub and refuses if the head differs from what was shown, if the PR is closed, a draft or has auto-merge
+enabled, or if its base isn't the repository's protected branch. A `pr:N` claim that changed hands since the page
+loaded shows a warning and never refuses (§5.3). The executor then merges "when ready", within `expires_at` (§5.5).
+Only the owner's tap triggers a merge; a session's source key can request one and nothing more. That keeps the rule
+that a merge happens only on the owner's word for that PR.
 
 **Why a status alone is not the gate.** Each case below is closed by the check in §5.3 that names it:
 
@@ -411,10 +464,9 @@ repository's protected branch, or if a `pr:N` claim was taken over since the pag
 
 **State changes the sweep and executor apply:**
 - Head moves: `invalidated` (`head_moved`).
-- PR closed: `invalidated` (`pr_closed`). A reopened PR needs a new tap and a new row.
+- PR closed: `invalidated` (`pr_closed`). A reopened PR needs a new tap and a new row. The tap row's `granted_by` carries the assertion's credential id.
 - Base changed: `invalidated` (`base_changed`).
-- `pr:` claim taken over: `invalidated` (`taken_over`).
-- Policy changed: `invalidated` (`policy_changed`).
+- Policy or effective rules changed: `invalidated` (`policy_changed`, `settings_drift`).
 - `expires_at` passes: `expired`.
 - The owner revokes: `revoked`.
 
@@ -432,189 +484,263 @@ fresh from GitHub in the same call:
 3. The PR's base ref equals `base_ref` and is a protected branch.
 4. The PR head equals `head_sha`.
 5. `now < expires_at`, where `now` is the later of the Pi's clock and the `Date` header of the GitHub response just
-   read (a clock that runs behind can't extend an authorization).
-6. `policy_version` equals the current computation.
-7. Every required check for this repo (§5.6 policy) is `success` on `head_sha`, **with the pinned `app_id`**. A
-   status without it, or by a different app, counts as missing.
+   read (a clock that runs behind can't extend an authorization). If GitHub is down there is no `Date` header: the Pi's
+   clock is used, and the gate fails closed anyway because nothing else in the list can be read.
+6. `policy_version` equals the current computation (§5.2).
+7. Every required check for this repo (§5.6 policy) is a check run on `head_sha` with the pinned `app_id`, from a
+   workflow run whose event is `pull_request`, and its conclusion is exactly `success`. `skipped`, `neutral`, a missing
+   run, or a status posted by another identity counts as missing. (GitHub treats a skipped job as passing for a
+   required check; the gate does not.)
 8. The diff's changed paths, read from GitHub, equal `diff_digest`; any protected path needs `scope` to name its class
    (§5.6). A diff GitHub truncates (more files than the API returns) fails this check: unverifiable is refused.
-9. Freshness holds (§5.7).
-10. No `pr:N` claim take-over since the grant, and, if a claim exists, its fence is current.
+9. Freshness holds (§5.7), under the per-repo, per-base lock that this call has held since step 1.
+
+**Claims are not in the list.** The first draft's tenth check (no take-over since the grant) is removed. With the tap
+as the merge instruction (§5.2) and the executor as the only merger (§5.5), no session can merge, so a superseded
+worker has nothing to do at this gate. A claim taken over since the page loaded shows a **warning** at the tap and is
+never a refusal. Keeping claims out of the gate means the claims feature can be late, wrong or down without affecting
+any merge.
 
 Any other outcome is a named refusal (`head_moved`, `expired`, `policy_changed`, `protected_path`, `not_fresh`, ...),
 recorded as `authorization.refused_at_merge`.
 
-**Testable:** each of the ten has a fixture that flips only that one input and expects only that refusal (§9).
+**Testable:** each of the nine has a fixture that flips only that input and expects only that refusal (§9).
 
-### 5.4 Expiry and revocation when Pi Hub or GitHub is down
+### 5.4 Expiry, revocation and the armed window
 
-Correction 1. Default expiry is **two hours** (D5, decided). Two ways to enforce it:
+Correction 1, and the design review's second blocker. Default expiry is **two hours** (D5, decided).
 
-**A. Status only.** Pi Hub posts `owner-authorized` = `success` at the tap, with its expiry in the description
-(`auth <id8> · policy <v12> · until <HH:MM DD Mon>`, at most 60 of GitHub's 140 characters), and a sweep posts
-`failure` at `expires_at`. GitHub does not read the description, so the status is only as good as the sweep.
+Because the tap is the merge instruction (§5.2), the executor performs the merge when the gate passes, within
+`expires_at` ("merge when ready"). Sessions never merge. What remains is stopping **anyone else** merging in the
+meantime, and stopping any leftover permission being used after expiry or revocation.
 
-**B. Status plus a trusted merge path.** The status carries the expiry and the *merge path itself* checks it. GitHub
-can't, so the path is the executor (§5.5). To close the window where a `success` lingers, the executor posts it only
-inside the merge call (**armed**, below) and sets it to `failure` straight after.
+**Three ways to hold the merge capability:**
 
-**Failure windows**, status-only against armed-in-the-executor:
-
-| Situation | A. Status only (sweep expires it) | B. Armed inside the executor |
+| | Mechanism | What can linger |
 |---|---|---|
-| Expiry passes, Pi Hub and GitHub healthy | up to 1 min until the sweep posts `failure`; a merge by any session in that minute lands | nothing is armed after the grant, so a merge by a session is refused by GitHub; the executor refuses `expired` |
-| Pi Hub down at expiry | the `success` stays; **any session can merge** the exact authorized SHA until Pi Hub returns and the sweep runs. The window is the outage, with no upper bound | no status exists, so nothing merges; the authorization is dead by the clock |
-| GitHub API down when the sweep runs | the `failure` can't be posted; same window as above, ends when GitHub returns and the retry lands | nothing to post; the executor can't merge either |
-| The sweep crashes or is delayed | same unbounded window | not involved |
-| Owner revokes while GitHub is down | the row is `revoked` (Pi Hub is authoritative) but the status stays `success` on GitHub | the row is `revoked`; no status exists |
-| Owner revokes while Pi Hub is down | impossible from the page; the owner can close the PR or push a commit (a new head has no status) | impossible, and unnecessary: nothing can merge without Pi Hub |
-| Executor crashes after posting `success`, before merging | n/a | the `success` stays on this one SHA until Pi Hub restarts and its startup sweep posts `failure` on every `owner-authorized` it has no in-flight operation for. Bounded to one PR the owner authorized within the last 2 h; and the description shows `until <now+60 s>`, which any wrapper can read |
-| Pi's clock wrong | the sweep fires early or late | check 5 uses the later of the Pi's and GitHub's clock |
-| A merge landed after `expires_at` | the daily sweep finds a merge to `main` whose `authorization.used` is later than `expires_at` and raises a Needs-you item | the same sweep, expected never to fire |
+| **A** | The first draft: Pi Hub posts a commit status `owner-authorized` = `success` at the tap; a sweep posts `failure` at expiry | a `success` on the SHA until the sweep runs. GitHub can't expire it. It is per SHA, so it covers every PR with that head. **Never a control**; in C2a it is a dry-run display that nothing requires |
+| **B** | **Armed check run.** The required check `owner-authorized`, pinned to the App's `app_id`, is a **Checks API check run** that only the App can create (only a GitHub App can; no 140-character limit, so the summary carries the authorization id, PR and expiry). It is absent until the executor arms it with conclusion `success` inside the merge call, then sets `failure` | the armed run, if the executor dies between arming and disarming (see the table) |
+| **C** | **The App is the only bypass actor; nothing is armed.** The ruleset on the protected branch requires a pull request (zero approvals), requires the pinned `owner-authorized` check that **nobody ever posts**, forbids force pushes and deletions, and lists **only Pi Hub's App** as a bypass actor. The owner's role and the session identity are not on the list. The executor merges as the bypass actor, at the exact SHA, after the gate | nothing: no status or check run is ever green, so there is no window to remove |
 
-**Conclusion:** status-only enforcement cannot bound the window when Pi Hub is down, because the expired `success`
-stays on GitHub. B bounds it to a crash between two calls. Design B is therefore the target, and A is the interim
-state in C2a; its residual window is stated in §10's phases and the daily sweep is its only compensating control.
+**Recommendation: C, with B as the fallback if spike S3 shows an App can't be a bypass actor on a user-owned
+repository.** A is never a control. C removes the armed window entirely, because the capability to merge is held by
+the App's identity and the gate in code, not by a bit on GitHub that can outlive the process. The price: in C the
+executor's code is the whole control (the App can merge any PR without any check passing). That is why §5.6 protects
+that code and C2 waits for D4. B's App can only merge what has a green check, but it can post that check itself, so
+the executor's code is the control there too.
 
-**Revocation.** Revoking is a row change; nothing needs GitHub to take effect under B. Under A it also posts `failure`.
-Revocation is honoured at use by check 2 in both.
+**Direct pushes.** Under both B and C, the ruleset **requires a pull request** with zero approvals, so a push of any
+SHA, including a fast-forward of one that already has green checks, is refused. No bypass exists for the session
+identity. (S4 tests exactly that push.)
 
-**Armed.** `owner-authorized` is `pending` ("not armed") from the tap until a merge is requested; the executor posts
-`success` on `head_sha` and merges in one call, then posts `failure` ("used") in a `finally`. The App is the only
-identity that can post any of these (§5.8 pins it). A `success` posted by a session token doesn't satisfy protection.
+**Failure windows**, with the polling and retry policy in the rows that need it:
+
+| Situation | A: status | B: armed check run | C: bypass actor |
+|---|---|---|---|
+| Expiry passes, Pi Hub and GitHub healthy | up to 1 min until the sweep posts `failure`; a merge in that minute lands | nothing is armed after the grant; GitHub refuses a session's merge; the executor refuses `expired` | the executor refuses `expired`; GitHub refuses a session |
+| Pi Hub down at expiry | the `success` stays: **any session can merge** until Pi Hub is back. Unbounded | usually nothing is armed, so nothing merges. **Exception: Pi Hub died between arming and disarming** (kill -9, power loss, reboot: the `finally` does not run). Then the `success` stays on `head_sha` for the whole outage, and any session can merge **that PR, and any other PR with the same head**, even after `expires_at` | nothing merges: no merge capability exists while Pi Hub is down |
+| GitHub API down when a disarm or sweep would run | can't post `failure`; same window | can't disarm; same exception | nothing to disarm |
+| Executor crash after arming | n/a | on start it lists every `owner-authorized` check run it created that is `success` with no in-flight operation and sets each `failure`. Until it starts, the exception above holds | n/a |
+| A second PR with the same head SHA | passes: statuses are per SHA | passes **while armed** (seconds). The executor refuses to arm while another open PR has the same head; a PR opened in the window is the residual | no check ever passes; refused |
+| Direct push of the same SHA to `main` | allowed if the commit already has the status and protection doesn't require a PR | refused: a pull request is required, no session bypass (S4) | refused, same |
+| Owner revokes while GitHub is down | the row is `revoked` (Pi Hub is authoritative); the status stays `success` | the row is `revoked`; nothing is armed | the row is `revoked` |
+| Owner revokes while Pi Hub is down | impossible from the page; close the PR or push a commit | impossible and unnecessary: nothing can merge without Pi Hub | the same |
+| Pi's clock wrong | sweep early or late | check 5 uses the later clock | the same |
+| **Mergeability lag after arming** | n/a | A35 §21.2 measured about 10 s for GitHub's mergeability to update after a status. The executor polls the PR's `mergeable_state` every 2 s for up to 30 s before it calls the merge API | no arming, so no lag; the poll is skipped |
+| **Merge API errors** | n/a | `405` (not mergeable yet): retry after 2, 4 and 8 s, re-running checks 2, 4, 5 and 6 each time. `409` (head moved): no retry; the row is `invalidated` (`head_moved`). `5xx` or a timeout: up to 3 retries with the same idempotency key. After the last failure the executor disarms and leaves the row `granted`; it retries once a minute until `expires_at` and raises a Needs-you item | the same retry policy; no disarm step |
+| A merge landed after `expires_at` | the daily sweep finds a merge whose `authorization.used` is later than `expires_at`, or no `authorization.used` at all, and raises Needs-you | the same sweep; expected never to fire |
+
+**The residual window, stated honestly.**
+- **C:** none from arming. What remains is the App key and the executor's code (§7.1, §5.6), and the owner's override
+  (§6.4).
+- **B:** one SHA, armed for seconds, becomes a standing permission if the process is killed in that window and stays
+  down. After restart it is closed by the startup disarm; before it, any session can merge that head. It cannot be
+  removed in B: a check run has no time limit and GitHub offers no way to make one expire. The daily sweep is the
+  detection, not the prevention.
+- **Can the window be removed entirely?** Only by C, which holds no GitHub-side permission at all.
+
+**Revocation** is a row change in every design. In C and B it needs no call to GitHub, because nothing green exists to
+undo. Revocation is honoured at use by check 2.
 
 ### 5.5 A trusted merge executor
 
 Correction 2. An executor is a worker in Pi Hub that performs the merge with the App's identity after running the gate
-in §5.3.
+in §5.3. It is a route and a worker inside Pi Hub, not a service.
 
-**What it does** (`POST /authorizations/{id}/merge`):
-1. Takes a per-PR lock and the idempotency key `merge:<pr>:<head_sha>` (§3.8).
-2. Runs the gate (§5.3). A refusal ends here.
-3. Posts `owner-authorized` = `success` on `head_sha` (armed).
-4. Merges with `PUT /repos/{repo}/pulls/{n}/merge`, `sha=<head_sha>` and the repository's merge method (squash for
-   the repos whose release gates read `(#N)` subjects). GitHub refuses the call if the head moved, which closes the
-   gap between steps 2 and 4 for the head. Protection still applies: the App satisfies it, it does not bypass it.
-5. Posts `failure` ("used"), records `authorization.used` with the merge commit and the verified inputs, and marks the
-   row `used`.
-6. On a GitHub error after step 3, it re-reads the PR: merged means record it, not merged means post `failure` and
-   leave the row `granted`.
+**What it does.** When the owner taps "Merge #N at <sha7>" (§5.2) the row is `granted`, and the executor runs
+until it merges or the row ends:
+1. Takes the **per-repo, per-base-branch lock** and the idempotency key `merge:<pr>:<head_sha>` (§3.8). The lock is
+   held from the gate through the merge response and the post-merge verification, with a 120-second lease so a dead
+   holder frees it. A second merge to the same base waits, up to 60 s, then runs its own gate against the new base.
+2. Runs the gate (§5.3). A refusal that can change (checks pending, `not_fresh`) leaves the row `granted` and is retried
+   each minute until `expires_at`; a refusal that can't (`head_moved`, `policy_changed`) ends the row.
+3. Design C: merges as the bypass actor. Design B: arms the check run, polls `mergeable_state` (§5.4), merges.
+4. Merges with `PUT /repos/{repo}/pulls/{n}/merge`, `sha=<head_sha>` and the repository's merge method (squash for the
+   repos whose release gates read `(#N)` subjects). GitHub refuses the call if the head moved, which closes the gap
+   between steps 2 and 4 for the head. Retry policy: §5.4.
+5. Verifies that the PR is merged at that head, records `authorization.used` with the merge commit and the verified
+   inputs, marks the row `used`, and releases the lock. (B: disarms first, in a `finally`.)
+6. On a GitHub error after the merge call, it re-reads the PR: merged means record it; not merged means retry as in
+   §5.4.
 
-**Comparison with status-gating alone:**
+**Who may trigger it.** Only the owner session, by a WebAuthn assertion with user verification (§2.2), through the tap.
+A session's source key can **request** a merge (`POST /merge-requests`): that creates a Needs-you item naming the
+session, PR and SHA, and nothing else. This keeps the owner's rule that a merge happens only on the owner's word for
+that PR (§5.2).
 
-| Property | Status-gating alone (A) | Executor (B) |
+**Comparison with status-gating alone (design A):**
+
+| Property | Status-gating alone (A) | Executor (C, or B) |
 |---|---|---|
-| Expiry enforced | by a sweep; stale `success` usable while Pi Hub is down (§5.4) | at use; no status exists to be stale |
+| Expiry enforced | by a sweep; a stale `success` is usable while Pi Hub is down (§5.4) | at use; in C no GitHub-side permission exists to go stale |
 | Binding to PR, base, policy | none: GitHub sees repo and SHA | checks 1-4, 6 at use |
-| Protected paths, freshness | can't be checked by GitHub | checks 8 and 9 at use |
-| Who may trigger a merge | any holder of a token that can merge, once the status is `success` | the owner's tap, or a session while the row is `granted`; every call recorded |
-| Session token | can merge natively while `success` lingers | can't merge natively: nothing is `success` outside the call |
+| Protected paths, freshness | can't be checked by GitHub | checks 8 and 9 at use, under a lock |
+| Who may trigger a merge | any token that can merge, once the status is `success` | only the owner's verified tap; sessions can only request |
+| Session token | can merge natively while `success` lingers | can't merge: no check is green and it isn't a bypass actor |
 | Availability | a merge still works when Pi Hub is down while the status lasts | no merge when Pi Hub is down; recovery is §6.4 |
-| Credentials | App with Commit statuses: write | App with Commit statuses, Pull requests: write and **Contents: write** (merging needs it) |
+| Credentials | App with Commit statuses: write | App with Pull requests: write and **Contents: write** (merging needs it), and Checks: write for B |
 | Complexity | one status, one sweep | the gate function, a lock, error recovery, a route |
 | Audit | `authorization.used` inferred from merge evidence | `authorization.used` written by the actor |
 
-**Cost of B:** every merge in four repos depends on Pi Hub and its Pi being up, and the App key can write contents.
-Protection limits that key: with a required `owner-authorized` check and non-admin standing it can only merge what the
-gate passes, and a direct push of an untested commit to a protected `main` is refused for the same reason. A Pi Hub
-or GitHub outage blocks merges; §6.3 and §6.4 say what happens.
+**Cost:** every merge in four repos depends on Pi Hub and its Pi being up. §6.4 gives the override and the way to fix
+an executor bug while merges need the executor.
 
-**Recommendation: build B, in stages, and ship A as C2a only.**
-1. **C2a, shadow.** The executor runs the gate on every PR the owner authorizes and records the verdict; it does not
-   merge. Protection doesn't yet require `owner-authorized`. Compare its verdicts with what actually merged.
-2. **C2b, enforce on appliance-ui and print-lab.** Protection requires the App-pinned `owner-authorized`. Merges go
-   through the executor; the owner's web override remains.
-3. **C2c, pi-hub, then LocalAI.** LocalAI's `npm run ship` replaces its merge call with the executor request, then
-   moves `release` as before. `release` is protected the same way (an App-pinned `release-approved` status on the
-   merge commit, posted by the executor after it verifies the trusted check of §5.8) so a session can't push it.
-4. **The interim (A) is never the end state:** it is acceptable only while the executor is in shadow, and only for
-   the two repos where Actions already runs `test`.
+**Recommendation: build the executor (C, fallback B), in stages, and ship A as a display only.**
+1. **C2a, shadow.** The executor runs the gate on every PR the owner taps and records the verdict; it does not merge.
+   Protection doesn't yet require `owner-authorized`, so the status-only mode posted here is a **display and a dry
+   run, not a control**: nothing requires it and a session can still merge natively.
+2. **C2b, enforce on appliance-ui and print-lab.** The ruleset takes effect (design C, or B). Merges go through the
+   executor; the owner's web override remains.
+3. **C2c, pi-hub, then LocalAI.** LocalAI's `npm run ship` replaces its merge call with a merge request and waits for
+   the owner's tap, then moves `release` as before. `release` is protected the same way, so a session can't push it.
+   What C2c's gate is **without trusted CI** is §5.8.
 
-The owner can also tap "Merge now" on the page, which grants and executes in one action. That keeps merges possible
-when the Mac is off.
-
-**Merge queue.** GitHub's merge queue is the native version of the executor's freshness step (§5.7). To the best of
-my knowledge it isn't offered for repositories owned by a personal account; that is **unverified** and the C0 spike
-checks it.
+**Merge queue.** GitHub's merge queue is the native version of the freshness step (§5.7). To the best of my knowledge
+it isn't offered for repositories owned by a personal account; that is **unverified** (S7).
 
 ### 5.6 Protecting the enforcement from the sessions it governs
 
-Correction 4. An agent must not change its own rules. The protected set, `enforcement.protected` in the policy
-source, is matched against **a PR's changed paths**, read from GitHub (renames count under both names; deletes,
-mode changes and symlinks count; case is compared as written):
+Correction 4. An agent must not change its own rules. The protected set, `enforcement.protected` in the policy source,
+is matched against **a PR's changed paths**, read from GitHub (renames count under both names; deletes, mode changes
+and symlinks count; case is compared as written):
 
 | Class | Paths (all four repos unless named) |
 |---|---|
-| `workflows` | `.github/**` (workflows, actions, CODEOWNERS, dependabot, funding) |
+| `workflows` | `.github/**` (workflows, local actions, CODEOWNERS, dependabot, funding) |
 | `deploy` | pi-hub `deploy/**`; LocalAI `deploy/**`, `scripts/local-ci*.mjs`, `scripts/ship*`, `.githooks/**`; print-lab release scripts |
-| `gates` | pi-hub `tests/gates.sh`, `tests/helpers/gates_plan.mjs`; each repo's CI entry (`npm test`, `package.json` `scripts.test`, `pyproject.toml` test config) |
+| `gates` | **computed**, below |
 | `policy` | pi-hub `hub/missions/policy.json`, `deploy/validation/**` |
 | `authz` | pi-hub `hub/missions/**` authorization, executor, claims and projection code, and their tests |
 
-**Three layers, in order of strength:**
+**The `gates` class is computed from what the workflows execute, not from a fixed list.** At each merge the executor
+reads the base branch's workflow files and builds the set:
+- every local action a workflow uses (`uses: ./...`) and every path a `run:` step names (scripts, test runners);
+- the test configuration of each tool the workflows run: `conftest.py`, `pytest.ini`, `pyproject.toml`'s test tables,
+  jest or vitest config, `tests/helpers/**`, `tests/fixtures/**`;
+- **`package.json`'s `scripts` key** (compared old against new: a change to `scripts` is class `gates`; other keys
+  are not);
+- pi-hub `tests/gates.sh` and `tests/helpers/gates_plan.mjs`.
 
-1. **Sessions can't push workflow files at all.** The session credential (§7.1) is a fine-grained token **without** the
-   Workflows permission, and GitHub refuses a push that adds or changes `.github/workflows/*` without it (documented
-   behaviour; **verified in C0**, not assumed). Workflow changes are made by the owner in the web UI or with the
-   admin credential. This also closes the case where a new workflow file defines a job named `test` to satisfy a
-   pinned check.
-2. **The executor refuses a protected diff without a scoped authorization** (check 8). The tap for such a PR is a
-   different control: it names the classes, lists the changed protected files and their diff stat, uses a shorter
-   default expiry (30 min), and can be granted only by the owner session. The row's `scope` and `diff_digest` bind it
-   to exactly those files; one more file in the diff voids it. A session can't grant it, because grants take the
-   owner's passkey, not a source key.
-3. **CODEOWNERS plus required owner review (optional, depends on identity).** `* @azmusgb` and
-   "require review from code owners" can't help while sessions authenticate as the owner: GitHub doesn't let an author
-   approve their own PR. It works only if sessions use a separate identity (a machine user or a session GitHub App).
-   That is an owner decision (§10, Q1); until then layers 1 and 2 carry it.
+A `run:` step the executor can't resolve to files (`make x`, a shell function) widens the set to the directory it
+runs in. This is a heuristic; its limits are stated under the residual risks. The C0 audit (below) writes the first
+version of each repo's static floor.
+
+**Four layers, in order of strength:**
+
+1. **The executor refuses a protected diff without a scoped authorization** (check 8). The tap for such a PR names the
+   classes, lists the changed protected files and their diff stat, uses a shorter default expiry (30 min), and is
+   granted only by the owner's verified tap (§2.2). The row's `scope` and `diff_digest` bind it to exactly those
+   files; one more file voids it. This is mechanical.
+2. **Required-check workflows trigger only on `pull_request` and `push` to the protected branch.** The C0 audit lists
+   every existing workflow's use of `pull_request_target`, `workflow_run`, `repository_dispatch`,
+   `workflow_dispatch`, `if:` conditions on labels, actors or paths, and `paths-ignore`, and removes those from any
+   workflow that produces a required check. `repository_dispatch` needs only Contents: write, which sessions hold; a
+   skipped job counts as passing for GitHub (check 7 refuses it).
+3. **A session credential without the Workflows permission** may stop pushes to `.github/workflows/**` (GitHub's
+   documented behaviour). It is **not assumed** to cover `.github/actions/**`, reusable workflows, or the scripts and
+   configs a workflow runs; spike S1 measures each. Layer 1 covers what S1 shows layer 3 doesn't.
+4. **CODEOWNERS plus required owner review**, which works only if sessions have their own identity (§2.2, Q1).
 
 **Where the policy comes from.** The executor reads `enforcement` from the **deployed** Pi Hub release, not from the PR
 under test and not from `main`'s future state. A PR that changes the policy is in class `policy`, so it needs a scoped
 authorization, and it takes effect only when merged and deployed. If `main`'s policy differs from the deployed one, a
-Needs-you item says so ("policy drift") and policy_version tracks the deployed one.
+Needs-you item says so ("policy drift") and `policy_version` tracks the deployed one.
 
-**The enforcement code on the Pi.** The executor and gate run as code in the deployed release. Until D4 lands, a
-session holding the Pi key can edit that code in place, so **C2 does not start before D4's root-owned release path**
-(§6.2).
+**The enforcement code on the Pi.** The executor and gate run as code in the deployed release. Until D4, a session
+holding the Pi key can edit that code in place, so **C2 does not start before D4's root-owned release path** (§6.2).
 
 **Residual risks, stated:**
-- A PR that weakens an ordinary test or adds a skip is not protected-path. The release evidence's skipped-module
-  count (policy v3) and the test-count line in the evidence shown at the tap are the defence; the owner reads them.
-- Required checks and the policy are only as strong as the workflow that produces them; hence layer 1.
-- GitHub repository settings (protection, secrets, Actions permissions) are changed only with the owner's admin
-  credential.
+- A PR that weakens an ordinary test or adds a skip is not a protected path. The release evidence's skipped-module
+  count (policy v3) and the test-count line in the evidence shown at the tap are the defence, and the owner reads
+  them. That reading is not mechanical (§2.2).
+- The `gates` computation is a heuristic: a script reached through an unresolvable `run:` can be missed, which the
+  widening to a directory reduces and doesn't remove.
+- Required checks and the policy are only as strong as the workflow that produces them.
+- GitHub repository settings (rulesets, secrets, Actions permissions) are changed only with the owner's admin
+  credential, which is a boundary only after X1 and X2 (§2.2).
 
 ### 5.7 Branch freshness, or an equivalent integration test
 
-Correction 5. The risk: PR A and PR B each pass against yesterday's `main`, both merge, and `main` is red because
-they interact. GitHub's `strict` ("require branches to be up to date") closes it by forcing a re-run after every
-merge.
+Correction 5, and the design review's third blocker. The risk: PR A and PR B each pass against yesterday's `main`, both
+merge, and `main` is red because they interact. GitHub's `strict` ("require branches to be up to date") closes it by
+forcing a re-run after every merge.
+
+**`tested_base_sha`, defined.** The check run the gate reads in check 7 is produced by a workflow whose `pull_request`
+event checks out GitHub's merge ref. A step in the (protected) workflow records `GITHUB_SHA`, the merge commit it
+built, and `git rev-parse HEAD^1`, the base tip that merge was made on, in the check run's output. The executor reads
+`tested_base_sha` **from the pinned check run for `head_sha`**, never from a comment or status. If the output is
+missing or malformed, `tested_base_sha` is `null`. Whether `GITHUB_SHA`'s first parent is the base tip in every case is
+**spike S9**.
+
+**Concurrency.** The per-repo, per-base-branch lock (§5.5) is held from the gate's first read through the merge
+response. Two merges to `main` therefore never run their gates against the same base at the same moment: the second
+reads a base that already includes the first. Without the lock, both would pass check 9 against the old tip.
+
+**Options:**
 
 | Option | Cost in these repos | Verdict |
 |---|---|---|
-| `strict` on | Every merge makes every other open PR out of date. Merges per 14 days: pi-hub 153, LocalAI 107, appliance-ui 47, print-lab 33. LocalAI's `local-ci` takes about 15 minutes and pi-hub's Pi gate about 400 s, both after the merge, so strict would serialize merges behind a re-run each | no for pi-hub and LocalAI; possible for appliance-ui and print-lab only |
-| GitHub merge queue | Tests the merge result; built for this | unverified for user-owned repos (§5.5); revisit if available |
-| **Executor freshness rule** | A gate check, no re-run unless the rule trips | **recommended** |
+| `strict` on | Every merge makes every other open PR out of date. Merges per 14 days: pi-hub 153, LocalAI 107, appliance-ui 47, print-lab 33. LocalAI's `local-ci` takes about 15 minutes and pi-hub's Pi gate about 400 s, both after the merge, so strict would serialize merges behind a re-run each | no for pi-hub and LocalAI; **yes for appliance-ui** (below) |
+| GitHub merge queue | Tests the merge result; built for this | unverified for user-owned repos (S7) |
+| **Executor freshness rule** | A gate check; no re-run unless the rule trips | **recommended** for print-lab, pi-hub, LocalAI |
 | Post-merge verification only | `main` can be red for the length of a run | what pi-hub has today; kept as a backstop |
 
-**The executor's rule (check 9).** `tested_base_sha` is the base tip the evidence ran against. At merge:
+**The executor's rule (check 9).**
 1. Base tip equals `tested_base_sha`: allowed.
-2. Base moved, and none of the PR's changed paths is touched by the commits between `tested_base_sha` and the base
-   tip, and no changed path is in a contract the intervening commits touched (§3.1): allowed, and the executor posts
-   the "integrated" result to the evidence once main's post-merge check finishes.
-3. Otherwise: refused `not_fresh`; the PR is updated by merging `main` into it (never a rebase), the checks re-run,
-   and the owner taps again at the new head. The tap is cheap: it shows the diff since the previous one.
+2. Base moved, none of the PR's changed paths is touched by the commits between `tested_base_sha` and the base tip,
+   and none is in a contract those commits touched (§3.1): allowed. The result is "integrated" once `main`'s
+   post-merge check finishes.
+3. Otherwise: refused `not_fresh`. The PR is updated by merging `main` into it (never a rebase), the checks re-run,
+   and the owner taps again at the new head; the tap shows the diff since the previous one.
 
 A path-disjoint rule is not a proof that two changes don't interact (a rename plus a new caller, a shared fixture).
-It's an inexpensive approximation, with these backstops:
-- **pi-hub:** the Pi's release gate tests the exact merge result and rolls back on failure (baseline §10), and
-  `main`'s red after a deploy raises a Needs-you item.
-- **LocalAI:** ship re-tests when `main` moved since the run (`shipNextStep`), as today; the executor rule adds a
-  second net before the merge.
-- **appliance-ui, print-lab:** their workflows run again on the push to `main`; a red raises a Needs-you item.
+It is an inexpensive approximation with backstops.
 
-Where a repo's checks are cheap and merges are few (print-lab, appliance-ui), the owner may turn `strict` on as
-well; that is a setting, and nothing here depends on it.
+**Per repository:**
+
+| Repo | Setting | Reason |
+|---|---|---|
+| appliance-ui | **GitHub `strict` on**, and check 9 requires base tip equals `tested_base_sha` | Every PR touches `dist/`, `tokens.json`, `package.json` and `CHANGELOG.md`, so a path-disjoint rule would trip on every pair and prove nothing. The kit is the source for four apps, so a bad merge spreads. Cost: 47 merges in 14 days is about 3.4 a day; with k PRs open, each merge costs k CI re-runs after an update-branch. The CI's median run time is **unmeasured** and C0 measures it; if the cost is too high the owner chooses the path-disjoint rule with the regenerated files excluded and a push-to-`main` check as backstop. Rejected: an executor-run candidate build, which would execute a PR's code and rebuild committed `dist/` on the Pi |
+| print-lab | path-disjoint rule; the owner may turn `strict` on | 33 merges in 14 days; no hot files known |
+| pi-hub | path-disjoint rule | the Pi's release gate tests the merge result and rolls back (baseline §10) |
+| LocalAI | path-disjoint rule | ship re-tests when `main` moved since the run (`shipNextStep`), as today |
+
+Kit syncs into consumers touch the vendored folders (`hub/static/ui`, `app/public/ui`, `assets/ui`, `tools/ui`). Two
+sync PRs overlap there, and the rule refuses the second: a second sync must be regenerated from the new kit, which is
+correct.
+
+**No pre-merge evidence (pi-hub until T1, LocalAI until T1).** There is no pinned check run to read, so
+`tested_base_sha` is `null`. For a repo whose policy says `evidence: post_merge`, check 9 accepts `null`, the row
+records `pre_merge_evidence: none`, and **the tap says so in words**: "No check ran on this commit before merging. The
+Pi's release gate runs after the merge and rolls back a failing release; `main` may be red until then." Once T1 flips
+the policy to `pre_merge`, a `null` base fails check 7 anyway.
+
+**Backstops:**
+- **pi-hub:** the Pi's release gate tests the exact merge result and rolls back on failure (baseline §10), and a red
+  after a deploy raises a Needs-you item.
+- **LocalAI:** ship re-tests when `main` moved since the run, as today; the executor rule adds a second net before the
+  merge.
+- **appliance-ui, print-lab:** their workflows run again on the push to `main`; a red raises a Needs-you item.
 
 ### 5.8 Trusted exact-revision CI for pi-hub and LocalAI
 
@@ -629,18 +755,29 @@ draft §5.2). The question is what takes their place for the two repos with no G
 | The Pi's release gate posts a status through the App | The Pi already runs the full suite; its key is App-held and root-owned | It runs **after** the push to `main`, so it can't gate the merge, and running untrusted PR code on the production Pi before merging risks the camera and the household | yes, but **post-merge only** (T2): it posts `release-verified` on the merge commit, and it feeds the Pi's evidence verifier |
 
 **Recommendation and stages:**
-- **T0 (a spike, C0):** run each repo's hardware-free suites on `ubuntu-latest` from a throwaway branch and record
+- **T0 (a spike, C0, S8):** run each repo's hardware-free suites on `ubuntu-latest` from a throwaway branch and record
   which tests need the Pi, the PC or a printer. It's **unverified** that pi-hub's suites run on a hosted runner; the
   Pi gate stays authoritative for Pi-bound ones (`deploy/validation/policy.json` already names them).
 - **T1:** add `ci.yml` to pi-hub and LocalAI running the portable suites, with `permissions: contents: read`, no
-  secrets, and the repository's fork-PR approval setting on. The job names go into `enforcement.required_checks`
-  pinned to 15368. Until T1, pi-hub's and LocalAI's only required check is `owner-authorized`, and the Pi's and PC's
-  release gates carry the weight.
-- **T2:** the Pi's release posts an App-pinned `release-verified` on the merge commit. It's evidence and the executor
-  reads it: while the last merge's `release-verified` is `failure`, the executor shows a warning on the next tap. It
-  isn't a hard block (a fix for a red release has to be mergeable).
+  secrets, triggers limited as in §5.6 layer 2, the repository's fork-PR approval setting on, and the `tested_base_sha`
+  step of §5.7. The job names go into `enforcement.required_checks` pinned to 15368. **T1 reverses the owner's standing
+  rule that GitHub Actions doesn't run for LocalAI** (and the local-CI-only gate it relies on). It is a rule change
+  that needs the owner's yes (D13), separate from merging this PR.
+- **T2:** the Pi's release posts an App-pinned `release-verified` check run on the merge commit. It's evidence and the
+  executor reads it: while the last merge's `release-verified` is `failure`, the executor shows a warning on the next
+  tap. It isn't a hard block (a fix for a red release has to be mergeable).
 - **Mac-signed evidence** (R3) remains what it is: a speed gain for the Pi's tests, trusted because the Pi verifies a
   signature, not because the Mac is safe (§2.2).
+
+**If T0 fails, or the owner says no to T1.** The gate for pi-hub and LocalAI in C2c is then **the owner's verified tap
+plus the Pi-side (pi-hub) or PC-side (LocalAI) post-merge evidence**, with `evidence: post_merge` in policy (§5.7).
+- *What it protects:* that no one but the owner decides a merge; that the merged commit is the one the owner saw; that
+  expiry, revocation, base and policy bind; that workflow, deploy, gate, policy and authorization changes need a scoped
+  tap; and that nothing reaches the Pi or the PC's `release` unless it is on `main`.
+- *What it doesn't protect:* a bad but authorized change can reach `main` before anything tests it. pi-hub's release
+  gate then catches it before it runs (and rolls back); LocalAI's candidate test on the PC catches it before `release`
+  is deployed. Until then `main` may be red, and the tap says so (§5.7).
+- Two PRs that interact can both merge on a disjoint-path pass and be found only after the merge.
 
 ## 6. Enforcement points and failure behaviour
 
@@ -648,17 +785,21 @@ draft §5.2). The question is what takes their place for the two repos with no G
 
 | Operation | Enforced by | Checks | Kind today | If it can't check |
 |---|---|---|---|---|
-| Merge to `main` | GitHub (protection) and the executor (§5.5) | the gate (§5.3), pinned checks | boundary once D6 and C2b ship; before that, convenience | §6.3 |
-| Authorize tap | Pi Hub | PR head equals the SHA shown; no take-over since load | boundary (owner passkey) | no button: fail closed |
-| Pi release (`git push pi`) | the Pi's pre-receive | claim (`-o claim=<id>`), and that the tip is on GitHub's `main` | **convenience** until D4; a boundary after | §6.3 |
-| LocalAI ship moving `release` | `scripts/local-ci.mjs`; the executor for the merge | `claims/check` for `pr:N`; the gate | convenience for the claim; boundary for the merge | §6.3 |
+| Merge to a protected branch | GitHub (the ruleset) and the executor (§5.5) | the gate (§5.3); the ruleset's required PR | boundary once X1, X2 (§2.2), D6 and C2b ship; before that, convenience | §6.3 |
+| Merge tap | Pi Hub | the verified WebAuthn assertion; PR head equals the SHA shown | convenience until X4 passes | no button: fail closed |
+| Pi release (`git push pi`), **authorization stage** | the Pi's pre-receive | the pushed commit is an ancestor of, or equal to, GitHub's `main` (§6.2); the ref is `main` | **convenience** until D4; a boundary after | §6.3 |
+| Pi release, **coordination stage** (C3b) | the same hook, a separate module | claim (`-o claim=<id>`) | convenience | §6.3 |
+| LocalAI ship | `scripts/local-ci.mjs`; the executor for the merge | the merge request and the owner's tap; the claim check (C3b) is coordination only | convenience for the claim; boundary for the merge | §6.3 |
 | Claim take-over | Pi Hub | §3.5 | convenience (a mistake guard) | §6.3 |
 | Policy change | executor, class `policy` | scoped authorization | boundary | §6.3 |
 
-**What the Pi check is.** `-o claim=` is supplied by the pusher, and any Mac session can read the current fence. So the
-claim check stops a **stale or confused** worker, not a malicious one. What is a boundary after D4 is the second check:
-the hook asks whether the pushed tip is on GitHub's `main` (`git ls-remote` of the public repo, no credentials). With
-`main` protected, that means the commit passed the gate. The subject regex in the hook today is a speed bump that a
+**What the Pi claim check is.** `-o claim=` is supplied by the pusher, and any Mac session can read the current fence.
+So it stops a **stale or confused** worker, not a malicious one, and **no security gate depends on it**: it is a
+separate module of the hook that can be disabled, late or wrong without changing what the authorization stage allows.
+It stays on the enforcement path only because the owner decided D3 (refuse unclaimed or superseded pushes). Whether it
+should stay a refusal or become a recorded warning is Q4.
+
+The authorization stage is the one that is a boundary after D4. The subject regex in the hook today is a speed bump a
 hand-written subject passes; it is replaced, not extended.
 
 ### 6.2 The Pi's hooks and deploy identity (D4, approved in direction)
@@ -670,18 +811,37 @@ holding the Pi key can edit the hook or run the release script as root. The desi
   write. The repository's `config` is root-owned; hooks are located by an absolute `core.hooksPath` in the system
   gitconfig.
 - **A deploy identity.** A user `pi-deploy` with no password, no sudo and no shell. Its authorized key (the Mac's push
-  key) has `command="git-receive-pack /srv/pi-hub.git"` and `no-pty,no-port-forwarding,no-agent-forwarding`. The
-  session's Pi key for *administration* is a different identity, and is retired from the Mac once this is proven.
+  key) has `command="git-receive-pack /srv/pi-hub.git"` and `no-pty,no-port-forwarding,no-agent-forwarding`.
 - **No sudo for the release.** `post-receive` writes the pushed SHA and push options into a spool directory that
   `pi-deploy` can write and root reads, and a `pi-hub-release.path` systemd unit starts the root release service. The
-  service re-reads `refs/heads/main`, treats the spool as untrusted text, and **re-runs the claim and emergency
-  checks itself**. If a sudoers entry proves necessary it is one fixed script with no arguments. (The path unit is
-  **unverified** on this Pi; the C3 spike confirms it.)
-- **Reading Pi Hub from the hook.** The pre-receive calls `claims/check` on `127.0.0.1` with an enforcer key that
-  `pi-deploy` can read and the Mac can't (the identity has no shell). If the service is down, it tries a read-only open
-  of the database file the group can read; whether SQLite opens it read-only beside the running writer is
-  **unverified** and checked in C3. It answers `unavailable` only when both fail.
+  service re-reads `refs/heads/main`, treats the spool as untrusted text, and **re-runs the authorization and
+  emergency checks itself**. If a sudoers entry proves necessary it is one fixed script with no arguments. (The path
+  unit is **unverified** on this Pi: spike S12.)
+- **The authorization check is ancestry, not a tip comparison.** `git ls-remote` returns only the current tip, so it
+  would refuse a rollback to an earlier `main` commit, which the release process needs. The hook instead asks GitHub's
+  public compare endpoint (`compare/main...<sha>`, no credentials) and accepts a status of `identical` (the pushed
+  commit is the tip) or `behind` (it is an ancestor of `main`). A commit GitHub doesn't know (404), one `ahead` or
+  `diverged`, or an unreachable GitHub is **authorization unavailable or refused**: FC (§6.3). Results are cached for
+  10 minutes per SHA; the unauthenticated rate limit (60 an hour per address) covers pushes at this repo's rate.
+  (The status values and the rate are **spike S11**.)
+- **Which refs the Pi accepts.** `refs/heads/main` through the check above. `refs/evidence/*` (release validation
+  evidence, R3) is accepted as untrusted data, as today. Every other branch, every tag, and every deletion is refused.
+- **Reading Pi Hub from the hook** (coordination stage, C3b). The hook calls `claims/check` on `127.0.0.1` with an
+  enforcer key that `pi-deploy` can read and the Mac can't (the identity has no shell). If the service is down it
+  tries a read-only open of the database file the group can read; whether SQLite opens it read-only beside the
+  running writer is **unverified** (S12). It answers `unavailable` only when both fail.
 - **The emergency file** (§6.4) is in a root-owned directory the hook can read and only root can create.
+- **The owner's Pi admin route after D4.** The Mac's passphraseless session key is retired, so the owner needs a way
+  in that a session can't use and that can't lock the owner out:
+  1. A dedicated `owner-admin` account whose `authorized_keys` holds only a FIDO2 `ed25519-sk` key with
+     `verify-required`, on a security key or a second device that is not logged in on the Mac; its sudo needs the same
+     key.
+  2. A second such key on a second authenticator, kept off-site.
+  3. A console fallback: a monitor and keyboard on the Pi with the account's local password, and the documented SD
+     card recovery.
+  Order (a C3a acceptance test, X3): add and test the new route from the second device; test the console fallback;
+  only then retire the session key. If the new route fails the test, the old key stays and the row stays
+  convenience.
 
 ### 6.3 What happens when a dependency is unavailable
 
@@ -700,14 +860,14 @@ Two kinds of unavailability are treated differently (D3, decided):
 
 | Operation | Pi Hub down (service) | GitHub down | Network cut (Pi or Mac from the internet or each other) | Mac down |
 |---|---|---|---|---|
-| **Merge** (executor) | **FC.** Nothing arms the status, so no merge, native or executor. Owner's GitHub override (CR, §6.4) | **FC.** The executor can't read the PR or merge | **FC** if the Pi can't reach GitHub | **OK.** The owner taps "Merge now" from a phone |
-| **Deploy pi-hub** (`git push pi main`) | The hook asks `claims/check` locally. Answered: normal. Unanswered (service and DB unreadable): **CR**, only with `-o recover=<reason>` and the tip on GitHub `main` | Authorization unavailable: **FC**. The hook can't prove the tip is on `main`. CR is the owner's emergency file (§6.4) | Same as GitHub down for Pi to internet; a cut between the Mac and the Pi means no push | no push is possible; the Pi keeps its release |
-| **Ship LocalAI** (`npm run ship`) | Claim unreachable: **CR** with `--recover=<reason>`. The merge step needs the executor: **FC** (CR: owner override) | **FC** (merge and `release` push) | **FC**. The PC keeps running its current `release` | no ship is possible; the PC keeps its release |
+| **Merge** (the owner's tap, executed by Pi Hub) | **FC.** The executor is in Pi Hub, and no session can merge natively (§5.4, design C). CR: the owner's GitHub override (§6.4) | **FC** | **FC** if the Pi can't reach GitHub | **OK.** The owner taps from a phone; a session can only request |
+| **Deploy pi-hub** (`git push pi main`) | The authorization stage (ancestry on GitHub) doesn't need Pi Hub. From C3b the claim stage asks locally; if unanswerable: **CR**, only with `-o recover=<reason>` | Authorization unavailable: **FC**. The hook can't prove the commit is an ancestor of `main`. CR is the owner's emergency file (§6.4) | Pi to internet cut: as GitHub down. Mac to Pi cut: no push is possible | no push is possible; the Pi keeps its release |
+| **Ship LocalAI** (`npm run ship`) | **FC** for the merge (the executor is in Pi Hub); LocalAI keeps running its current `release` and its Assistant path is unchanged. Baseline change (§6.5). From C3b the claim stage is coordination only: **CR** with `--recover=<reason>` | **FC** (merge and `release` push) | **FC**. The PC keeps running its current `release` | no ship is possible; the PC keeps its release |
 | **print-lab release** (merge to `main`, then the Mac updates) | merge **FC** (as Merge); the `release:print-lab` record is queued and retried, never blocking (baseline §10 kept) | merge **FC** | merge **FC** | **OK** for the merge; the Mac-side update waits |
 | **Claim take-over** | **FC.** Claims live in Pi Hub. Work continues advisory | session: **FC**, it can't verify (§3.5). Owner: **CR** with a reason (`unverified: true`) | like Pi Hub down | **OK** (a dead session's claim goes `stale` and is taken over later) |
-| **Authorization grant** | **FC.** No page | **FC.** Pi Hub can't re-read the head | **FC** | **OK** from a phone |
-| **Authorization revoke** | no page; under B nothing can merge without Pi Hub, and the row expires by the clock. When Pi Hub returns the sweep applies it | recorded in Pi Hub; nothing to un-post under B (A also posts `failure` later) | like Pi Hub down | **OK** |
-| **Authorization expiry** | by the clock, enforced at use (§5.4). Under A the status lingers; under B no status exists | enforced at use; not posted | enforced at use | **OK** |
+| **Authorization grant** (the tap) | **FC.** No page | **FC.** Pi Hub can't re-read the head | **FC** | **OK** from a phone |
+| **Authorization revoke** | no page; in designs B and C nothing can merge without Pi Hub, and the row expires by the clock. When Pi Hub returns the sweep applies it | recorded in Pi Hub; nothing green exists to un-post in B or C (A also posts `failure` later) | like Pi Hub down | **OK** |
+| **Authorization expiry** | enforced at use (§5.3 check 5); in design C no GitHub-side permission exists to go stale | enforced at use; the Pi's clock is used and everything else fails closed | enforced at use | **OK** |
 | **Override** (GitHub rule turned off by the owner; Pi emergency file) | the GitHub override works; the Pi file works (root on the Pi, no Pi Hub) | the Pi file works; there is nothing to override on GitHub | GitHub override needs the internet; the Pi file needs a route to the Pi | the owner needs a shell on the Pi or a browser: **CR** from another device |
 | **Policy change** (class `policy`, `authz`, `workflows`, `deploy`, `gates`) | **FC.** Needs a scoped authorization, then a deploy | **FC** | **FC** | **OK** (owner, phone) |
 | **Protection or settings change** (owner, GitHub UI) | **OK.** It's GitHub-only. The next gate sees a new `policy_version` and refuses old authorizations: fail closed by construction | the owner can't change it | **FC** | **OK** |
@@ -721,66 +881,101 @@ working and keeps its record). What changes is in §6.5.
 
 There is one path per system, each recorded and each reconciled after:
 
-- **`recover` (coordination unavailable).** `-o recover=<reason>` on a Pi push, `--recover=<reason>` on LocalAI ship.
-  It is honoured **only** when the claim check returned `unavailable`; on any other answer it is ignored and the check's
-  answer stands. It writes `recover.used` (queued locally and posted when Pi Hub is back, as release records are) and a
-  Needs-you item that lists claims the operation would have violated.
+- **`recover` (coordination unavailable).** `-o recover=<reason>` on a Pi push, `--recover=<reason>` on LocalAI ship
+  (C3b). It is honoured **only** when the claim check returned `unavailable`; on any other answer it is ignored and
+  the check's answer stands. It writes `recover.used` (queued locally and posted when Pi Hub is back, as release
+  records are) and a Needs-you item that lists claims the operation would have violated. It never bypasses the
+  authorization stage.
 - **Pi, authorization unavailable or an answered refusal the owner overrides.** `-o allow-direct` is honoured only
-  when a one-time file exists in the root-owned emergency directory, created by the owner with sudo: a nonce, the SHA
-  it names and a 10-minute expiry. The release records `override: emergency` with the nonce and consumes it (the root
-  release service records the nonce; the hook refuses a reused one). Until D4, a session with the Pi key can create
-  that file too, so before D4 the path is a convenience; the daily sweep is its audit.
-- **GitHub.** The owner turns off a rule in the web UI with the admin credential (or merges with the rule bypass the
-  C0 spike validates). GitHub's audit log records it. The daily Pi Hub sweep raises a Needs-you item for any merge to a
-  protected branch without a matching `authorization.used`, and for any expired-authorization merge (§5.4).
+  when a one-time file exists in the root-owned emergency directory, created by the owner with sudo (the `owner-admin`
+  route, §6.2): a nonce, the SHA it names and a 10-minute expiry. The release records `override: emergency` with the
+  nonce and consumes it (the root release service records the nonce; the hook refuses a reused one). Until D4, a
+  session with the Pi key can create that file too, so before D4 the path is a convenience; the daily sweep is its
+  audit.
+- **GitHub: the executor is a single point of failure, so the override has a procedure.**
+  1. *Open.* The owner, in the web UI with sudo mode (X1), disables the ruleset for **one named repository** (not
+     the account), with a stated reason. The window is **60 minutes** (a tunable).
+  2. *Detected.* Pi Hub reads the effective rules for each protected branch every minute (§5.2, S5). A ruleset that
+     isn't in force raises a Needs-you item at once ("Protection off on <repo> since <time>") and records
+     `override.used`. Pi Hub has no administration and **can't re-enable it**.
+  3. *Re-armed.* The owner re-enables it in the web UI. Pi Hub sees the rules back in force, records
+     `override.ended`, and recomputes `policy_version`; every authorization granted before the override is refused
+     `policy_changed` and needs a new tap.
+  4. *Escalation.* If the rules are still off after the window, the Needs-you item escalates and shows on every
+     page that reads attention.
+  5. *Audited.* GitHub's audit log records the settings change. The daily sweep lists every merge made in the window
+     and flags any with no matching `authorization.used` and no reason on the override record.
+  6. *Fixing an executor bug while merges need the executor.* The owner follows the same procedure to merge the fix PR
+     for the executor (reading the diff, which is not mechanical, §2.2), re-enables the ruleset, then deploys: the
+     Pi's authorization stage accepts the commit because it is on `main`. If Pi Hub itself is down, the fix is
+     still deployable the same way, because the Pi's check needs GitHub, not Pi Hub.
+  Whether the ruleset can instead list the owner's role as a bypass actor without making the session token a bypass
+  actor is spike S3 and Q2; until then the override is the full disable.
 - **LocalAI.** `--unclaimed` is replaced by `--recover=<reason>`. It is recorded on the `release:localai` record.
 
 A session may use `recover`; only the owner can use the emergency file or the GitHub override.
 
 ### 6.5 Baseline §10: what changes
 
-A43 changes two things the baseline says, and adds three rows. They are listed so nothing changes by accident:
+A43 changes three things the baseline says, and adds three rows. They are listed so nothing changes by accident:
 
 **Changed:**
 1. **"A deploy ... is not blocked by Pi Hub."** True for the *service* being down and for the release record
-   (unchanged: the deploy keeps working and retries its record). New: a Pi release needs a readable claim check, and
-   when that is unanswerable it needs `-o recover=<reason>`; and it needs GitHub to prove the tip is on `main`, else the
-   owner's emergency file. A deploy is therefore **no longer unconditionally independent** of Pi Hub's database and of
-   GitHub. The reason: a deploy is the one operation that can replace the enforcement itself, and "unavailable"
-   mustn't mean "approved".
+   (unchanged: the deploy keeps working and retries its record). New: a Pi release needs GitHub to show the pushed
+   commit is an ancestor of `main` (else the owner's emergency file), and, from C3b, a readable claim check (else
+   `-o recover=<reason>`). A deploy is therefore **no longer unconditionally independent** of GitHub, and (after C3b)
+   of Pi Hub's database. The reason: a deploy is the one operation that can replace the enforcement itself, and
+   "unavailable" mustn't mean "approved". The owner's `CLAUDE.md` rule that deploys need no confirmation is
+   unchanged, but a deploy is now **conditional on GitHub**; that is listed as a rule change at the top.
 2. **"Pi Hub down" row, Keeps working.** Add: "Merges to the four repos' protected branches don't work while Pi Hub is
    down. The owner's GitHub override does."
+3. **LocalAI's failure-independent path (D2 of the baseline).** LocalAI's Assistant keeps running without Pi Hub, as
+   before. **Shipping a LocalAI change does not:** `npm run ship` merges through Pi Hub's executor, so it can't ship
+   while Pi Hub is down. The alternatives are the owner's GitHub override, or a ship path that bypasses the executor,
+   which would be a second merge route and is rejected. This is declared here as a change, not left implied.
 
 **Added:**
 
 | Failure | What fails | What still works |
 |---|---|---|
-| Pi Hub's database or service can't answer `claims/check` during a Pi release | the push is refused unless `-o recover=<reason>` is given | the running release; Pi Hub's other pages; the release record is queued |
-| GitHub is unreachable from the Pi | a Pi release (the tip can't be proven on `main`) and every merge | the running release. The owner's emergency file and GitHub override are the way through |
-| `claims/check` answers `no_claim` or `stale_fence` | the push is refused with the holder named; `recover` is ignored | Pi Hub and the running release |
+| Pi Hub's database or service can't answer `claims/check` during a Pi release (from C3b) | the push is refused unless `-o recover=<reason>` is given | the running release; Pi Hub's other pages; the release record is queued |
+| GitHub is unreachable from the Pi | a Pi release (ancestry can't be proved) and every merge | the running release. The owner's emergency file and GitHub override are the way through |
+| `claims/check` answers `no_claim` or `stale_fence` (from C3b) | the push is refused with the holder named; `recover` is ignored | Pi Hub and the running release |
 
 ## 7. Credentials and public exposure
 
 ### 7.1 Credentials (D6, approved in direction)
 
+Which credentials a session can reach, and what makes each a boundary, is §2.2. Here is what is granted.
+
 - **Sessions** use a fine-grained token on the four repos with Contents: write, Pull requests: write and Commit
   statuses: write, and **without** Administration and **without** Workflows. They can still post `local-ci` and
-  `gates`; they can't satisfy an App-pinned check.
-- **The owner's admin credential** stays in the browser, with a passkey. It is the override (§6.4), and GitHub's audit
-  log records its use. It is never placed in a session's environment.
-- **Repository settings the owner applies in C0:** protection with `enforce_admins` on, no force pushes, no deletions;
-  **auto-merge off** (a session could otherwise arm a merge that fires when a status later turns `success`, and the
-  gate would never run); default workflow permissions read-only; Actions can't create or approve PRs; secret scanning
-  and push protection on (free on public repos); fork-PR workflows require approval.
-- **Pi Hub's GitHub App** holds Commit statuses: write, Pull requests: read and write, and Contents: write (§5.5),
-  installed on the four repos only. Its key is in the Pi's root-owned secrets; the Pi Hub service user can read it,
-  nothing on the Mac can. Rotation is the owner's action on GitHub plus a file replace on the Pi.
+  `gates`; they can't satisfy an App-pinned check, create a check run, or bypass the ruleset. The owner's existing
+  admin OAuth token is **removed from the Mac** (X1).
+- **The owner's admin credential** is used in the browser with GitHub sudo mode and a passkey or security key, and is
+  never placed in a session's environment (X1, X2). It is the override (§6.4); GitHub's audit log records its use.
+- **Repository settings the owner applies in C0:** a **ruleset** on each protected branch with: require a pull request
+  (zero approvals), the pinned required checks, `enforce_admins`-equivalent (no bypass for the owner's role or the
+  session identity; bypass only the App, §5.4 C), no force pushes, no deletions. **Auto-merge off** (a session could
+  otherwise arm a merge that fires when a check later turns `success`). Default workflow permissions read-only; Actions
+  can't create or approve PRs; secret scanning and push protection on (free on public repos); fork-PR workflows
+  require approval. Rulesets are chosen over classic protection because their effective rules are **readable without
+  administration** (`GET /repos/{r}/rules/branches/{b}`, S5), which §5.2 uses.
+- **Pi Hub's GitHub App** holds Pull requests: write, Contents: write (§5.5), Checks: write (design B only), and
+  **no Administration**, installed on the four repos only. **Choice and reason:** the first draft hashed the live
+  protection settings into `policy_version`, which needs Administration: read. Granting it would put a read of every
+  repository setting on a key that lives in a Pi service. Instead `policy_version` hashes the `enforcement` block and
+  the **public effective rules** for the base branch; a separate **settings-drift check** compares those rules with
+  `enforcement.expected_rules` every minute and on every gate, and refuses `settings_drift` when they differ. If S5
+  shows the effective rules are not enough, the fallback is to grant Administration: read, say so here, and revisit.
+  Its key is in the Pi's root-owned secrets; the Pi Hub service user can read it, nothing on the Mac can (D4).
+  Rotation is the owner's action on GitHub plus a file replace on the Pi.
 - **Open (Q1):** a separate identity for sessions (a machine user or a session App) rather than a fine-grained token
-  of the owner's own account. It gives CODEOWNERS review a second party (§5.6) and makes "who did this" a field in
-  GitHub's log. It costs one more account to keep.
-- **Not covered by A43:** the other credentials on the Mac (the Pi SSH key, the Windows key, Keychain items, the
-  printer keys). A private note on them exists and is not reproduced here; the actions it recommends are separate from
-  this amendment, apart from D4.
+  of the owner's own account. It gives reviewer-required rules a second party (§5.6, §2.2) and makes "who did this" a
+  field in GitHub's log. It costs one more account to keep.
+- **Not covered by A43:** the other credentials on the Mac (the Windows key, Keychain items, the printer keys). A
+  private note on them exists and is not reproduced here; the actions it recommends are separate from this
+  amendment, apart from D4 and the two rows in §2.2.
 
 ### 7.2 Validating public exposure, including history
 
@@ -836,7 +1031,7 @@ read that failed is never shown as zero. Nothing existing is retired until its b
 
 ## 9. Acceptance
 
-**Claims:**
+**Claims** (the coordination track, §10):
 - 100 concurrent claims on the same `objective:`, `pr:`, `branch:` or overlapping `path:` write: exactly 1 granted;
   the others get `409` naming the holder.
 - Two claims in different repositories writing paths of the same `contract:` atom: exactly one granted.
@@ -844,72 +1039,144 @@ read that failed is never shown as zero. Nothing existing is retired until its b
 - A holder killed mid-tool: `quiet` at 10 min, `stale` at 30. Changing `stale_after` in the policy reclassifies it.
 - Take-over: refused when the branch head moved since `seen_head`; refused for a session when GitHub is unreadable;
   allowed for the owner with `unverified: true`; fences all +1; the old holder's next report gets `409 superseded` and
-  is logged `late` without refreshing the lease.
-- A superseded holder pushes to `pi` or ships: refused with `stale_fence`.
-- Replay: `differences(replay, live)` is empty, for claims and authorizations too.
+  is stored with `superseded = 1`, without refreshing the lease.
+- A superseded holder pushes to `pi` or ships (C3b): refused with `stale_fence`.
+- Replay of the `ops` initiative: `differences(replay, live)` is empty, for claims, fences and authorizations.
+- With the claims service stopped or wrong, **every merge and every security check in §5 and §6.2's authorization
+  stage behaves exactly as with it running.**
 
 **Idempotency (Correction 6):**
 - Same key and same body: the same grant, no new event, current state shown. Same key, different body: `422`, no
   event, counter +1.
 - Same key in two scopes (two repos, or `merge` and `claim`): independent.
+- A transient executor failure (GitHub 5xx, a lock timeout, a restart) stores no key; the retry is evaluated afresh.
 - After retention, an old grant request for a moved head: refused by the head check.
-- A late `checkpoint` from a superseded holder: appended `late`, projection unchanged.
+- A late `checkpoint` from a superseded holder: appended with `superseded = 1`, projection unchanged.
 
 **Authorizations (Corrections 1, 3):**
-- For each of the ten checks in §5.3: a fixture that flips only that input and expects only that refusal.
+- For each of the nine checks in §5.3: a fixture that flips only that input and expects only that refusal. A required
+  check run that concluded `skipped` or `neutral` is refused (check 7).
 - Two PRs share a head SHA; only one has a row: the other is refused (check 1).
 - Retarget after the tap: refused `base_changed`. Close and reopen: the old row is `invalidated`; a new tap is needed.
-- `policy.json` or the protection settings change: open authorizations are refused `policy_changed`.
-- Authorize at SHA A, push SHA B: refused; merge by a session token: refused by GitHub.
-- Expiry with Pi Hub stopped for 3 hours, then restarted: no merge succeeded in between (B); under A, the merge that
-  did succeed shows up in the daily sweep.
-- A `success` posted with a session token: doesn't satisfy protection.
-- Executor killed between arming and merging: startup posts `failure`; no merge occurs.
+- `policy.json` or the effective rules change: open authorizations are refused `policy_changed` or `settings_drift`.
+- Tap at SHA A, push SHA B: refused; a merge by a session token: refused by GitHub.
+- **Power cut between arm and merge** (design B): kill the executor with SIGKILL after arming and before the merge,
+  with the Pi Hub process then held down past `expires_at`. Expected for B: the armed check run stays until restart,
+  a session merge of that head succeeds, the daily sweep reports it, and startup disarms. Expected for C: there is
+  nothing armed and no merge succeeds. The test records which design is live and fails if C is configured and a merge
+  succeeds.
+- **Second PR with the same head SHA, and a direct push of the same SHA** while an authorization for the first PR
+  exists (and, for B, while armed): the second PR's merge is refused; the push is refused.
+- Pi Hub stopped for 3 hours, then restarted: no merge succeeded in between under B (barring the case above) or C.
+- A `success` posted with a session token, or a check run created with it: doesn't satisfy protection.
 - Auto-merge enabled on the PR: refused.
+- Mergeability lag: with GitHub returning `405` twice then `200`, the executor merges once, after 2 s and 4 s waits.
 
 **Executor and paths (Corrections 2, 4):**
 - A merge through the executor passes the gate with the exact `sha`; a head that moved during the call is refused by
-  GitHub and leaves the row `granted`.
+  GitHub and leaves the row `invalidated`.
+- A session's source key can't trigger a merge (it creates a Needs-you item only); a cookie without a WebAuthn
+  assertion can't either; a replayed assertion is refused.
 - A PR touching each protected class without a scoped authorization: refused `protected_path`. One extra file after a
   scoped tap: refused (`diff_digest`). A diff over the API's file limit: refused as unverifiable.
-- A session token can't push a change to `.github/workflows/**` (verified in C0).
+- A change to `package.json`'s `scripts` is class `gates`; a change to its `version` is not.
+- A session token's push of a change to `.github/workflows/**`, `.github/actions/**`, a reusable workflow, and a
+  script a workflow runs (S1): each result is recorded, and any not refused by GitHub is covered by the executor.
 - A new workflow file defining a job named `test` doesn't satisfy a pinned check.
 - A PR changing `policy.json`: needs a scoped authorization and takes effect only after deploy; "policy drift" shows in
   between.
 
 **Freshness (Correction 5):**
 - Base moved, paths disjoint, no shared contract: allowed. Overlapping path: `not_fresh`. Same contract: `not_fresh`.
+- **Two concurrent merges of PRs with overlapping paths:** exactly one merges; the second comes back `not_fresh`, not
+  merged against the old base.
+- `tested_base_sha` is read from the pinned check run's output; a missing or malformed output gives `null`; a `null`
+  is accepted only for a repo whose policy says `evidence: post_merge`, and the tap shows the sentence of §5.7.
+- appliance-ui with `strict` on: a PR behind `main` is refused until updated.
 - After an allowed merge, a red `main` check raises a Needs-you item within the sweep interval.
 
 **Failure behaviour (Correction 10):** a test per cell of the table in §6.3 whose answer is FC or CR, with the
 dependency faked unavailable:
-- `claims/check` unreachable: a Pi push without `recover` is refused; with `recover`, it proceeds, `recover.used` is
-  queued, and a Needs-you item follows. On `stale_fence`, `recover` is ignored.
-- GitHub unreachable from the Pi hook: refused; with a valid emergency file, it proceeds once and the nonce can't be
-  reused.
-- Pi Hub stopped: no merge succeeds by any path except the owner's GitHub override, and that shows in the sweep.
+- Pi push, GitHub unreachable from the hook: refused; with a valid emergency file, it proceeds once and the nonce
+  can't be reused.
+- Pi push of a rollback commit (an ancestor of `main`): accepted. Of a commit not on GitHub, or ahead of or diverged
+  from `main`: refused. Of a tag, a branch other than `main`, or a deletion: refused. Of `refs/evidence/*`: accepted as
+  data.
+- Pi Hub stopped: no merge succeeds by any path except the owner's GitHub override, and that shows in the sweep within
+  a minute, with `override.ended` recorded when the rules return.
+- Executor-fix drill: with the ruleset disabled by the owner for one repo, the fix PR merges, the ruleset is
+  re-enabled, and every earlier authorization is refused `policy_changed`.
+- (C3b) `claims/check` unreachable: a Pi push without `recover` is refused; with `recover` it proceeds, `recover.used`
+  is queued, and a Needs-you item follows. On `stale_fence`, `recover` is ignored.
+
+**Credentials (the design review's first blocker; C0, and C3a for the Pi)**, one test per row of §2.2; the row stays
+labelled convenience until its test passes:
+- **X1:** from the Mac, with the session environment, `gh api` with the session token shows no admin permission; no
+  admin token exists in the `gh` configuration; a session-driven browser (the owner's logged-in profile) trying to
+  disable a ruleset is stopped at sudo mode and can't proceed without the passkey or key touch.
+- **X2:** no password, one-time-code generator, or recovery code for GitHub is readable by a session (Keychain,
+  password manager autofill, browser store); sudo mode can't be satisfied without presence.
+- **X3:** from the Mac, `ssh owner-admin@pi` with every file a session can read fails; with the second device's key
+  and a touch it succeeds; the console fallback works; the retired session key is refused. The order of §6.2 is
+  followed.
+- **X4:** a session-driven browser can submit the tap page but not complete it without the authenticator; the
+  assertion's `userVerification` is `required`; an assertion for another PR, another SHA, a used nonce or after expiry
+  is refused.
+- **X5:** the session token creates a PR and pushes a branch, and is refused administration, workflow pushes (S1) and
+  the owner-only routes.
+- **X6, X7 (D4):** from the Mac there is no route to the App key file or a shell as `pi-deploy`; the deploy identity
+  can push `main` and nothing else.
 
 **Exposure (Correction 8):** the scan has run on each repo's full history including PR refs; every live secret is
 rotated; the private findings record exists; the owner's per-repo visibility decision is recorded; no public artifact
 carries a finding.
 
-**Boundaries (Correction 7):** `/missions` and the docs list a mechanism as "enforced" only if it is in §2.2's second
-list and its prerequisite is live.
+**Boundaries (Correction 7):** `/missions` and the docs list a mechanism as "enforced" only if it is in §2.2's
+boundary list and its row is not "convenience".
+
+**Between C0 and C2b** sessions can still merge any green PR natively on appliance-ui and print-lab, and any PR at all
+on pi-hub and LocalAI. The first control that stops that is C2b. This is stated on `/missions` while it is true.
 
 **Budget:** at most 12 Pi test seconds added.
 
 ## 10. Phases and decisions
 
+**Two tracks.** The **security track** (C0, T0/T1, C3a, C2a-c) can ship and be evaluated by itself: nothing in it
+reads a claim, a fence or a lease. The **coordination track** (C1, C3b) comes after, because claims prevent mistakes
+and aren't an enforcement input (§2.2, §5.3). Claims stay in A43 because they share the ledger and the policy source,
+and for no other reason.
+
 | Phase | Scope | Depends on |
 |---|---|---|
-| C0 | Exposure review and visibility decision (§7.2). Owner settings, no code: a fine-grained session token without Administration or Workflows; protection with the pinned Actions checks and `enforce_admins` on appliance-ui and print-lab; auto-merge off, secret scanning, Actions permissions on all four. Spikes: Workflows-permission refusal, a session token isn't a bypass actor, merge queue on user repos, T0 (suites on a hosted runner) | D6, D11, §7.2 |
-| C1 | Claims: tables, routes, the policy source and tunables, the `contracts` map, the home-mcp `claims` tool, the CLI, the 5-minute `tool.running` report; advisory (nothing checks fences yet) | A35 M1a installed and proven live |
-| C3a | D4: root-owned hooks, `pi-deploy` identity, spool and path unit, localhost `claims/check`, the emergency directory | D4; the spikes in §6.2 |
-| T1 | `ci.yml` on pi-hub and LocalAI with the portable suites; required checks pinned to app 15368 | C0 (workflows can't be pushed by sessions), T0 |
-| C2a | Pi Hub GitHub App; authorization records; the gate and the executor in **shadow** (verdicts recorded, no merging); the sweep; status-only `owner-authorized` posted only on appliance-ui and print-lab, residual window documented | C0, C3a, D11 |
-| C2b | Executor enforced on appliance-ui and print-lab; protection requires `owner-authorized` (armed model); protected-path classes live | C2a clean for two weeks, the owner's yes |
-| C2c | pi-hub, then LocalAI: protection plus `release` protection; ship calls the executor; T2 `release-verified` | C2b, T1 |
-| C3b | Fence checks at the Pi pre-receive and LocalAI ship; `recover`; checkpoints; the take-over UI | C1, C3a |
+| **Security track** | | |
+| C0 | Exposure review and visibility decision (§7.2). Owner settings, no code: remove the admin token from the Mac; the fine-grained session token; sudo mode with a passkey; rulesets with the pinned Actions checks and the required PR on appliance-ui and print-lab; auto-merge off, secret scanning, Actions permissions on all four. The workflow audit (§5.6 layer 2) and the appliance-ui CI timing (§5.7). The credential tests X1, X2, X4 (with the tap page's WebAuthn, built in C2a), X5. Spikes S1-S11 below | D6, D11, §7.2 |
+| T0, T1 | T0 spike; then `ci.yml` on pi-hub and LocalAI with the portable suites, required checks pinned to app 15368, the `tested_base_sha` step. Reverses the standing LocalAI rule (D13) | C0 (workflows can't be pushed by sessions: S1), T0, the owner's yes |
+| C3a | D4: root-owned hooks, `pi-deploy` identity, spool and path unit, the ancestry stage of the pre-receive, the emergency directory, the `owner-admin` route and the order of §6.2 (X3, X6, X7) | D4; spikes S11, S12 |
+| C2a | Pi Hub GitHub App; authorization records; the gate and the executor in **shadow** (verdicts recorded, no merging); the tap with WebAuthn (X4); the sweep. A status-only `owner-authorized` is posted only as a display; nothing requires it | C0, C3a, D11 |
+| C2b | Executor enforced on appliance-ui and print-lab: design C (or B if S3 fails); protected-path classes live | C2a clean for two weeks, the owner's yes |
+| C2c | pi-hub, then LocalAI: ruleset plus `release` protection; ship sends a merge request; T2 `release-verified`. If T1 isn't done, the gate is the tap plus post-merge evidence (§5.8) | C2b; T1 or its fallback |
+| **Coordination track** | | |
+| C1 | Claims: tables, routes, the `ops` initiative, the policy source's `tunables` and `contracts`, the home-mcp `claims` tool, the CLI, the 5-minute `tool.running` report; advisory | A35 M1a installed and proven live; independent of the security track |
+| C3b | Claim and fence checks at the Pi pre-receive (a separate module) and LocalAI ship; `recover`; checkpoints; the take-over UI | C1, C3a |
+
+**Spikes (C0 unless noted).** Each is an experiment on a scratch repository, with the result recorded in this document:
+- **S1** Which paths a fine-grained token without Workflows can push: `.github/workflows/**`, `.github/actions/**`,
+  reusable workflows, scripts a workflow runs.
+- **S2** A Checks API check run by the App satisfies a required check pinned to the App's `app_id`; a commit status or
+  check run by the session token with the same name doesn't.
+- **S3** The App as the only bypass actor of a ruleset on a user-owned repository; the owner's role and the session
+  token are not bypass actors; the owner can still disable the ruleset in the UI; and whether the owner's role can be
+  a bypass actor without making the session token one (Q2).
+- **S4** "Require a pull request" refuses a direct fast-forward push of an already-green SHA, with no bypass for the
+  session identity.
+- **S5** Effective rules readable without Administration: `GET /repos/{r}/rules/branches/{b}`.
+- **S6** Mergeability lag and the merge API's `405`/`409` behaviour (A35 measured about 10 s).
+- **S7** Merge queue availability on user-owned repositories.
+- **S8** (T0) The hardware-free suites on a hosted runner.
+- **S9** `GITHUB_SHA`'s first parent as the tested base, and writing it into the check run's output.
+- **S10** WebAuthn `userVerification=required` per tap; GitHub sudo mode with a passkey or security key.
+- **S11** The compare endpoint's status values for ancestor, tip, ahead and diverged; the unauthenticated rate limit.
+- **S12** (C3a) The `.path` unit starting the root release; a read-only SQLite open beside the writer.
 
 **Decisions.** D1-D7 and D11 were answered by the owner on 2 Dec 2026. The "Recorded as" column says how the decision
 shows up in this text.
@@ -918,45 +1185,49 @@ shows up in this text.
 |---|---|---|---|
 | D1 | Lease timings | **Approved initially.** Make them configurable and observable | §3.4 defaults; `tunables` in the policy source; counters on `/missions` (§4, §8). Values are the first draft's, none changed |
 | D2 | Who takes over a stale claim | **Approved:** stale-claim takeover with verified current state, a recorded reason, fencing and auditable recovery | §3.5: Pi Hub recomputes, reads GitHub's heads, records them and the reason, bumps fences, tells the old holder once. Unverifiable means refused for a session |
-| D3 | A Pi push with no claim or a stale fence | **Revised.** Distinguish unavailable coordination from unavailable authorization. Refuse ordinary unclaimed or superseded operations. Keep an explicit, audited emergency recovery path | §6.3 and §6.4: `no_claim` and `stale_fence` refuse; `unavailable` coordination needs an explicit `recover`; unavailable authorization fails closed; the emergency file and GitHub override are the audited paths. This **replaces** the first draft's "proceed and record" |
-| D4 | Root-owned Pi hooks, restricted deployment credentials, a deploy identity without unnecessary sudo | **Approved as the design direction** | §6.2. Details (path unit, spool, localhost check) are proposals pending the C3a spikes |
-| D5 | Authorization expiry | **Two hours by default.** Address expiry and revocation during Pi Hub or GitHub outages | §5.2 (`expires_at`, bounds 10 min to 8 h) and §5.4 (failure windows, armed model). Replaces the first draft's 24 h |
-| D6 | Session token without administration, and `enforce_admins` on | **Approved:** restricted session credentials and administrator enforcement as the architectural direction | §7.1, extended: no Workflows permission, auto-merge off |
+| D3 | A Pi push with no claim or a stale fence | **Revised.** Distinguish unavailable coordination from unavailable authorization. Refuse ordinary unclaimed or superseded operations. Keep an explicit, audited emergency recovery path | §6.3 and §6.4: `no_claim` and `stale_fence` refuse; `unavailable` coordination needs an explicit `recover`; unavailable authorization fails closed; the emergency file and GitHub override are the audited paths. Replaces the first draft's "proceed and record". Implemented as a separate hook module in the coordination track (C3b), with no security gate depending on it (Q4) |
+| D4 | Root-owned Pi hooks, restricted deployment credentials, a deploy identity without unnecessary sudo | **Approved as the design direction** | §6.2. Details (path unit, spool, localhost check, the owner's admin route) are proposals pending the C3a spikes |
+| D5 | Authorization expiry | **Two hours by default.** Address expiry and revocation during Pi Hub or GitHub outages | §5.2 (`expires_at`, bounds 10 min to 8 h) and §5.4 (failure windows; design C leaves none). Replaces the first draft's 24 h |
+| D6 | Session token without administration, and `enforce_admins` on | **Approved:** restricted session credentials and administrator enforcement as the architectural direction | §7.1, extended: no Workflows permission, auto-merge off, the admin token removed from the Mac, and the credential tests of §2.2 |
 | D7 | `path:` granularity | **Approved initially:** the proposed granularity, **plus** explicit conflict scopes for shared contracts and cross-repository dependencies | §3.1: the `contract:` atom, the `contracts` map and cross-repo objectives |
-| D11 (A35, reopened) | GitHub enforcement now, on all four public repos | **Approved in direction across all four repos, subject to staged validation and intentional repository visibility** | §5.1, §7.2 (visibility), §10 phases (staging). Enforcement for pi-hub and LocalAI waits for T1 and C2c |
+| D11 (A35, reopened) | GitHub enforcement now, on all four public repos | **Approved in direction across all four repos, subject to staged validation and intentional repository visibility** | §5.1, §7.2 (visibility), §10 phases (staging). Enforcement for pi-hub and LocalAI waits for C2c, and T1 or its fallback |
 
-**New, proposed and unanswered** (the first four are the substance of the ten corrections; the owner answers by merging
-or by decision):
+**New, proposed and unanswered** (the owner answers by merging or by decision):
 
 | # | Question | Recommended |
 |---|---|---|
-| D12 | A trusted merge executor in Pi Hub (App-held key, Contents: write), staged C2a shadow → C2b → C2c, with status-only as a shadow-period interim | yes |
-| D13 | Trusted CI for pi-hub and LocalAI on GitHub Actions (portable suites, pinned to app 15368), the Pi gate post-merge only, no self-hosted runner | yes, after the T0 spike |
-| D14 | Protected paths need a scoped owner authorization (30-minute default), and sessions can't push workflow files | yes |
-| D15 | Freshness by the executor's path-disjoint rule plus each repo's existing post-merge backstop, not `strict` for pi-hub and LocalAI | yes |
-| D16 | Every Pi deploy needs a `target:pi-hub` claim; the `pi-hub-deploy` skill and `ship` call `claims/check` (a consequence of D3) | yes |
+| D12 | A trusted merge executor in Pi Hub (App-held key, Contents: write), design C (App as the only bypass actor, nothing armed) with B (armed check run) as the fallback; staged C2a shadow, C2b, C2c | yes |
+| D13 | Trusted CI for pi-hub and LocalAI on GitHub Actions (portable suites, pinned to app 15368), the Pi gate post-merge only, no self-hosted runner. **Reverses the standing rule that GitHub Actions doesn't run for LocalAI** | yes, after the T0 spike. If no, the C2c fallback of §5.8 |
+| D14 | Protected paths need a scoped owner authorization (30-minute default); the `gates` class is computed from what workflows run | yes |
+| D15 | Freshness: the executor's path-disjoint rule with a lock; GitHub `strict` for appliance-ui | yes |
+| D16 | The Pi hook's coordination stage (the claim check, `recover`) as a separate module after the security track | yes. Replaces the first draft's D16, which put a claim on every deploy as a gate |
 | D17 | The exposure review (§7.2) and a per-repo "stays public" decision before C0 | yes |
+| D18 | The Pi's authorization stage uses the GitHub compare endpoint (ancestry), which makes a Pi deploy conditional on GitHub, and **changes `CLAUDE.md`'s "deploys do not need my confirmation" into "... unless GitHub can't confirm the commit is on `main`"** | yes |
 
 **Open questions for the owner (real ones):**
 - **Q1.** Should sessions authenticate as a separate identity (a machine user or a session App) instead of a
-  fine-grained token on the owner's account? It makes CODEOWNERS review possible and "who did this" visible, and costs
-  an account. Without it the design stands on §5.6 layers 1 and 2.
-- **Q2.** Is a pi-hub or LocalAI merge being impossible while Pi Hub is down acceptable, given the override is "turn a
-  rule off in the GitHub UI"? The alternative is a GitHub ruleset with the owner as a bypass actor, if the C0 spike
-  shows a session token isn't one.
-- **Q3.** Is a Pi deploy needing GitHub reachable (to prove the tip is on `main`) acceptable? It is a baseline §10
-  change (§6.5).
+  fine-grained token on the owner's account? It makes reviewer-required rules possible and "who did this" visible, and
+  costs an account. Without it, the "owner reads the diff" layer is not mechanical.
+- **Q2.** Is "no merge while Pi Hub is down; the override is disabling the ruleset for one repo for up to 60 minutes in
+  the GitHub UI" acceptable, including for LocalAI shipping (§6.5)? The alternative is the owner's role as a bypass
+  actor, if spike S3 shows a session token isn't one.
+- **Q3.** Is a Pi deploy needing GitHub reachable acceptable (D18)?
+- **Q4.** D3 says refuse unclaimed or superseded Pi pushes, and the design review says claims shouldn't be on the
+  enforcement path. This text keeps the refusal as decided, in a separate module after the security track. Keep it a
+  refusal, or make it a recorded warning that never blocks?
+- **Q5.** Do you accept the C0 credential changes that touch your own habits: no admin token on the Mac, sudo mode with a
+  passkey for every settings change, a second device for the Pi, taps from a phone or key?
 
 ## 11. Responses to the required corrections, and the review fixes
 
 ### 11.1 The owner's ten required corrections (2 Dec 2026)
 
-1. **Expiry and revocation when Pi Hub can't update GitHub: §5.4.** A status can't expire, so the status-only design
-   leaves a stale `success` usable for the whole of a Pi Hub or GitHub outage. §5.4 gives the failure-window table for
-   both designs and moves to "armed inside the executor", where no `success` exists outside the merge call and the
-   expiry is checked at use (§5.3 check 5, clock rule included).
+1. **Expiry and revocation when Pi Hub can't update GitHub: §5.4.** A status can't expire, and an armed check run can
+   outlive a killed executor. §5.4 gives the failure-window table for three designs and recommends the App as the only
+   bypass actor with nothing armed, with the expiry checked at use (§5.3 check 5, clock rule included).
 2. **A trusted merge executor: §5.5.** Compared with status-gating alone on ten properties. Recommended and staged:
-   shadow (C2a), appliance-ui and print-lab (C2b), pi-hub and LocalAI (C2c). Decision D12.
+   shadow (C2a), appliance-ui and print-lab (C2b), pi-hub and LocalAI (C2c). Decision D12. The tap is the merge
+   instruction, and sessions can only request it (§5.2).
 3. **Reuse of a SHA's status across PRs, retargeting, reopening, policy changes: §5.2 and §5.3.** The authorization
    binds repo id, PR, base ref, head SHA and policy version, and the gate checks all of them at use; each of the five
    cases is a named row and a fixture in §9.
@@ -966,16 +1237,16 @@ or by decision):
 5. **Branch freshness: §5.7.** `strict` costed against each repo's merge rate and check time; the executor's
    path-disjoint and contract-aware rule recommended, with named backstops. Decision D15.
 6. **Idempotency: §3.8.** Namespace per operation kind, repo and target; payload hash with `422` on conflict;
-   14-day retention; late and duplicate events after supersession are appended `late` and change nothing.
+   14-day retention; late and duplicate events after supersession are appended with `superseded = 1` and change nothing.
 7. **Boundaries versus convenience: §2.2.** Two lists, and §6.1's "Kind today" column labels each enforcement point.
 8. **Public exposure and history: §7.2.** A full-history, all-refs scan; rotate before rewrite; a private findings
    channel; nothing in a public artifact; the other agent's scan referenced as a separate private artifact. Decision D17.
 9. **Trusted exact-revision CI: §5.8.** Actions on the public repos (recommended, T0 to T1), a self-hosted runner
    (rejected on public repos), the Pi's gate posting through the App (post-merge only, T2). Decision D13.
 10. **Fail-closed versus controlled recovery: §6.3.** A table of ten operations by four dependencies, with FC, CR and
-    OK defined; §6.4 defines the recovery paths; §6.5 lists the two baseline §10 changes (a Pi deploy is no longer
-    unconditionally independent of Pi Hub's database and of GitHub; merges stop while Pi Hub is down) and the three
-    added rows.
+    OK defined; §6.4 defines the recovery paths; §6.5 lists the three baseline §10 changes (a Pi deploy is no longer
+    unconditionally independent of GitHub; merges stop while Pi Hub is down; LocalAI can't ship while Pi Hub is down)
+    and the three added rows.
 
 ### 11.2 Review fixes from the first draft
 
@@ -996,3 +1267,53 @@ or by decision):
 - **Baseline §10 (M7).** It has its own section (§6.5).
 - **Minor fixes:** unclaimed work is shown as such (§3.9); checkpoint privacy (§3.7); keys are mistake guards (§4); the
   combined test budget (§4); an `unavailable` code (§4); the partial index is limited to exact atoms (§3.3).
+
+### 11.3 Design-review fixes (independent review of `75b9933`: approve with fixes)
+
+Blockers:
+- **B1 Credentials a session can reach.** Each credential has a required presence or verification, a C0 test, and a
+  "convenience" label until it passes: §2.2 (table, stated residual), tests X1-X7 in §9, the admin token removed from
+  the Mac in §7.1, and the owner's Pi admin route after D4 (add, test, then retire) in §6.2.
+- **B2 The armed-status window.** Redesigned around App-created check runs and an App-only bypass actor, so nothing is
+  armed (design C), with armed check runs as the fallback; direct pushes refused; the 10 s poll and the merge-API retry
+  policy in the table; the residual stated; the two tests; check-run pinning as spike S2: §5.4, §7.1, §9, §10.
+- **B3 Freshness and concurrency.** `tested_base_sha` defined from the pinned check run's output; a per-repo,
+  per-base lock held from the gate through the merge; the concurrent-merge test; what pi-hub shows at the tap before
+  T1: §5.7, §5.5, §9.
+
+Majors:
+- **M1 Layer 1 over-claims.** The Workflows permission is demoted from a layer to a spike (S1); required-check
+  workflows are limited to `pull_request` and `push`; the C0 workflow audit; `gates` computed from what workflows
+  run, with `package.json` scripts compared: §5.6, §10.
+- **M2 `policy_version` and Administration.** No Administration for the App; `policy_version` hashes the enforcement
+  block and the public effective rules, with a settings-drift check; the fallback is stated: §5.2, §7.1, S5.
+- **M3 Check-run versus status pinning** is spike S2: §5.4, §10.
+- **M4 No fallback if T0 fails.** The tap plus post-merge evidence, with what it does and doesn't protect; T1 listed
+  as a rule change needing the owner's yes: §5.8, the header, D13.
+- **M5 Hot files in appliance-ui.** `strict` on, with the cost stated and the alternative named; consumer sync PRs
+  explained: §5.7.
+- **M6 Pi mechanics.** An ancestry check through the compare endpoint instead of the tip; other refs, tags and
+  deletions refused; spikes S11 and S12; the `CLAUDE.md` deploy rule listed as a rule change: §6.2, §6.5, D18, the
+  header.
+- **M7 A35 store fit.** One system initiative, `ops`, owns claim and authorization events; fences replay by folding
+  `claim.granted` bodies; a new `superseded` field instead of reusing `late`; the contract change declared: §4, §3.8.
+- **M8 The tap versus "merge".** The tap is the merge instruction for that PR and SHA ("Merge #N at <sha>"); only the
+  owner's verified tap triggers it; a source key can only request: §5.2, §5.5, §4.
+- **M9 Executor as a single point of failure.** The override procedure, window, detection, re-arm and audit; the
+  executor-fix drill; LocalAI shipping while Pi Hub is down declared as a baseline change: §6.4, §6.5, S3, Q2.
+
+Minors:
+- **Idempotency.** Transient failures store no key; the retention wording is fixed: §3.8.
+- **C0 and C2a.** Between C0 and C2b sessions can still merge natively; C2a's status-only mode is a display that
+  nothing requires: §9, §10, §5.5.
+- **Header.** "A35 D2 mechanism and App scope" added to Amends, and the rule changes listed.
+- **Identity.** With tokens on the owner's own account, reviewer-required rules can't help; the "owner reads the diff"
+  layer isn't mechanical until Q1: §2.2, §5.6.
+- **Check 5 without a `Date` header.** The Pi clock is used, and the gate fails closed anyway: §5.3.
+
+Over-build:
+- **Claims decoupled.** No fence or claim in any security gate: the gate's tenth check and the take-over
+  invalidation are removed (§5.3, §3.5), a taken-over claim is a warning at the tap, the Pi hook's claim check is a
+  separate module (§6.1), and the phases are split into a security track and a coordination track (§10). The one claim
+  dependency that stays on an enforcement path is D3's refusal of unclaimed or superseded Pi pushes, kept because the
+  owner decided it; it is Q4.
