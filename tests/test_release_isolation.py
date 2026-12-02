@@ -13,6 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 GATES = ROOT / "tests/gates.sh"
 if not shutil.which("sandbox-exec"):
     pytest.skip("needs macOS sandbox-exec", allow_module_level=True)
+# A sandbox cannot be entered from inside another one, which is where --release runs this very suite.
+if subprocess.run(["sandbox-exec", "-p", "(version 1)(allow default)", "true"], capture_output=True).returncode != 0:
+    pytest.skip("already inside a sandbox", allow_module_level=True)
 
 
 def candidate(tmp_path, command, env=None):
@@ -57,6 +60,7 @@ def test_ordinary_test_work_still_runs(tmp_path):
     assert rc == 0 and "ok" in out, out
 
 
+@pytest.mark.skipif(not (ROOT / ".git").exists(), reason="needs the git checkout")
 def test_release_refuses_to_sign_without_the_trust_directory_even_if_the_commit_has_a_signer(tmp_path):
     """The signer in the commit is not used: with an empty trust directory --release stops before running anything."""
     (tmp_path / "t").mkdir()
