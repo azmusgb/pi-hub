@@ -110,9 +110,10 @@ candidate_run() {  # work trust junit command
   # Operations are named one by one: a (deny network*) followed by allows did not block outbound connections on this macOS.
   prof="$prof(deny network-outbound)(allow network-outbound (remote ip \"localhost:*\") (remote unix-socket (subpath \"$work\")))"
   prof="$prof(deny network-bind)(allow network-bind (local ip \"localhost:*\") (local unix-socket (subpath \"$work\")))(allow network-inbound (local ip \"localhost:*\") (local unix-socket (subpath \"$work\")))"
+  # The Pi's release runs the tests at its login umask 0002 and in en-GB: c322013 passed here at 0022 and failed there.
   # perl only gives the command a session of its own (macOS has no setsid command); $! is that session's id.
-  env -i PATH="${CANDIDATE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}" HOME="$work/home" TMPDIR="$work/tmp" LANG=en_US.UTF-8 PI_HUB_JUNIT="$junit" \
-    perl -e 'use POSIX; setsid(); exec @ARGV' sandbox-exec -p "$prof" bash -c "$cmd" &
+  env -i PATH="${CANDIDATE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}" HOME="$work/home" TMPDIR="$work/tmp" LANG=en_GB.UTF-8 PI_HUB_JUNIT="$junit" \
+    perl -e 'use POSIX; setsid(); exec @ARGV' sandbox-exec -p "$prof" bash -c "umask 0002; $cmd" &
   pid=$!
   wait "$pid"; rc=$?
   left=$(pgrep -g "$pid" 2>/dev/null | tr '\n' ' ')

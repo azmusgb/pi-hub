@@ -128,6 +128,13 @@ def test_ordinary_test_work_still_runs(tmp_path):
     assert rc == 0 and "ok" in out, out
 
 
+
+def test_the_tests_run_under_the_pis_umask_and_locale(tmp_path):
+    """The Pi's release runs the tests at umask 0002 with Node in en-GB; the Mac's 0022 hid group-writable fixtures (c322013, #426)."""
+    rc, out = candidate(tmp_path, 'umask; touch "$TMPDIR/f"; stat -f %Lp "$TMPDIR/f"; echo "LANG=$LANG"', env={"LANG": "en_US.UTF-8"})
+    assert rc == 0, out
+    assert out.split() == ["0002", "664", "LANG=en_GB.UTF-8"], out
+
 @pytest.mark.skipif(not (ROOT / ".git").exists(), reason="needs the git checkout")
 def test_release_refuses_to_sign_without_the_trust_directory_even_if_the_commit_has_a_signer(tmp_path):
     """The signer in the commit is not used: with an empty trust directory --release stops before running anything."""
