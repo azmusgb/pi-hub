@@ -214,6 +214,37 @@ async def test_pi_health_carries_the_hubs_backup_verdict():
     assert (await data(build_server(serve()), "pi_health"))["backups_verdict"] is None
 
 
+def _with_backups_record(**rec):
+    base = {"id": "backups", "severity": "ok", "source": "pi_status", "stale": False, "as_of": NOW - 30, "headline": "h"}
+    return {**FIXTURES, "/api/records": {**FIXTURES["/api/records"], "records": [*FIXTURES["/api/records"]["records"], {**base, **rec}]}}
+
+
+# Availability, freshness and health stay separate: the hub's record state is passed through as the hub set it
+# (home-mcp never classifies backups itself), and its staleness rides beside it, never folded into it.
+@pytest.mark.parametrize("state,stale", [("ok", True), ("behind", True), ("behind", False), ("unknown", False), ("someday-new", False)])
+async def test_pi_health_backup_verdict_keeps_state_and_staleness_apart(state, stale):
+    d = await data(build_server(serve(_with_backups_record(state=state, stale=stale, headline="x"))), "pi_health")
+    assert d["backups_verdict"] == {"state": state, "headline": "x", "stale": stale}
+
+
+@pytest.mark.parametrize("records", [{"status": 500}, {"body": {"records": "nope"}}, {"body": ["not", "an", "object"]}])
+async def test_pi_health_failed_or_malformed_records_leave_the_verdict_unknown(records):
+    if "status" in records:
+        server = build_server(serve(status={"/api/records": records["status"]}))
+    else:
+        server = build_server(serve({**FIXTURES, "/api/records": records["body"]}))
+    d = await data(server, "pi_health")
+    assert d["backups_verdict"] is None and d["ok"] is False
+    assert any(e["source"] == "pi-hub /api/records" for e in d["errors"])
+    assert d["backups"][0]["hours_ago"] == 1  # the ages themselves still came through
+
+
+async def test_pi_health_valid_empty_backup_inventory_is_an_empty_list():
+    # The hub read the ages and there are none: a real empty list, no error. Only unknown is null.
+    d = await data(build_server(serve({**FIXTURES, "/api/system/backups": {"repos": [], "available": True}})), "pi_health")
+    assert d["backups"] == [] and d["ok"] is True and "errors" not in d
+
+
 @pytest.mark.parametrize("answer", [{"status": 502}, {"body": {"repos": []}}, {"body": {"available": True}}])
 async def test_pi_health_failed_or_malformed_backups_are_unknown(answer):
     if "status" in answer:
