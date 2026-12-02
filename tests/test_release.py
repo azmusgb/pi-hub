@@ -477,10 +477,9 @@ def test_a_version_is_named_by_its_change(release, msg, name):
 
 
 # A34 P0: each release states its own test time; at or past the 600 s budget it still goes live and says so.
-# The stubbed tests take a second or so, so each time may read one more than its start.
 @pytest.mark.parametrize('py, js, said', [
-    (412, 41, r'Tests passed in 41[23] s \(JS 4[12] s\)'),
-    (598, 30, r'Tests passed in 59[89] s \(JS 3[01] s\)'),
+    (412, 41, r'Tests passed in 412 s \(JS 41 s\)'),
+    (598, 30, r'Tests passed in 598 s \(JS 30 s\)'),
 ])
 def test_a_live_release_reports_its_test_time(release, py, js, said):
     root, _, run = release
@@ -498,7 +497,7 @@ def test_tests_at_the_budget_still_go_live_and_say_so(release):
     root, _, run = release
     result = run(py=600, js=41)
     assert result.returncode == 0, result.stdout + result.stderr
-    said = r'Tests passed in 60[01] s \(JS 4[12] s\), tests over budget \(600 s\)'
+    said = r'Tests passed in 600 s \(JS 41 s\), tests over budget \(600 s\)'
     assert re.search(f'pi-hub: {said}\n', result.stdout), result.stdout
     assert (root / 'opt/pi-hub/current').resolve().name == SHA[:10]
     log = json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())
@@ -517,7 +516,7 @@ def test_tests_run_on_three_workers_when_xdist_is_installed(release):
     root, _, run = release
     result = run(py=412, js=41, xdist=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    said = r'Tests passed in 41[23] s on 3 workers \(JS 4[12] s\)'
+    said = r'Tests passed in 412 s on 3 workers \(JS 41 s\)'
     assert re.search(f'pi-hub: {said}\n', result.stdout), result.stdout
     log = json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())
     assert re.fullmatch(f'{said}; every page and API answered.', log[0]['message'])
@@ -533,7 +532,7 @@ def test_deployed_report_carries_its_test_time(release):
     result = run(py=412, js=41, xdist=True)
     assert result.returncode == 0, result.stdout + result.stderr
     [r] = reports(root)
-    assert r['tests']['python_s'] in (412, 413) and r['tests']['js_s'] in (41, 42), r
+    assert r['tests']['python_s'] == 412 and r['tests']['js_s'] == 41, r
     assert r['tests']['workers'] == 3 and set(r['tests']) == {'python_s', 'js_s', 'workers'}
 
 
@@ -541,7 +540,7 @@ def test_tests_run_in_one_process_without_xdist(release):
     root, _, run = release
     result = run(py=412, js=41)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert re.search(r'pi-hub: Tests passed in 41[23] s \(JS 4[12] s\)\n', result.stdout), result.stdout
+    assert re.search(r'pi-hub: Tests passed in 412 s \(JS 41 s\)\n', result.stdout), result.stdout
     assert 'workers' not in result.stdout
     assert reports(root)[0]['tests']['workers'] == 1
     call = _pytest_call(root)
@@ -553,7 +552,7 @@ def test_parallel_tests_over_budget_still_say_so(release):
     root, _, run = release
     result = run(py=600, js=41, xdist=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    said = r'Tests passed in 60[01] s on 3 workers \(JS 4[12] s\), tests over budget \(600 s\)'
+    said = r'Tests passed in 600 s on 3 workers \(JS 41 s\), tests over budget \(600 s\)'
     assert re.search(f'pi-hub: {said}\n', result.stdout), result.stdout
 
 
@@ -566,7 +565,7 @@ def test_a_live_release_prints_its_phase_timings(release):
     m = re.search(r'pi-hub: timing: unpack (\d+)s, python tests (\d+)s, js tests (\d+)s, install and switch (\d+)s, '
                   r'restart (\d+)s, checks (\d+)s, total (\d+)s\n', result.stdout)
     assert m, result.stdout
-    assert int(m[2]) in (412, 413) and int(m[3]) in (41, 42), m[0]
+    assert int(m[2]) == 412 and int(m[3]) == 41, m[0]
     assert all(int(x) >= 0 for x in m.groups())
 
 
