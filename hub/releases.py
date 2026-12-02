@@ -43,7 +43,8 @@ NEWER_MAX = 200  # commits after the published one that a firmware report may li
 # A35 decision 13: a report's test time, {key: (low, high)}; js_s may be left out (a release with no JavaScript tests)
 TESTS = {"python_s": (0, 3600), "js_s": (0, 3600), "workers": (1, 16)}
 PROBE_LAG = 180  # seconds the same probe mismatch must last before it is drift (a deploy and its probe lag each other)
-# `main`: where the running checkout stands against GitHub main (print-lab's lab pull, through mac-watch). Optional; a
+# `main`: where the running checkout stands against GitHub main. Optional, from any target (print-lab's lab pull and
+# LocalAI's mac-watch send it); the reporter's word, only range-checked, never checked against GitHub. A
 # report with one that isn't valid is still kept, with main `unknown` (invalid_main) in its place, never `current`.
 MAIN_STATES = {"current", "behind", "unknown"}
 MAIN_REASON = re.compile(r"[a-z_]{1,40}")

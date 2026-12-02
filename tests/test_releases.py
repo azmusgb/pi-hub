@@ -777,3 +777,10 @@ def test_a_main_without_fetched_at_leaves_upstream_alone(state, github_main, beh
     r = lab(main=main(state, github_main=github_main, behind=behind, fetched_at=None), head=github_main, at=T + 7,
             now=T + 30)
     assert (fields(r)["upstream_sha"], fields(r)["upstream_checked_at"]) == (A, T + 5), "the last good values stay"
+
+
+@pytest.mark.parametrize("target,mechanism", [("mac-watch", "mac-install"), ("localai", "safe-deploy"),
+                                              ("pi-hub", "pi-hub-release")])
+def test_any_target_may_send_main(target, mechanism):
+    r = put(target=target, mechanism=mechanism, main=main("behind", github_main=B, behind=BEHIND), head=B)
+    assert (r["state"], r["detail"]["main"]["state"], fields(r)["upstream_sha"]) == ("behind", "behind", B)

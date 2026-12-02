@@ -61,9 +61,10 @@ def _shaped(data: dict, errors: list[dict], path: str, lists: tuple[str, ...] = 
 def _release(r: dict) -> dict[str, Any]:
     """One release:<target> record (platform step 3), trimmed: what the target's own deploy reported and what Pi Hub
     derived from it, with the latest verification when a probe has checked it, and, for a target that reports it
-    (print-lab), `main`: where its checkout stands against GitHub main (state current, behind or unknown). The named
-    fields (deployed_sha, observed_at, reported_at, upstream_sha, upstream_checked_at, verified_at, drift_state,
-    drift_reason) come alongside the old names when the record has them (docs/operations.md, Release records)."""
+    (any may: print-lab's lab pull, LocalAI's mac-watch), `main`: where its checkout stands against GitHub main
+    (state current, behind or unknown). The named fields (deployed_sha, observed_at, reported_at, upstream_sha,
+    upstream_checked_at, verified_at, drift_state, drift_reason) come alongside the old names when the record has
+    them (docs/operations.md, Release records)."""
     d = _obj(r.get("detail"))
     last, verified = _obj(d.get("last")), _obj(d.get("verified"))
     main = d.get("main")
