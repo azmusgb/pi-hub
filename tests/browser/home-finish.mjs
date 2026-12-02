@@ -4,13 +4,14 @@
 //    parts (a class starting "ui-") are listed apart: they are the kit's rhythm, not Home's, and appliance-ui owns them.
 //  - MOTION (D2, D5): with motion allowed, every transition and animation duration on Home is --ui-dur-1, --ui-dur-2 or
 //    none; every animation runs once, except the skeleton; with reduced motion nothing lasts more than a millisecond.
-//  - SHIFT (D3, D5): cumulative layout shift is 0 after the page loads, at 390 and 1366.
+//  - SHIFT (D3, D5): cumulative layout shift is 0 after the page loads, at 390 and 1366 (the long Today mark among the
+//    states); and pointing at Today's marks one after another moves no mark under the pointer, at 320 to 1366 (POINT, below).
 //  - FINISH (D4): hairlines are 1 px and never doubled, one lamp size per kind, no focus ring is clipped (by an overflow
 //    ancestor or the page edge, including inside the open disclosures), Archivo is loaded before the first paint.
 // Usage (from the Mac): python3 preview.py --port 8941 &  then  node home-finish.mjs [base-url] [--shots]
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
-import { CASES, routeHome } from './home-fixtures.mjs';
+import { CASES, longMark, routeHome } from './home-fixtures.mjs';
 
 const args = process.argv.slice(2);
 const BASE = (args.find((a) => !a.startsWith('--')) || 'http://127.0.0.1:8799').replace(/\/$/, '');
@@ -18,7 +19,8 @@ const SHOTS = args.includes('--shots');
 const OUT = new URL('./out/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
-const STATES = (process.env.HOME_FINISH_STATES || 'printing,calm,stale_source,busy_long,decisions,down').split(',').filter((s) => s in CASES);  // fewer (HOME_FINISH_STATES=none: the refresh loops alone), to try a change quickly
+const FIXTURES = { ...CASES, long_mark: () => longMark() };  // the long Today mark: not one of CASES, which home-say walks
+const STATES = (process.env.HOME_FINISH_STATES || 'printing,calm,stale_source,busy_long,decisions,down,long_mark').split(',').filter((s) => s in FIXTURES);  // fewer (HOME_FINISH_STATES=none: the refresh loops alone), to try a change quickly
 const SIZES = [[390, 844], [820, 1180], [1366, 900]];
 const problems = [], kitOwned = new Set();
 
@@ -115,7 +117,7 @@ const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
 for (const [width, height] of SIZES) {
   for (const colorScheme of ['light', 'dark']) {
     for (const name of STATES) {
-      const c = CASES[name]();
+      const c = FIXTURES[name]();
       const where = `${name} ${width}x${height} ${colorScheme}`;
       const bad = (m) => problems.push(`${where}: ${m}`);
       for (const reduced of [false, true]) {
@@ -209,6 +211,59 @@ for (const [width, height] of SIZES) {
     }
   }
 }
+// POINT (D3, UI review findings 1 and 2): a mouse pointed at Today's marks one after another, with the page at its top and
+// with the mark in the middle of the window. Each mark's words go above the ruler and can take more or fewer lines than the
+// last; the mark under the pointer must not move (0 px), whether the page can scroll or not (1024x900: the long name's third
+// line on a page that fits the window), and the pointing adds no layout shift. Each mark is put in place a frame before the
+// pointer moves: a script's scroll and a hover in one frame is not a reader's, and Chrome counted the pair as a shift
+// (0.014-0.031 at 320 and 390 in the review's probe).
+let pointed = 0;
+const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+for (const [name, build] of [['long_mark', FIXTURES.long_mark], ['busy_long', CASES.busy_long]]) {
+  for (const [width, height] of [[320, 844], [390, 844], [820, 1180], [1024, 900], [1366, 900]]) {
+    for (const where of ['top', 'mid']) {
+      const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: 'light', serviceWorkers: 'block' });
+      const page = await ctx.newPage();
+      const bad = (m) => problems.push(`pointing at Today (${name} ${width}x${height}, ${where}): ${m}`);
+      await page.addInitScript(() => {
+        window.__shifts = [];
+        new PerformanceObserver((list) => { for (const e of list.getEntries()) if (!e.hadRecentInput) window.__shifts.push({ value: e.value, nodes: e.sources.map((s) => `${(s.node?.className || s.node?.nodeName || '').toString().slice(0, 30)} ${Math.round(s.previousRect.y)}>${Math.round(s.currentRect.y)}`) }); }).observe({ type: 'layout-shift', buffered: true });
+      });
+      await routeHome(page, build());
+      await page.goto(`${BASE}/`, { waitUntil: 'load' });
+      try { await page.waitForSelector('.hd[data-loaded] .hd-ruler__hit', { timeout: 20000 }); } catch { bad('no mark to point at'); await ctx.close(); continue; }
+      await page.waitForTimeout(1500);  // past the Now sweep
+      const count = await page.locator('.hd-ruler__hit').count();
+      let grownOnce = false;
+      for (let i = 0; i < count; i++) {
+        const at = await page.evaluate(([i, where]) => {
+          const hit = document.querySelectorAll('.hd-ruler__hit')[i];
+          if (where === 'top') scrollTo(0, 0); else scrollTo(0, scrollY + hit.getBoundingClientRect().top - innerHeight / 2);
+          const r = hit.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+          // Another mark's wider target may be over this one's middle: the mark measured is the one the pointer lands on.
+          return { x, y, shown: y > 0 && y < innerHeight, under: [...document.querySelectorAll('.hd-ruler__hit')].indexOf(document.elementFromPoint(x, y)) };
+        }, [i, where]);
+        if (!at.shown) continue;  // below the fold with the page at its top (a phone with two asks): no pointer reaches it there
+        if (at.under < 0) { bad(`mark ${i}'s middle is under something that is not a mark`); continue; }
+        await frames(page);
+        const before = await page.evaluate(([i]) => { window.__shifts = []; return { top: document.querySelectorAll('.hd-ruler__hit')[i].getBoundingClientRect().top, y: scrollY, words: document.querySelector('.hd-day__detail').offsetHeight }; }, [at.under]);
+        await page.mouse.move(at.x, at.y);
+        await frames(page);
+        const after = await page.evaluate(([i]) => ({ top: document.querySelectorAll('.hd-ruler__hit')[i].getBoundingClientRect().top, y: scrollY, words: document.querySelector('.hd-day__detail').offsetHeight,
+          said: document.querySelector('.hd-day__detail').textContent, shifts: window.__shifts }), [at.under]);
+        const moved = after.top - before.top, grew = after.words - before.words;
+        if (Math.abs(moved) > 0.5) bad(`mark ${i} moved ${moved.toFixed(1)} px under the pointer (words ${before.words}>${after.words} px, scrollY ${before.y}>${after.y}): ${JSON.stringify(after.said)}`);
+        if (grew < -0.5) bad(`mark ${i}'s words took ${-grew} px less room while the pointer was in the ruler`);
+        if (grew > 0.5) grownOnce = true;
+        pointed++;
+        if (after.shifts.length) bad(`mark ${i}: layout shift ${after.shifts.reduce((a, s) => a + s.value, 0).toFixed(4)} (${after.shifts.map((s) => s.nodes.join('+')).join('; ')})`);
+      }
+      if (name === 'long_mark' && !grownOnce && [320, 390, 1024].includes(width)) bad('the long name never took more room than the prompt, so this check did not test a third line');
+      await ctx.close();
+    }
+  }
+}
+
 // A refresh never moves focus or scroll (D3), a failed one included: the page keeps the sentence's rows, and the banner that
 // says the refresh failed goes in above the page without moving what is on screen. The reader is looking at the control
 // they focused, so that is the mark (not a heading above it: text between the two, such as the day note or "Fine when last
@@ -322,4 +377,4 @@ for (const reduced of [false, true]) {
 await browser.close();
 if (kitOwned.size) console.log(`the kit's own parts off Home's scale (appliance-ui's, listed not failed): ${[...kitOwned].sort().join('; ')}`);
 if (problems.length) { console.error(problems.join('\n')); console.error(`\n${problems.length} problem(s)`); process.exit(1); }
-console.log(`home-finish: ${STATES.length} states x ${SIZES.length} sizes x 2 schemes, no problems`);
+console.log(`home-finish: ${STATES.length} states x ${SIZES.length} sizes x 2 schemes, no problems; pointing at Today: ${pointed} marks held`);
