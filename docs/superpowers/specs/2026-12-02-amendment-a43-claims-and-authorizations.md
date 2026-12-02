@@ -383,7 +383,8 @@ initiative through the ledger, and the map can be read **without messaging the s
   freed by `session.ended` leaves the owner of record in place with `claim state: ended`, so "who had this" stays
   answerable.
 - *Ownerless PRs get activity from GitHub, not from reports:* idleness and activity of a PR with no verified claim are
-  derived from GitHub (the head commit's time, the PR's `updated_at`). A reported event never keeps a PR "active" or
+  derived from GitHub's **push time** (the Events API or the PR timeline), not the commit date, which a session
+  controls, and **ignoring comments** (anyone can comment, and a comment isn't work). A reported event never keeps a PR "active" or
   makes it "idle".
 - *Authorship is not evidence:* a PR's GitHub author is shown but never used as an owner, because it is the same
   account for every session.
@@ -438,12 +439,16 @@ earlier.**
   this repo id**, and the event's SHA must be **the branch head or an ancestor of it** (compare endpoint). Otherwise
   the event is appended `superseded = 0` with `verified = false`, **sets no mark and creates no owner of record**.
   A verified event records `verified = true` and the SHA's verification result, which the tap shows.
+- *The mark is a mistake guard.* The superseded mark can be forged by any session on the Mac at the cost of one
+  re-tap (O4): a forged mark only adds a refusal the owner can acknowledge. **Unverified events never count, in any
+  phase**: before the reporter's reads exist, or while GitHub can't be read, an event is stored unverified and sets
+  no mark and no owner of record.
 - *Why a forged report can't do much.* A session that sends another execution's id, a SHA not on the branch, or a PR in
   another repo gets no mark and no ownership. A session can still *truthfully* push, which is just a push. Nothing in
   the claim grant or the take-over reads an owner of record, so a forged one can't block either (§9).
 - *The read identity.* The sweep, the ingest verification, the take-over's reads (§3.5) and the tap's re-read (§5.2)
-  run in the **Pi Hub web service** with the **reporter App** (§7.1), which gains read-only **Pull requests: read,
-  Contents: read and Metadata**. It still can't merge or push. (The signer reads GitHub itself with its own App for
+  run in the **Pi Hub web service** with the **reporter App** (§7.1), which is created **in C1 with only read-only
+  Pull requests: read, Contents: read and Metadata**. C2a adds its write permissions (Commit statuses, Checks). It still can't merge or push. (The signer reads GitHub itself with its own App for
   the gate, §5.5.) A separate third read-only App was considered and rejected: it adds a key to rotate for no extra
   isolation, since the reporter already has no write on Contents or Pull requests.
 - *Rate budget.* Requests use `ETag` and `If-None-Match`, so an unchanged answer is a `304` and costs nothing against
@@ -1172,7 +1177,7 @@ Which credentials a session can reach, and what makes each a boundary, is §2.2.
     next bullet). **Checks: write only in a design-B build.** It holds the bypass role. Its key is readable only by
     the signer's unix user.
   - **`pi-hub-report` (the reporter):** Commit statuses: write (the `owner-merge-instruction` display) and Checks:
-    write (T2 `release-verified`), and read-only **Pull requests: read, Contents: read and Metadata** for the ownership
+    write (T2 `release-verified`), and, **from C1**, read-only **Pull requests: read, Contents: read and Metadata** for the ownership
     sweep, ingest verification, take-over reads and the tap re-read (§3.10 O6). **No write on Contents or Pull
     requests.** The Pi Hub service and the Pi's release service use it. It can't merge or push.
   - Neither App posts the name `owner-authorized` in a C build (§5.4).
@@ -1441,11 +1446,11 @@ and for no other reason.
 | C0 | Exposure review and visibility decision (§7.2). Owner settings, no code: remove the admin token from the Mac; the fine-grained session token; sudo mode with a passkey; rulesets with the pinned Actions checks and the required PR on appliance-ui and print-lab; auto-merge off, secret scanning, Actions permissions on all four. The workflow audit (§5.6 layer 2) and the appliance-ui CI timing (§5.7). The credential tests X1, X2, X4 (with the tap page's WebAuthn, built in C2a), X5. Spikes S1-S11 below | D6, D11, §7.2 |
 | T0, T1 | T0 spike; then `ci.yml` on pi-hub and LocalAI with the portable suites, required checks pinned to app 15368. Reverses the standing LocalAI rule (D13) | C0 (workflows can't be pushed by sessions: S1), T0, the owner's yes |
 | C3a | D4: root-owned hooks, `pi-deploy` identity, spool and path unit, the ancestry stage of the pre-receive, the emergency directory, the `owner-admin` route and the order of §6.2 (X3, X6, X7) | D4; spikes S11, S12 |
-| C2a | Pi Hub GitHub App; authorization records; the gate and the executor in **shadow** (verdicts recorded, no merging); the tap with WebAuthn, defaulting to a phone or key that shows repo, PR and SHA (X4); the signer process and the two Apps; the sweep. The display status is named `owner-merge-instruction`; nothing requires it | C0, C3a, D11 |
+| C2a | The signer App, and the reporter App gains its **write** permissions (Commit statuses, Checks); authorization records; the gate and the executor in **shadow** (verdicts recorded, no merging); the tap with WebAuthn, defaulting to a phone or key that shows repo, PR and SHA (X4); the signer process and the two Apps; the sweep. The display status is named `owner-merge-instruction`; nothing requires it | C0, C3a, D11 |
 | C2b | Executor enforced on appliance-ui and print-lab: design C (or B if S3 fails); protected-path classes live | C2a clean for two weeks, the owner's yes |
 | C2c | pi-hub, then LocalAI: ruleset plus `release` protection; ship sends a merge request; T2 `release-verified`. If T1 isn't done, the gate is the tap plus post-merge evidence (§5.8) | C2b; T1 or its fallback |
 | **Coordination track** | | |
-| C1 | Claims and ownership discovery (§3.10): tables, routes, the `ownership` and `conflicts` reads, the `pr.opened` and `branch.pushed` reports, the protected-path conflict sweep, the `ops` initiative, the policy source's `tunables` and `contracts`, the home-mcp `claims` tool, the CLI, the 5-minute `tool.running` report; advisory | A35 M1a installed and proven live; independent of the security track |
+| C1 | Claims and ownership discovery (§3.10): tables, routes, the `ownership` and `conflicts` reads, the `pr.opened` and `branch.pushed` reports, the protected-path conflict sweep, the **reporter App with read-only permissions only** (Pull requests, Contents, Metadata), the `ops` initiative, the policy source's `tunables` and `contracts`, the home-mcp `claims` tool, the CLI, the 5-minute `tool.running` report; advisory | A35 M1a installed and proven live; independent of the security track |
 | C3b | Claim and fence checks at the Pi pre-receive (a separate module) and LocalAI ship; `recover`; checkpoints; the take-over UI | C1, C3a |
 
 **Spikes (C0 unless noted).** Each is an experiment on a scratch repository, with the result recorded in this document:
@@ -1713,3 +1718,10 @@ Over-build:
 - **M-D GitHub read identity.** The reporter App gains read-only Pull requests, Contents and Metadata, used by the Pi
   Hub web service; ETag and a poll budget; a failed read shows "GitHub not readable": §3.10 O6, §7.1, §9.
 - **Owner-of-record storage.** A projection table (`mission_owners`) in `project.KEYS`, not a new store: §3.2, §3.3.
+
+### 11.8 Final-review fixes (review of `ab5bc03`)
+
+- **Phasing.** The reporter App is created in C1 with read-only permissions (Pull requests, Contents, Metadata); C2a
+  adds Commit statuses and Checks; unverified events never count in any phase: §10 (C1, C2a), §7.1, §3.10 O6.
+- **The mark is forgeable by design.** Stated as a mistake guard costing one re-tap: §3.10 O6.
+- **Ownerless-PR activity** uses push time (Events API or timeline), not commit date, and ignores comments: §3.10 O1.
