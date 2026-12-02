@@ -45,6 +45,18 @@ test("a failed last deploy shows a second line and a warn tone", () => {
   assert.equal(r.note, "Pi Hub deploy failed: aaaaaaa is still running. Tests failed; nothing changed.");
 });
 
+test("a failed or rolled-back deploy's chip says Deploy failed (warn), never Live or Unknown in amber", () => {
+  for (const [state, result] of [["live", "failed"], ["unknown", "failed"], ["behind", "rolled-back"], ["unknown", "rolled-back"]]) {
+    const [r] = versionRows([rec("pi-hub", state, { commit: A, last: { commit: B, result, at: 2000 } })]);
+    assert.deepEqual([r.chip, r.tone], ["Deploy failed", "warn"], `${state} after ${result}`);
+  }
+  const [drift] = versionRows([rec("pi-hub", "drifted", { commit: A, last: { commit: B, result: "failed", at: 2000 } })]);
+  assert.deepEqual([drift.chip, drift.tone], ["Drifted", "warn"], "drift outranks it, as in the record's headline");
+  const [standing] = versionRows([rec("print-lab", "unknown", { commit: A, main: { state: "unknown" },
+    last: { commit: A, result: "deployed", at: 2000 } })]);
+  assert.deepEqual([standing.chip, standing.tone], ["Unknown", "unknown"], "a deploy that didn't fail keeps Unknown");
+});
+
 test("drift is a warning in the record's words", () => {
   const [r] = versionRows([rec("pi-hub", "drifted",
     { commit: A, mechanism: "pi-hub-release", last: { commit: A, result: "deployed", at: 1 } },
@@ -116,19 +128,37 @@ test("an unknown main is Unknown, never Live, and still shows what runs", () => 
   assert.deepEqual([r.chip, r.tone, r.unknown], ["Unknown", "unknown", false]);
   assert.equal(r.commit, "aaaaaaa");
   assert.match(r.line, /^deployed .+ by print-lab's lab pull$/);
-  assert.equal(r.note, headline, "no last check to show: nothing about one is said");
+  assert.equal(r.note, "Couldn't fetch GitHub main", "the reason, without the sha the line above shows; no last check");
 });
 
-test("an unknown main with an earlier comparison shows it as stale, with its age", () => {
-  const main = { state: "unknown", reason: "fetch_failed", github_main: B, live: A, fetched_at: 900,
-    behind: { commits: 3, prs: [12, 13], prs_more: 0 } };
-  const [r] = versionRows([labRec("unknown", main, "aaaaaaa is running; whether it is GitHub main's latest isn't known: couldn't fetch GitHub main")]);
+// The last good check comes from the hub's own upstream_* (and upstream_behind), never the unknown main's numbers.
+const NOW = 1_000_000;
+const staleRec = (upstream, main = { state: "unknown", reason: "fetch_failed", github_main: B, live: A, fetched_at: NOW - 60,
+  behind: { commits: 9, prs: [], prs_more: 0 } }) => ({
+  ...labRec("unknown", main, "aaaaaaa is running; whether it is GitHub main's latest isn't known: couldn't fetch GitHub main"),
+  detail: { ...labRec("unknown", main).detail, ...upstream } });
+
+test("a stale last check: the reason first, then its age in days, behind GitHub main, from the hub's upstream", () => {
+  const C7 = "4b5a6c7d".padEnd(40, "0");
+  const [r] = versionRows([staleRec({ upstream_sha: C7, upstream_checked_at: NOW - 3 * 86400 - 5, upstream_behind: 112 })], NOW);
   assert.equal(r.chip, "Unknown");
-  assert.match(r.note, /\. Last checked .+: 3 commits behind bbbbbbb\.$/);
-  const [level] = versionRows([labRec("unknown", { ...main, github_main: A, behind: { commits: 0, prs: [], prs_more: 0 } }, "x")]);
-  assert.match(level.note, /^x\. Last checked .+: at GitHub main\.$/);
-  const [noTime] = versionRows([labRec("unknown", { ...main, fetched_at: null }, "x")]);
-  assert.equal(noTime.note, "x", "a comparison with no time is not shown as a last check");
+  assert.equal(r.note, "Couldn't fetch GitHub main. Last checked 3 days ago: 112 commits behind GitHub main 4b5a6c7.");
+  assert.doesNotMatch(r.note, /aaaaaaa/, "the running sha is on the line above");
+  const [level] = versionRows([staleRec({ upstream_sha: C7, upstream_checked_at: NOW - 7200, upstream_behind: 0 })], NOW);
+  assert.equal(level.note, "Couldn't fetch GitHub main. Last checked 2 hours ago: at GitHub main 4b5a6c7.");
+  const [one] = versionRows([staleRec({ upstream_sha: C7, upstream_checked_at: NOW - 120, upstream_behind: 1 })], NOW);
+  assert.match(one.note, /Last checked 2 minutes ago: 1 commit behind GitHub main 4b5a6c7\.$/);
+  const [noCount] = versionRows([staleRec({ upstream_sha: C7, upstream_checked_at: NOW - 120, upstream_behind: null })], NOW);
+  assert.match(noCount.note, /Last checked 2 minutes ago: GitHub main was 4b5a6c7\.$/, "no count for this commit: none is made up");
+});
+
+test("with no good check kept by the hub, no last check is shown, whatever the unknown main says", () => {
+  const [none] = versionRows([staleRec({ upstream_sha: null, upstream_checked_at: null, upstream_behind: null })], NOW);
+  assert.equal(none.note, "Couldn't fetch GitHub main");
+  const [old] = versionRows([staleRec({})], NOW);
+  assert.equal(old.note, "Couldn't fetch GitHub main", "a record from before upstream_* has none");
+  const [noTime] = versionRows([staleRec({ upstream_sha: B, upstream_checked_at: null, upstream_behind: 3 })], NOW);
+  assert.equal(noTime.note, "Couldn't fetch GitHub main", "a sha with no time is not a last check");
 });
 
 test("an unknown row with a commit is counted, but not as live", () => {
@@ -136,5 +166,26 @@ test("an unknown row with a commit is counted, but not as live", () => {
   try {
     const rows = versionRows([live(), labRec("unknown", { state: "unknown", reason: "fetch_failed" }, "x")]);
     assert.match(text(versionsPlate(rows)), /1 of 2 live/);
+  } finally { dom.uninstall(); }
+});
+
+// The faceplate's lamp: never green while a counted row is Unknown.
+const lampOf = (plate) => {
+  const chip = plate.querySelector(".ui-chip");
+  return [chip.className, text(chip)];
+};
+
+test("the lamp is unknown, saying how many, when a counted row is Unknown and none needs a look", () => {
+  const dom = install();
+  try {
+    const unk = labRec("unknown", { state: "unknown", reason: "fetch_failed" }, "x");
+    const two = versionRows([live(), unk, { ...unk, id: "release:mac-watch", detail: { ...unk.detail, target: "mac-watch" } }]);
+    assert.deepEqual(lampOf(versionsPlate(two)), ["ui-chip ui-chip--unknown", "2 not known"]);
+    assert.deepEqual(lampOf(versionsPlate(versionRows([live(), unk]))), ["ui-chip ui-chip--unknown", "1 not known"]);
+    assert.deepEqual(lampOf(versionsPlate(versionRows([live(), rec("netmon", "unknown")]))), ["ui-chip ui-chip--ok", "No problems"],
+      "a part that never reported isn't counted, so it doesn't turn the lamp");
+    const failed = rec("localai", "live", { commit: A, last: { commit: B, result: "failed", at: 2000 } });
+    assert.deepEqual(lampOf(versionsPlate(versionRows([unk, failed]))), ["ui-chip ui-chip--warn", "1 needs a look"],
+      "a problem outranks not knowing");
   } finally { dom.uninstall(); }
 });
