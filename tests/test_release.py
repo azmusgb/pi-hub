@@ -19,6 +19,7 @@ SHA = 'a' * 40
 PI_DIRS = ['srv', 'opt/pi-hub/releases/previous', 'var/lock',
            'usr/local/bin', 'usr/local/lib/pi-hub', 'etc/systemd/system', 'etc/caddy']
 TOOLS = ['git', 'timeout', 'python3', 'mv', 'readlink']  # these need Python
+REDACT = 'tools/home-mcp/src/home_mcp/redact.py'  # the redaction home-mcp uses, loaded by the runner from the live release
 SHELL_TOOLS = ['systemctl', 'flock', 'sleep', 'curl', 'rsvg-convert', 'caddy']  # these only log and answer
 
 
@@ -33,6 +34,9 @@ def release_template(tmp_path_factory):
     for directory in PI_DIRS:
         (root / directory).mkdir(parents=True, exist_ok=True)
     (root / 'opt/pi-hub/releases/previous/marker').write_text('old app')
+    shared = root / 'opt/pi-hub/releases/previous' / REDACT
+    shared.parent.mkdir(parents=True)
+    shared.write_text((ROOT / REDACT).read_text())
     helper = root / 'usr/local/lib/pi-hub/pi-hub-helper.py'
     helper.write_text('old helper')
     helper.chmod(0o750)
@@ -57,7 +61,9 @@ name = pathlib.Path(sys.argv[0]).name
 args = sys.argv[1:]
 if name == 'git':
     if 'rev-parse' in args: print('a' * 40)
-    elif 'archive' in args: sys.stdout.buffer.write(pathlib.Path(os.environ['ARCHIVE']).read_bytes())
+    elif 'archive' in args:
+        if os.environ.get('FAIL') == 'archive': sys.exit(128)
+        sys.stdout.buffer.write(pathlib.Path(os.environ['ARCHIVE']).read_bytes())
     elif 'log' in args and os.environ.get('MSG'): print(os.environ['MSG'])
     else: print('Test release')
 elif name == 'timeout':
@@ -75,6 +81,26 @@ elif name == 'timeout':
         print('ok 1 - one that passes\nnot ok 2 - the one that fails\n' + 'ok 3 - later ones\n' * 20)
         sys.exit(1)
     if 'node' in args and os.environ.get('FAIL') == 'js-stopped': sys.exit(124)  # what timeout returns when it stops a run
+    if 'node' in args and os.environ.get('FAIL') == 'js-spec':  # node 23+'s default reporter
+        print('\u2714 passes (0.3ms)\n\u2716 the one that fails (0.6ms)\n\u2139 fail 1\n\n\u2716 failing tests:\n\n'
+              'test at tests/a.mjs:3:1\n\u2716 the one that fails (0.6ms)\n  AssertionError: 1 == 2\n\n'
+              'test at tests/b.mjs:9:5\n\u2716 inner fails (0.1ms)\n  Error: token=abc123def456\n')
+        sys.exit(1)
+    if 'pytest' in args and os.environ.get('FAIL', '').startswith('py'):
+        mode = os.environ['FAIL']
+        if mode == 'py-many':
+            print('\n'.join(f'FAILED tests/test_many.py::test_{i} - assert 0' for i in range(60)))
+        elif mode == 'py-big':
+            print('\n'.join(f'noise line {i} ' + 'x' * 80 for i in range(2000)))
+            print('FAILED tests/test_big.py::test_last - assert 0')
+        elif mode == 'py':
+            print('....F.E\n=== short test summary info ===\n'
+                  'FAILED tests/test_a.py::test_one - AssertionError: password=hunter2xyz\n'
+                  'ERROR tests/test_b.py::test_two - RuntimeError: Authorization: Bearer abc123def456\n'
+                  '1 failed, 5 passed, 1 error in 3.2s')
+        else:  # py-unparsed: a run that failed without naming a test
+            print('Fatal Python error: Segmentation fault')
+        sys.exit(1)
     print('tests passed')
 elif name == 'python3':
     if args == ['-c', 'import xdist']: sys.exit(0 if os.environ.get('XDIST') else 1)  # the release's xdist check
@@ -104,6 +130,9 @@ case "${0##*/}" in
 systemctl)
   echo "$*" >> "$CALLS"
   if [ "$*" = daemon-reload ] && [ "$FAIL" = install ] && [ ! -e "$CALLS.failed" ]; then
+    : > "$CALLS.failed"; exit 1
+  fi
+  if [ "$*" = "restart pi-hub pi-hub-helper x2d-camera-failover" ] && [ "$FAIL" = switch ] && [ ! -e "$CALLS.failed" ]; then
     : > "$CALLS.failed"; exit 1
   fi ;;
 curl)

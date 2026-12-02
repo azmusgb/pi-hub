@@ -8,11 +8,13 @@ new commit. Release records are facts about the last deploy, not readings, so th
 A record's detail names its times apart (docs/operations.md, Release records): deployed_at moves only when what runs
 changes; observed_at and reported_at move with every report; upstream_* only with a good check of GitHub main.
 """
+import errno
 import hashlib
 import hmac
 import json
 import os
 import re
+import stat
 import sys
 import threading
 from datetime import datetime
@@ -43,6 +45,13 @@ NEWER_MAX = 200  # commits after the published one that a firmware report may li
 # A35 decision 13: a report's test time, {key: (low, high)}; js_s may be left out (a release with no JavaScript tests)
 TESTS = {"python_s": (0, 3600), "js_s": (0, 3600), "workers": (1, 16)}
 PROBE_LAG = 180  # seconds the same probe mismatch must last before it is drift (a deploy and its probe lag each other)
+# Why a Pi Hub release failed: deploy/pi-hub-release writes a bounded JSON file (release-failure.v1) in "failures" beside
+# the inbox and its report names it with the file's SHA-256 (A35: evidence is a reference with a digest; the body stays
+# at its source). Only a report from the Pi's own inbox is resolved: one posted over HTTPS never makes the hub read a file.
+EVIDENCE_NAME = re.compile(r"pi-hub-[0-9a-f]{10}-[0-9]+\.json")
+EVIDENCE_MAX = 65536
+STAGES = {"fetch", "install", "tests", "switch", "health", "rollback"}
+MAX_FAILING, MAX_TEST_ID, MAX_TAIL, MAX_REASON = 50, 300, 4096, 300
 # `main`: where the running checkout stands against GitHub main. Optional, from any target (print-lab's lab pull and
 # LocalAI's mac-watch send it); the reporter's word, only range-checked, never checked against GitHub. A
 # report with one that isn't valid is still kept, with main `unknown` (invalid_main) in its place, never `current`.
@@ -126,6 +135,90 @@ def _tests(tests):
         return None
     ok = all(type(v) is int and TESTS[k][0] <= v <= TESTS[k][1] for k, v in tests.items())
     return {"tests": dict(tests)} if ok else None
+
+
+def _text(value, most):
+    return isinstance(value, str) and len(value.encode("utf-8")) <= most
+
+
+def _either(body, key, ok):
+    """`key` is valid by `ok`, or None with a short reason beside it (key_reason): a value never left unexplained."""
+    value = body.get(key)
+    return ok(value) if value is not None else _text(body.get(key + "_reason"), MAX_REASON) and bool(body[key + "_reason"])
+
+
+def _failing_ok(ids):
+    """A non-empty list of test ids: an empty list would read as "none failed"."""
+    return (isinstance(ids, list) and 0 < len(ids) <= MAX_FAILING and
+            all(_text(i, MAX_TEST_ID) and i for i in ids))
+
+
+def _evidence_fields(body):
+    """release-failure.v1 as stored on the record, or None when any field isn't what the runner writes."""
+    if not isinstance(body, dict) or body.get("schema") != "release-failure.v1" or body.get("stage") not in STAGES:
+        return None
+    code, total, rollback, timings = (body.get("exit_code"), body.get("failing_tests_total"), body.get("rollback"),
+                                      body.get("timings"))
+    checks = (
+        code is None or (type(code) is int and 0 <= code <= 255),
+        _either(body, "failing_tests", _failing_ok),
+        total is None if body.get("failing_tests") is None else type(total) is int and total >= len(body["failing_tests"]),
+        _either(body, "log_tail", lambda t: _text(t, MAX_TAIL)),
+        isinstance(rollback, dict) and type(rollback.get("attempted")) is bool and rollback.get("ok") in (True, False, None),
+        isinstance(timings, dict) and all(type(v) is int and 0 <= v <= 86400 for v in timings.values()),
+        _hex(body.get("sha")) is not None and _text(body.get("at"), 64),
+    )
+    if not all(checks):
+        return None
+    keys = ("sha", "stage", "exit_code", "at", "failing_tests", "failing_tests_total", "failing_tests_reason",
+            "log_tail", "log_tail_reason", "rollback", "timings")
+    return {k: body[k] for k in keys if k in body}
+
+
+def _read_regular(path, limit):
+    """Up to `limit` bytes of a regular file in one read, or None for a link, FIFO, directory or device. It never follows
+    a link or waits on a FIFO: the evidence is read under _lock, inside inbox processing."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as e:
+        if e.errno == errno.ELOOP:  # the last component is a link
+            return None
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        with os.fdopen(fd, "rb", closefd=False) as f:
+            return f.read(limit)
+    finally:
+        os.close(fd)
+
+
+def _evidence(pointer, folder):
+    """The failure evidence a Pi report points at, read and checked against its digest. When it can't be trusted it is
+    {"state": "unknown", "reason": …}: never dropped, never shown as no failures."""
+    name = pointer.get("file") if isinstance(pointer, dict) else None
+    digest = pointer.get("sha256") if isinstance(pointer, dict) else None
+    if not (isinstance(name, str) and EVIDENCE_NAME.fullmatch(name) and isinstance(digest, str)
+            and re.fullmatch(r"[0-9a-f]{64}", digest)):
+        return {"state": "unknown", "reason": "the report's evidence pointer isn't valid"}
+    ref = {"file": name, "sha256": digest}
+    try:
+        data = _read_regular(os.path.join(folder, name), EVIDENCE_MAX + 1)
+    except OSError as e:
+        return {**ref, "state": "unknown", "reason": f"the evidence file couldn't be read ({e.strerror or 'error'})"}
+    if data is None:
+        why = "the evidence file isn't a regular file"
+    elif len(data) > EVIDENCE_MAX:
+        why = f"the evidence file is too large (over {EVIDENCE_MAX} bytes)"
+    elif not hmac.compare_digest(hashlib.sha256(data).hexdigest(), digest):
+        why = "the evidence file doesn't match the report's digest"
+    else:
+        try:
+            fields = _evidence_fields(json.loads(data))
+            why = None if fields is not None else "the evidence file isn't valid release-failure.v1"
+        except (ValueError, RecursionError):  # bad UTF-8 is a ValueError; nesting deep enough is a RecursionError
+            why = "the evidence file isn't valid JSON"
+    return {**ref, "state": "unknown", "reason": why} if why else {**ref, "state": "read", **fields}
 
 
 def _count(v, low=0):
@@ -470,6 +563,8 @@ def put(target, report, now):
         detail["reported_at"] = now
         detail.update(target=target, label=TARGETS[target], commit=running, mechanism=report["mechanism"], head=head,
                       last={k: report[k] for k in ("commit", "result", "at", "message", "tests") if k in report})
+        if report.get("evidence_from"):  # read only for a report this applies, not on every pass over the inbox
+            detail["last"]["evidence"] = _evidence(*report["evidence_from"])
         detail.pop("drift_from", None)  # a deploy says what runs now; the next probe checks it again
         detail.pop("mismatch", None)
         rec = _build(target, detail, prev, now, report["mechanism"])
@@ -503,6 +598,8 @@ def read_inbox(now, path=None):
             body = None
         target = body.get("target") if isinstance(body, dict) else None
         report = valid(target, body, now)
+        if report is not None and target == "pi-hub" and "evidence" in body:
+            report["evidence_from"] = (body["evidence"], os.path.join(os.path.dirname(path), "failures"))
         if report is None:
             if name not in _refused:
                 _refused.add(name)

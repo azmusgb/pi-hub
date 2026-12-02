@@ -91,6 +91,15 @@ when it finishes. Probes only check it. Targets: `pi-hub`, `localai`, `firmware`
 - **Pi Hub's own record:** the release runner writes one report per release to `/var/lib/pi-hub-releases/inbox/`:
   `deployed`, `failed` or `rolled-back` (with the restored release). The newest 10 are kept. The hub reads the folder
   every 30 s and never writes to it, so a report written while the hub restarts is read when it comes back.
+- **Why a Pi Hub release failed (since 2 December 2026):** a failed or rolled-back release also writes
+  `/var/lib/pi-hub-releases/failures/pi-hub-<sha>-<ns>.json` (`release-failure.v1`; newest 10 kept), and its report
+  names that file with its SHA-256. It holds the stage (`fetch`, `tests`, `install`, `switch`, `health`), the exit
+  code, the failing test ids (at most 50, with the total; `null` with a reason when the log names none), a 4 KB log tail
+  redacted by home-mcp's `redact.py` from the live release (`null` with a reason when that can't be loaded), timings
+  and whether the rollback worked. The hub reads it into the record's `last.evidence`, or `unknown` with the reason
+  when the file is missing, not a regular file (a link, FIFO or folder is never followed or waited on), too large,
+  off its digest or not valid; home-mcp's `releases` shows it. Writing it never
+  changes whether a release passes.
 - **The display firmware:** the OTA publish hook (`deploy/bambuhelper-post-receive`, the hook of
   `pi:/srv/bambuhelper-smart-display.git`) drops a report in the same inbox after each publish. A live Pi Hub release
   installs the hook, and so does `install.sh`. Its commit is the Stable channel's `sourceCommit` from the published
@@ -157,6 +166,7 @@ when it finishes. Probes only check it. Targets: `pi-hub`, `localai`, `firmware`
 | Running release link | `/opt/pi-hub/current` |
 | Retained application releases | `/opt/pi-hub/releases` |
 | Release results | `/var/lib/pi-hub-releases/releases.json` |
+| Why a release failed | `/var/lib/pi-hub-releases/failures/` |
 | Household database | `/var/lib/pi-hub/hub.db` |
 | Plex secret directory | `/etc/pi-hub/secrets` |
 | Installed helpers | `/usr/local/lib/pi-hub` |

@@ -434,6 +434,111 @@ def test_dirty_must_be_a_bool(dirty):
     assert releases.valid("netmon", report(mechanism="netmon-deploy", dirty=dirty), T + 10) is None
 
 
+# ---- failure evidence (deploy/pi-hub-release): a Pi report points at a bounded JSON file beside the inbox; the hub reads
+# it when it applies the report. A pointer it can't resolve is "unknown" with the reason, never left out or shown empty.
+import hashlib  # noqa: E402
+
+EVIDENCE = {"schema": "release-failure.v1", "target": "pi-hub", "sha": B, "stage": "tests", "exit_code": 1,
+            "at": "2026-12-02T10:00:00+00:00", "failing_tests": ["tests/test_a.py::test_one"], "failing_tests_total": 1,
+            "log_tail": "FAILED tests/test_a.py::test_one - assert 0", "rollback": {"attempted": False, "ok": None},
+            "timings": {"unpack_s": 2, "js_s": 90, "python_s": 400, "total_s": 495}}
+NAME = "pi-hub-bbbbbbbbbb-1.json"
+
+
+def failed_with_evidence(tmp_path, data=None, name=NAME, digest=None, place=None):
+    """`place(path, data)` puts something other than a plain file at the evidence path."""
+    folder = tmp_path / "failures"
+    folder.mkdir(exist_ok=True)
+    data = json.dumps(EVIDENCE).encode() if data is None else data
+    (place or (lambda path, data: path.write_bytes(data)))(folder / NAME, data)
+    pointer = {"file": name, "sha256": digest or hashlib.sha256(data).hexdigest()}
+    drop(tmp_path / "inbox", "pi-hub-2-x.json",
+         {"target": "pi-hub", **report(commit=B, result="failed", message="Tests failed; nothing changed."), "evidence": pointer})
+    assert releases.read_inbox(T + 10) == 1
+    return records.get("release:pi-hub")["detail"]["last"].get("evidence")
+
+
+def test_failure_evidence_is_read_into_the_record(tmp_path):
+    ev = failed_with_evidence(tmp_path)
+    assert ev["state"] == "read" and ev["file"] == NAME
+    assert (ev["stage"], ev["exit_code"], ev["failing_tests"], ev["failing_tests_total"]) == ("tests", 1, ["tests/test_a.py::test_one"], 1)
+    assert ev["log_tail"].startswith("FAILED") and ev["rollback"] == {"attempted": False, "ok": None}
+    assert ev["timings"]["python_s"] == 400
+
+
+def test_null_failing_tests_keep_their_reason(tmp_path):
+    data = json.dumps({**EVIDENCE, "failing_tests": None, "failing_tests_total": None,
+                       "failing_tests_reason": "the log names no failing test (exit 1)"}).encode()
+    ev = failed_with_evidence(tmp_path, data)
+    assert ev["state"] == "read" and ev["failing_tests"] is None and ev["failing_tests_reason"].startswith("the log")
+
+
+@pytest.mark.parametrize("data, digest, name, why", [
+    (b"{not json", None, NAME, "isn't valid JSON"),
+    (None, "0" * 64, NAME, "doesn't match"),
+    (json.dumps({**EVIDENCE, "failing_tests": []}).encode(), None, NAME, "isn't valid"),  # an empty list reads as "none failed"
+    (json.dumps({**EVIDENCE, "stage": "elsewhere"}).encode(), None, NAME, "isn't valid"),
+    (json.dumps({**EVIDENCE, "log_tail": "x" * 5000}).encode(), None, NAME, "isn't valid"),
+    (b" " * 70000, None, NAME, "too large"),
+    (b"[" * 60000, None, NAME, "isn't valid JSON"),
+    (None, None, "pi-hub-bbbbbbbbbb-2.json", "couldn't be read"),  # pruned, or never written
+    (None, None, "../../etc/passwd", "pointer isn't valid"),
+])
+def test_evidence_that_cannot_be_trusted_is_unknown_with_a_reason(tmp_path, data, digest, name, why):
+    ev = failed_with_evidence(tmp_path, data, name, digest)
+    assert ev["state"] == "unknown" and why in ev["reason"], ev
+    assert "failing_tests" not in ev and "log_tail" not in ev
+    assert records.get("release:pi-hub")["detail"]["last"]["result"] == "failed"  # the failure itself is still recorded
+
+
+def _symlink_to_file(path, data):
+    real = path.parent.parent / "elsewhere.json"
+    real.write_bytes(data)
+    path.symlink_to(real)
+
+
+def _symlink_to_fifo(path, data):
+    fifo = path.parent.parent / "fifo"
+    os.mkfifo(fifo)
+    path.symlink_to(fifo)
+
+
+@pytest.mark.parametrize("place", [
+    _symlink_to_file,  # even when the target matches the digest: the hub never follows a link out of failures/
+    _symlink_to_fifo,
+    lambda path, data: path.mkdir(),
+    lambda path, data: os.mkfifo(path),
+], ids=["symlink-to-matching-file", "symlink-to-fifo", "directory", "fifo"])
+def test_evidence_that_is_not_a_regular_file_is_unknown_and_never_blocks(tmp_path, place):
+    import threading
+    out = {}
+    worker = threading.Thread(target=lambda: out.update(ev=failed_with_evidence(tmp_path, place=place)), daemon=True)
+    worker.start()
+    worker.join(5)
+    try:
+        assert not worker.is_alive(), "reading the evidence blocked inbox processing"
+    finally:
+        fifo = next((p for p in (tmp_path / "fifo", tmp_path / "failures" / NAME) if p.is_fifo()), None)
+        if fifo is not None and worker.is_alive():  # a reader stuck opening the FIFO gets EOF: a failure can't hang the suite
+            os.close(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK))
+        worker.join(5)
+    ev = out["ev"]
+    assert ev["state"] == "unknown" and "isn't a regular file" in ev["reason"], ev
+    assert "failing_tests" not in ev and "log_tail" not in ev
+    assert records.get("release:pi-hub")["detail"]["last"]["result"] == "failed"
+
+
+def test_a_report_without_evidence_has_none(tmp_path):
+    drop(tmp_path / "inbox", "pi-hub-1-x.json", {"target": "pi-hub", **report()})
+    releases.read_inbox(T + 10)
+    assert "evidence" not in records.get("release:pi-hub")["detail"]["last"]
+
+
+def test_a_report_posted_over_https_never_makes_the_hub_read_a_file():
+    r = releases.valid("pi-hub", report(result="failed", evidence={"file": NAME, "sha256": "0" * 64}), T + 10)
+    assert "evidence" not in r and "evidence_from" not in r
+
+
 # ---- where a checkout stands against GitHub main (print-lab's lab pull, through mac-watch) ----
 
 def main(state="current", github_main=A, live=A, behind=None, **kw):

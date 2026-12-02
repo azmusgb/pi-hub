@@ -58,6 +58,27 @@ def _shaped(data: dict, errors: list[dict], path: str, lists: tuple[str, ...] = 
     return v
 
 
+EVIDENCE_KEYS = ("file", "sha256", "sha", "stage", "exit_code", "failing_tests", "failing_tests_total",
+                 "failing_tests_reason", "log_tail", "log_tail_reason", "rollback", "timings")
+
+
+def _evidence(last: dict, mechanism: Any) -> dict[str, Any] | None:
+    """Why the last Pi Hub release failed (deploy/pi-hub-release's release-failure.v1, read by Pi Hub into the record).
+    Evidence Pi Hub couldn't read, or a record in another shape, is "unknown" with the reason; failing tests are names,
+    or null with a reason, never an empty list that would read as "none failed". None when there is none to have."""
+    ev = last.get("evidence")
+    if ev is None:
+        failed = mechanism == "pi-hub-release" and last.get("result") in ("failed", "rolled-back")
+        return {"state": "missing", "reason": "the release's report carries no failure evidence"} if failed else None
+    if isinstance(ev, dict) and ev.get("state") == "unknown" and isinstance(ev.get("reason"), str) and ev["reason"]:
+        return {"state": "unknown", "reason": ev["reason"], "file": ev.get("file")}
+    tests = ev.get("failing_tests") if isinstance(ev, dict) else None
+    named = isinstance(tests, list) and bool(tests) and all(isinstance(t, str) for t in tests)
+    if not isinstance(ev, dict) or ev.get("state") != "read" or not (named or (tests is None and ev.get("failing_tests_reason"))):
+        return {"state": "unknown", "reason": "Pi Hub's record holds the evidence in a shape this tool doesn't know"}
+    return {"state": "read", **{k: ev[k] for k in EVIDENCE_KEYS if k in ev}}
+
+
 def _release(r: dict) -> dict[str, Any]:
     """One release:<target> record (platform step 3), trimmed: what the target's own deploy reported and what Pi Hub
     derived from it, with the latest verification when a probe has checked it, and, for a target that reports it
@@ -78,7 +99,8 @@ def _release(r: dict) -> dict[str, Any]:
         **_pick(r, ("state", "severity", "headline")),
         "commit": d.get("commit"), "dirty": bool(d.get("dirty")), "mechanism": d.get("mechanism"),
         "deployed_at": hub.iso(d.get("deployed_at")),
-        "last": {**_pick(last, ("result", "commit", "message")), "at": hub.iso(last.get("at"))} if last else None,
+        "last": {**_pick(last, ("result", "commit", "message")), "at": hub.iso(last.get("at")),
+                 "evidence": _evidence(last, d.get("mechanism"))} if last else None,
         "verified": {**_pick(verified, ("commit", "by")), "at": hub.iso(verified.get("at"))} if verified else None,
         **extra,
     }
@@ -257,7 +279,9 @@ def build_server(client_factory: Callable[[], httpx.AsyncClient] = hub.make_clie
         """What is live where: Pi Hub's release:<target> records, the canonical deployment state that each target's
         own deploy writes (pi-hub, localai, firmware, netmon, mac-watch, x2d-bridge-mac). Each has its state (live,
         behind, ahead, unknown, drifted), commit, the last deploy's result and message, and the latest verification by
-        a probe. Read this first; deploy_state's live readings only verify it."""
+        a probe. A failed Pi Hub release's last.evidence says why: the stage, exit code, failing tests (null with a
+        reason when not known), a redacted log tail and whether the rollback worked; state unknown means Pi Hub
+        couldn't read it. Read this first; deploy_state's live readings only verify it."""
         async with client_factory() as c:
             data, errors = await hub.gather(c, "/api/records")
         recs = _list(_shaped(data, errors, "/api/records", ("records",)), "records")
