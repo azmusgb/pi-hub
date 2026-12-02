@@ -11,17 +11,6 @@ const JS = new URL('../hub/static/js/', import.meta.url);
 const files = readdirSync(JS).filter((f) => f.endsWith('.js'));
 const read = (f) => readFileSync(new URL(f, JS), 'utf8');
 
-test('no page builds a raw :port link with piLink(), whatever its first argument', () => {
-  const bad = [];
-  for (const f of files) {
-    if (f === 'core.js') continue;  // defines piLink
-    for (const m of read(f).matchAll(/piLink\(\s*([^,)\s]+)/g)) {
-      bad.push(`${f}: piLink(${m[1]}`);
-    }
-  }
-  assert.deepEqual(bad, []);
-});
-
 // Each form a port link can take, so a rewrite of the same mistake doesn't slip past.
 const PORT_FORMS = [
   [/:\$\{\s*\w*port\w*\s*\}/i, ':${PORT}'],
@@ -34,7 +23,6 @@ const PORT_FORMS = [
 test('no page builds a host:port link in any form (template, concatenation, literal or bare IP)', () => {
   const bad = [];
   for (const f of files) {
-    if (f === 'core.js') continue;  // piLink itself builds host:port; the first test forbids calling it
     const src = read(f);
     for (const [re, what] of PORT_FORMS) if (re.test(src)) bad.push(`${f}: ${what}`);
   }

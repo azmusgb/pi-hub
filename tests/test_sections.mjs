@@ -109,6 +109,9 @@ test('a print row links the hub\'s own /lab page on the experiment', async () =>
   const { printLabUrl } = await import('../hub/static/js/sections.js');
   assert.equal(printLabUrl('E-022'), '/lab?e=E-022');
   assert.equal(printLabUrl('E-023'), '/lab?e=E-023');
+  // Kept from the deleted printerNow test: a project name is carried, and one that isn't a slug is dropped.
+  assert.equal(printLabUrl('E-30', 'vase-mode'), '/lab?p=vase-mode&e=E-30');
+  assert.equal(printLabUrl('E-30', 'x"><img'), '/lab?e=E-30');
 });
 
 // Real names (docs/superpowers/specs/2026-11-01-real-names-design.md): a hub opened on the real name links to the tools

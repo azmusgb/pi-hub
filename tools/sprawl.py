@@ -11,6 +11,7 @@ baselined count is unknown.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -173,6 +174,31 @@ def run_knip(root: Path) -> dict:
     return unused
 
 
+DUP_FILE_MIN_BYTES = 256
+
+
+def find_dup_files(root: Path, files: list[str]) -> list[list[str]] | None:
+    """Groups of tracked files with byte-identical content: copied assets, scripts or modules.
+
+    Vendored copies are already skipped by tracked_files (SKIP_PARTS); tiny files (empty __init__.py,
+    one-line stubs) are ignored because identical boilerplate there is expected.
+    """
+    by_hash: dict[str, list[str]] = {}
+    for name in files:
+        p = root / name
+        try:
+            if p.is_symlink() or not p.is_file() or p.stat().st_size < DUP_FILE_MIN_BYTES:
+                continue
+            digest = hashlib.sha256(p.read_bytes()).hexdigest()
+        except OSError:
+            return None  # an unreadable file makes the count unknown, not lower
+
+        by_hash.setdefault(digest, []).append(name)
+    groups = [sorted(g) for g in by_hash.values() if len(g) > 1]
+    groups.sort(key=lambda g: (-len(g), g[0]))
+    return groups
+
+
 def is_test(name: str) -> bool:
     p = Path(name)
     return bool({"tests", "test"}.intersection(p.parts)) or p.name.startswith("test_") or p.name == "conftest.py"
@@ -184,7 +210,7 @@ def summarise(r: dict) -> dict:
     # Test files are counted apart: pytest fixtures look like unused or redefined names to ruff and vulture.
     prod_ruff = Counter(i["rule"] for i in r["ruff"] if not is_test(i["file"]))
     prod_dead = [v for v in r["vulture"] if not is_test(v["file"])]
-    return {
+    s = {
         "py_unused_imports": prod_ruff.get("F401", 0),
         "py_redefined": prod_ruff.get("F811", 0),
         "py_unused_variables": prod_ruff.get("F841", 0),
@@ -196,10 +222,15 @@ def summarise(r: dict) -> dict:
         "dup_blocks": None if r["jscpd"].get("error") else len(r["jscpd"].get("clones", [])),
         "dup_lines": None if r["jscpd"].get("error") else r["jscpd"].get("duplicated_lines") or 0,
         "big_files": sum(1 for s in r["sizes"] if s["lines"] >= BIG_FILE_LINES),
-        "js_unused_files": None if "error" in knip else len(knip.get("files", [])),
-        "js_unused_exports": None if "error" in knip else len(knip.get("exports", [])),
-        "js_unused_deps": None if "error" in knip else len(knip.get("dependencies", [])) + len(knip.get("devDependencies", [])),
+        # Extra copies only: a pair of identical files counts 1.
+        "dup_files": None if r["dup_files"] is None else sum(len(g) - 1 for g in r["dup_files"]),
     }
+    # knip not run (no package.json) means no JS counts at all, not zeros; knip failing means unknown (None).
+    if "skipped" not in knip:
+        s["js_unused_files"] = None if "error" in knip else len(knip.get("files", []))
+        s["js_unused_exports"] = None if "error" in knip else len(knip.get("exports", []))
+        s["js_unused_deps"] = None if "error" in knip else len(knip.get("dependencies", [])) + len(knip.get("devDependencies", []))
+    return s
 
 
 def write_md(r: dict, path: Path, delta: dict | None) -> None:
@@ -218,6 +249,9 @@ def write_md(r: dict, path: Path, delta: dict | None) -> None:
     L += [f"- {c['lines']} lines ({c['format']}): `{c['a']}` ≈ `{c['b']}`" for c in r["jscpd"].get("clones", [])[:25]] or ["None."]
     if r["jscpd"].get("error"):
         L.append(f"\njscpd error: {r['jscpd']['error']}")
+    L += ["", f"## Identical files (≥ {DUP_FILE_MIN_BYTES} bytes)", ""]
+    L += (["Unknown: a tracked file could not be read."] if r["dup_files"] is None else
+          ["- " + " = ".join(f"`{n}`" for n in g) for g in r["dup_files"][:40]] or ["None."])
     L += ["", "## Dead Python code (vulture, ≥ 90% confidence)", ""]
     L += [f"- `{v['file']}:{v['line']}` {v['message']}" for v in r["vulture"] if v["confidence"] >= 90 and not is_test(v["file"])][:60] or ["None."]
     L += ["", "## Dead Python code (vulture, 60–89%: check before removing)", ""]
@@ -264,7 +298,7 @@ def main() -> None:
         lines, sizes = count_lines(root, files)
         r = {"repo": repo.name, "source": a.ref or "working tree", "lines": lines, "sizes": sizes[:40],
              "ruff": run_ruff(root, py), "vulture": run_vulture(root, py),
-             "jscpd": run_jscpd(root, work), "knip": run_knip(root)}
+             "jscpd": run_jscpd(root, work), "knip": run_knip(root), "dup_files": find_dup_files(root, files)}
     r["summary"] = summarise(r)
 
     delta, worse, unknown = None, [], []
@@ -275,6 +309,8 @@ def main() -> None:
             die(f"cannot read baseline {a.baseline}: {e}")
         delta = {k: {"baseline": base[k], "change": None if v is None or base[k] is None else v - base[k]}
                  for k, v in r["summary"].items() if k in base}
+        # A count the baseline has but this run didn't measure (e.g. knip stopped running) is unknown, not dropped.
+        delta.update({k: {"baseline": base[k], "change": None} for k in base if k not in r["summary"]})
         worse = [k for k, d in delta.items() if d["change"] is not None and d["change"] > 0]
         unknown = [k for k, d in delta.items() if d["change"] is None]
         r["delta"] = delta
@@ -292,7 +328,7 @@ def main() -> None:
     if worse and delta:
         print("rose above baseline: " + ", ".join(f"{k} {delta[k]['change']:+d}" for k in worse))
     if unknown:
-        print("unknown against baseline (a tool failed): " + ", ".join(unknown))
+        print("unknown against baseline (a tool failed or did not run): " + ", ".join(unknown))
     if worse:
         sys.exit(1)
     if unknown:

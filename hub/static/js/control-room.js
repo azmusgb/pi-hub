@@ -2,7 +2,7 @@
 // kit rendering. Home's control room (Now, Since you last looked) gave way to the dashboard (amendment A8,
 // home-dashboard.js); what it used and still matters lives here.
 import { collapseRow } from "./home-motion.js";
-import { duration, fix, h, post } from "./core.js";
+import { fix, h, post } from "./core.js";
 import { runPrinterAction } from "./printer-actions.js";
 import { resolveLink } from "./sections.js";
 
@@ -88,59 +88,9 @@ export function recordTone(severity) {
   return severity === "ok" ? "ok" : "unknown"; // missing or unrecognised is unread, never fine
 }
 
-// Which records belong in NOW (active or unusual) vs the collapsed "All else OK" line.
-// On Home ({ skipPrinter }) the printer band above already shows the printer, so Now leaves it out.
-export function splitNowRecords(records = [], { skipPrinter = false } = {}) {
-  const active = [];
-  const calm = [];
-  for (const r of records || []) {
-    if (!r || typeof r !== "object") continue;
-    if (skipPrinter && r.id === "printer") continue;
-    const isPrinting = r.id === "printer" && ["printing", "paused", "finished", "failed"].includes(r.state);
-    const isPlaying = r.id === "plex" && r.state === "playing";
-    const isPaperBusy = r.id === "paper_printer" && r.state === "busy";
-    const isAiBusy = r.id === "local_ai" && r.state === "busy";
-    if (isPrinting || isPlaying || isPaperBusy || isAiBusy) {
-      active.push(r);
-    } else if (r.severity === "ok" && !r.stale) {
-      calm.push(r);
-    }
-  }
-  return { active, calm };
-}
-
 // A record's actions are `{name, ...}` objects (records.make); the printer buttons and the fix map want the names.
 export function actionNames(actions = []) {
   return (Array.isArray(actions) ? actions : []).map((a) => (typeof a === "string" ? a : a?.name)).filter(Boolean);
-}
-
-// What Home's Now shows for the printer record: one big readout and the facts under it, from the record's own detail
-// keys (job, progress, minutes_left, layer, total_layers, attempt, lab).
-export function printerNow(r, nowMs = Date.now()) {
-  const d = r?.detail || {};
-  const running = r?.state === "printing" || r?.state === "paused";
-  const pct = running && Number.isFinite(d.progress) ? Math.max(0, Math.min(100, Math.round(d.progress))) : null;
-  const facts = [];
-  if (typeof d.job === "string" && d.job.trim()) facts.push(d.job.trim());
-  if (r?.state === "printing" && Number.isFinite(d.minutes_left) && d.minutes_left > 0) {
-    const done = new Date(nowMs + d.minutes_left * 60000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    facts.push(`${duration(d.minutes_left * 60)} left, done ${done}`);
-  }
-  if (Number.isFinite(d.layer) && d.layer > 0) facts.push(`Layer ${d.layer} of ${Number.isFinite(d.total_layers) && d.total_layers > 0 ? d.total_layers : "?"}`);
-  if (Number.isFinite(d.attempt) && d.attempt >= 2) facts.push(`Attempt ${d.attempt}`);
-  const said = r?.headline || r?.state || "";
-  return {
-    running,
-    readout: pct === null ? said : `${pct}%`,
-    word: pct === null ? "" : (r.state === "paused" ? "Paused" : "Printing"),
-    pct,
-    facts,
-    cause: r?.cause || "",
-    actions: actionNames(r?.actions),
-    // The printer record carries the lab print as {experiment, project} (sources.lab_printing).
-    lab: d.lab?.experiment || d.lab_experiment || "",
-    labProject: d.lab?.project || "",
-  };
 }
 
 // "Ad blocking: Ad blocking is off" says the name twice: a headline that already starts with the name stands alone.
