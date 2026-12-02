@@ -331,6 +331,25 @@ test("the mark's words never take less room, the page gets the room to hold the 
     assert.equal(page.style.minHeight, "900px", "focus left the ruler: the room below the window goes, the window's stays");
     assert.equal(detail.style.minHeight, "75px");
 
+    // The pointer leaves while focus is still on a mark: still in the ruler, so nothing is trimmed.
+    page.style.minHeight = "1300px";
+    long.focus();
+    mouse("pointerenter");
+    mouse("pointerleave");
+    assert.equal(page.style.minHeight, "1300px", "the pointer left, focus is still on a mark: held");
+    assert.equal(detail.style.minHeight, "75px");
+    long.blur();
+    plot.dispatchEvent({ type: "focusout", relatedTarget: globalThis.document.body });
+    assert.equal(page.style.minHeight, "900px", "then focus left too: trimmed");
+
+    // A touch: the finger lifts as it taps (pointerleave), and a tap may not focus the mark. That lift is not leaving.
+    page.style.minHeight = "1300px";
+    plot.dispatchEvent({ type: "pointerenter", pointerType: "touch" });
+    short.dispatchEvent({ type: "click" });
+    plot.dispatchEvent({ type: "pointerleave", pointerType: "touch" });
+    assert.equal(page.style.minHeight, "1300px", "a touch's lift keeps the room");
+    assert.equal(detail.style.minHeight, "75px", "and the words' room");
+
     // A tap that doesn't focus (iOS): the finger lifts at once; a press anywhere outside the ruler then trims the room.
     long.dispatchEvent({ type: "mouseenter" });
     globalThis.window.scrollY = 0;
