@@ -539,3 +539,23 @@ def test_parallel_tests_over_budget_still_say_so(release):
     assert result.returncode == 0, result.stdout + result.stderr
     said = r'Tests passed in 60[01] s on 3 workers \(JS 4[12] s\), tests over budget \(600 s\)'
     assert re.search(f'pi-hub: {said}\n', result.stdout), result.stdout
+
+
+# Profiling (1 Dec 2026): a live release prints where its time went, so the push output names the critical path. It is
+# a stdout line only: the record's message is matched exactly above and the hub's report schema is unchanged.
+def test_a_live_release_prints_its_phase_timings(release):
+    root, _, run = release
+    result = run(py=412, js=41)
+    assert result.returncode == 0, result.stdout + result.stderr
+    m = re.search(r'pi-hub: timing: unpack (\d+)s, python tests (\d+)s, js tests (\d+)s, install and switch (\d+)s, '
+                  r'restart (\d+)s, checks (\d+)s, total (\d+)s\n', result.stdout)
+    assert m, result.stdout
+    assert int(m[2]) in (412, 413) and int(m[3]) in (41, 42), m[0]
+    assert all(int(x) >= 0 for x in m.groups())
+
+
+def test_a_failed_release_prints_no_timing_line(release):
+    root, _, run = release
+    result = run('js', py=10, js=1)
+    assert result.returncode != 0
+    assert 'timing:' not in result.stdout

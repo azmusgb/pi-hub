@@ -21,6 +21,11 @@ SHA=$(git --git-dir="$REPO" rev-parse --verify "$SHA^{commit}")
 SHORT="${SHA:0:10}"
 NEW="$REL/$SHORT"
 say() { echo "pi-hub: $*"; }
+# Where a release spends its time (profiling, 1 Dec 2026): each phase's seconds are printed in one "timing:" line at the
+# end, so the push output shows the critical path. Wall clock, clamped at 0 if NTP steps it; it never fails a release.
+now() { date +%s 2>/dev/null || echo 0; }
+since() { local d=$(( $(now) - $1 )); [ "$d" -ge 0 ] && echo "$d" || echo 0; }
+T_START=$(now)
 
 record() {  # status message [restored]
   python3 - "$LOG" "$SHORT" "$1" "$2" "$(git --git-dir="$REPO" log -1 --format=%B "$SHA" 2>/dev/null)" "${3:-}" <<'PY'
@@ -103,10 +108,12 @@ healthy_for() {
   else wait_healthy http://127.0.0.1/healthz; fi
 }
 
+T_STEP=$(now)
 mkdir -p "$REL"
 rm -rf "$NEW.tmp" && mkdir -p "$NEW.tmp"
 git --git-dir="$REPO" archive "$SHA" | tar -x -C "$NEW.tmp" || { say "couldn't unpack $SHORT"; record failed "Couldn't unpack it."; report failed "" "Couldn't unpack it."; exit 1; }
 
+UNPACK_S=$(since "$T_STEP")
 say "testing ${SHORT}…"
 # Everything the tests write goes under one folder on the SD card, removed after: /tmp is a small RAM disk, and the
 # tests' own temp folders, left there by each release, filled it until the lab's "1 GiB free" check refused uploads.
@@ -167,6 +174,7 @@ say "JavaScript tests passed"
 say "$TESTED"
 rm -rf "$TESTDB"
 unset TMPDIR
+T_STEP=$(now)
 rm -rf "$NEW" && mv "$NEW.tmp" "$NEW"
 find "$NEW" -name __pycache__ -prune -exec rm -rf {} +
 for s in 180 192 512; do rsvg-convert -w $s -h $s "$NEW/hub/static/icon.svg" -o "$NEW/hub/static/icon-$s.png"; done
@@ -274,6 +282,7 @@ fi
 systemctl daemon-reload
 
 ln -sfn "$NEW" "$CUR.new" && mv -T "$CUR.new" "$CUR"
+T_ACT=$(now)
 systemctl restart pi-hub pi-hub-helper x2d-camera-failover
 if [ -d /etc/caddy ] && [ -f "$D/caddy/Caddyfile" ]; then
   systemctl restart caddy
@@ -282,6 +291,8 @@ if systemctl cat x2d-camera-bridge.service >/dev/null 2>&1; then
   systemctl restart x2d-camera-bridge
 fi
 
+RESTART_S=$(since "$T_ACT")
+T_ACT=$(now)
 say "checking the new version…"
 ok=0
 healthy_for "$NEW" && ok=1 || ok=0
@@ -291,6 +302,7 @@ if [ $ok = 1 ]; then
 fi
 if [ $ok = 1 ]; then
   say "$SHORT is live"
+  say "timing: unpack ${UNPACK_S}s, python tests ${PY_SECONDS}s, js tests ${JS_SECONDS:-0}s, install and switch $(( $(since "$T_STEP") - RESTART_S - $(since "$T_ACT") ))s, restart ${RESTART_S}s, checks $(since "$T_ACT")s, total $(since "$T_START")s"
   record live "$TESTED; every page and API answered."
   report deployed "" "$TESTED; every page and API answered." "$PY_SECONDS" "$JS_SECONDS" "$TEST_WORKERS"
 else
