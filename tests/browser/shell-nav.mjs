@@ -8,7 +8,7 @@
 //  - a Today mark whose words wrap to three or four lines stays clear of the tab bar when focused (Home from fixtures).
 // Usage (from the Mac): node tests/browser/shell-nav.mjs [base-url], e.g. against python3 tests/browser/preview.py
 import { chromium } from 'playwright';
-import { CASES, TODAY, lane, nowSec, routeHome } from './home-fixtures.mjs';
+import { CASES, longMark, routeHome } from './home-fixtures.mjs';
 
 const BASE = (process.argv[2] || 'http://127.0.0.1:8799').replace(/\/$/, '');
 const SIZES = [[390, 844], [1366, 900]];
@@ -167,12 +167,7 @@ for (const width of [320, 360, 390, 430]) {
 // starts below the fold), and the mark is put across the edge the tab bar's scroll padding leaves, as the live page had
 // it: focus then brings it up to that edge ("nearest"; a mark wholly out of view is centred instead and never tested
 // near the bar), and its words are written above it after.
-const LONG = 'RIFT10_PAIR70_CLEAN_X2D_WITH_HBS_plate_3.gcode.3mf: Printing, 98%';
-const longDay = () => {
-  const now = nowSec();
-  return { ...CASES.printing(), needs: CASES.busy_long().needs,
-    today: TODAY([lane('printer', 'X2D', 'Bambuddy', true, [{ start: now - 3 * 3600, end: now, until: now + 3600, kind: 'run', title: LONG }])]) };
-};
+const longDay = () => longMark({ ...CASES.printing(), needs: CASES.busy_long().needs });
 for (const width of [320, 390, 430]) {
   for (const colorScheme of ['light', 'dark']) {
     const where = `${width}x844 ${colorScheme} long Today mark`;
