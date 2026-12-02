@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 
-from helpers_disk import disk_writes
+from helpers_disk import REPO, disk_writes, gate_output_folders
 
 
 def test_disk_writes_ignores_files_another_process_writes_into_the_repo(monkeypatch, tmp_path):
@@ -28,3 +28,17 @@ def test_disk_writes_sees_a_child_write_in_the_working_or_temporary_directory(mo
     code = "import os, tempfile; open('here.jpg', 'wb'); open(os.path.join(tempfile.gettempdir(), 'there.jpg'), 'wb')"
     got = disk_writes(monkeypatch, tmp_path, lambda: subprocess.run([sys.executable, "-c", code], check=True))
     assert {os.path.basename(p) for p in got} == {"here.jpg", "there.jpg"}
+
+
+def test_disk_writes_sees_a_child_write_into_the_repo(monkeypatch, tmp_path):
+    leak = os.path.join(REPO, "hub", f"disk-writes-{os.getpid()}.jpg")
+    try:
+        assert disk_writes(monkeypatch, tmp_path, lambda: subprocess.run(
+            [sys.executable, "-c", f"open({leak!r}, 'wb').write(b'jpg')"], check=True)) == {leak}
+    finally:
+        if os.path.exists(leak):
+            os.remove(leak)
+
+
+def test_only_the_gates_output_folders_are_left_out_of_the_repo_walk():
+    assert gate_output_folders() == {os.path.join(REPO, "out"), os.path.join(REPO, "tests", "browser", "out")}

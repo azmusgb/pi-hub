@@ -1,16 +1,38 @@
 """Shared helper for the never-stored tests (the Room view's camera, A17): which files a piece of code wrote, counting
 only what it could have written, so files other processes write meanwhile (tests/gates.sh runs the browser gates beside
 pytest) never count."""
+import glob
 import os
+import re
 import sys
 import tempfile
 
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-def walk_files(roots):
-    """Every file under the roots."""
+
+def gate_output_folders(repo=REPO):
+    """The repo folders tests/gates.sh and its browser gates write into while pytest runs beside them, read from the
+    scripts themselves: the top folder of gates.sh's GATES_OUT default (out/, which also holds its sprawl report and
+    release evidence), and each folder a tests/browser script sends its screenshots and reports to
+    (tests/browser/out/)."""
+    with open(os.path.join(repo, "tests", "gates.sh")) as f:
+        gates_out = re.search(r"^GATES_OUT=\$\{GATES_OUT:-([^}]+)\}", f.read(), re.M).group(1)
+    folders = {gates_out.split("/")[0]}
+    for script in glob.glob(os.path.join(repo, "tests", "browser", "*.mjs")):
+        with open(script) as f:
+            for line in f:
+                if "OUT" in line or "screenshot" in line:
+                    folders.update(os.path.join("tests", "browser", m)
+                                   for m in re.findall(r"new URL\(['`]\./([^/'`]+)/", line))
+    return {os.path.join(repo, d) for d in folders}
+
+
+def walk_files(roots, skip=()):
+    """Every file under the roots, except dependencies, git, and the folders in skip."""
     out = set()
     for root in roots:
-        for d, _, names in os.walk(root):
+        for d, dirs, names in os.walk(root):
+            dirs[:] = [n for n in dirs if n not in ("node_modules", ".git") and os.path.join(d, n) not in skip]
             out.update(os.path.join(d, n) for n in names)
     return out
 
@@ -33,21 +55,24 @@ sys.addaudithook(_note_writes)
 
 
 def disk_writes(monkeypatch, tmp_path, action):
-    """The files written while action() runs, by what it can reach and nothing else: every file this process opens
-    for writing, wherever it is, and every file that appears in a fresh working directory and temporary directory,
-    which is where a capture started from here would put one. Other processes (tests/gates.sh runs browser gates
-    beside pytest, and they write screenshots into the repo) never land in either."""
+    """The files written while action() runs, by what it can reach: every file this process opens for writing,
+    wherever it is; every file that appears in a fresh working directory and temporary directory, which is where a
+    capture started from here would put one; and every file that appears in the repo, outside the folders the gates
+    write into beside pytest (gate_output_folders)."""
     work, scratch = tmp_path / "cwd", tmp_path / "tmp"
     work.mkdir()
     scratch.mkdir()
     monkeypatch.chdir(work)
     monkeypatch.setattr(tempfile, "tempdir", str(scratch))
     monkeypatch.setenv("TMPDIR", str(scratch))
+    skip = gate_output_folders()
+    repo_before = walk_files((REPO,), skip)
     opened = []
     _opened_for_writing.append(opened)
     try:
         action()
     finally:
         _opened_for_writing.remove(opened)
-    appeared = walk_files((str(work), str(scratch)))
-    return {p for p in set(opened) | appeared if "__pycache__" not in p and not p.endswith(".pyc")}
+    appeared = walk_files((str(work), str(scratch))) | (walk_files((REPO,), skip) - repo_before)
+    return {p for p in set(opened) | appeared
+            if "__pycache__" not in p and not p.endswith((".pyc", ".db", "-journal"))}
