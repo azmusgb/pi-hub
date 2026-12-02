@@ -65,6 +65,9 @@ elif name == 'timeout':
         import subprocess
         sys.exit(subprocess.run(args[1:]).returncode)
     with open(os.environ['CALLS'], 'a') as calls: calls.write('timeout ' + ' '.join(args) + '\n')
+    if 'pytest' in args and os.environ.get('PYTEST_TAKES'):  # a busy machine: the Python tests' stub is slow to finish
+        import time
+        time.sleep(float(os.environ['PYTEST_TAKES']))
     if 'pytest' in args and os.environ.get('FAIL') == 'interrupt':  # the release is told to stop while the Python tests run
         import signal
         os.kill(int(os.environ['RUNNER_PID']), signal.SIGTERM)
@@ -122,6 +125,21 @@ exit 0
     return base, (ROOT / 'deploy/pi-hub-release').read_text(), archives
 
 
+def _freeze_test_clock(script):
+    """The release times its tests with bash's $SECONDS (the JavaScript run first, then the Python one); each reset
+    starts from JS_START / PY_START instead of 0, so a test can say how long the tests "took". Unset first, $SECONDS is a
+    plain variable: the clock stands still, so a busy machine (the stubs crossing a second boundary) cannot add a second
+    to what the release reads back. Any other number of resets, or one written differently, stops the fixture."""
+    resets = re.findall(r'\bSECONDS=\S*', script)
+    if resets != ['SECONDS=0', 'SECONDS=0']:
+        raise AssertionError(f'the release resets $SECONDS as {resets}, not twice to 0; update this fixture')
+    script = (script.replace('SECONDS=0', 'unset SECONDS; SECONDS=${JS_START:-0}', 1)
+              .replace('SECONDS=0', 'unset SECONDS; SECONDS=${PY_START:-0}', 1))
+    if re.findall(r'\bSECONDS=\S*', script) != ['SECONDS=${JS_START:-0}', 'SECONDS=${PY_START:-0}']:
+        raise AssertionError('a $SECONDS reset was left unfrozen; update this fixture')
+    return script
+
+
 @pytest.fixture
 def release(release_template, tmp_path):
     base, script, archives = release_template
@@ -133,16 +151,15 @@ def release(release_template, tmp_path):
                     if m[0] in ['/srv/', '/opt/', '/var/', '/usr/local/', '/etc/'] else m[0], script)
     script = script.replace('/tmp/pi-hub-gate.json', str(tmp_path / 'gate.json'))
     script = script.replace('set -euo pipefail', 'set -euo pipefail\nexport RUNNER_PID=$$', 1)  # so a stub can signal the runner
-    # The release times its tests with bash's $SECONDS (the JavaScript run first, then the Python one); each reset starts from JS_START / PY_START instead of 0,
-    # so a test can say how long the tests "took" (plus the second or so they really take).
-    script = script.replace('SECONDS=0', 'SECONDS=${JS_START:-0}', 1).replace('SECONDS=0', 'SECONDS=${PY_START:-0}', 1)
+    script = _freeze_test_clock(script)
     runner = tmp_path / 'release'
     runner.write_text(script)
     tools = base / 'bin'
 
-    def run(fail='', kind='gate', healthy='', msg='', py=0, js=0, xdist=False):
+    def run(fail='', kind='gate', healthy='', msg='', py=0, js=0, xdist=False, pytest_takes=0):
         env = {**os.environ, 'PATH': str(tools) + ':' + os.environ['PATH'], 'HEALTHY': healthy, 'MSG': msg,
                'PY_START': str(py), 'JS_START': str(js), 'XDIST': '1' if xdist else '',
+               'PYTEST_TAKES': str(pytest_takes or ''),
                'ARCHIVE': str(archives[kind]), 'FAIL': fail, 'CALLS': str(tmp_path / 'calls')}
         return subprocess.run(['bash', str(runner), SHA], env=env, capture_output=True, text=True)
     return root, helper, run
@@ -470,10 +487,9 @@ def test_a_version_is_named_by_its_change(release, msg, name):
 
 
 # A34 P0: each release states its own test time; at or past the 600 s budget it still goes live and says so.
-# The stubbed tests take a second or so, so each time may read one more than its start.
 @pytest.mark.parametrize('py, js, said', [
-    (412, 41, r'Tests passed in 41[23] s \(JS 4[12] s\)'),
-    (598, 30, r'Tests passed in 59[89] s \(JS 3[01] s\)'),
+    (412, 41, r'Tests passed in 412 s \(JS 41 s\)'),
+    (598, 30, r'Tests passed in 598 s \(JS 30 s\)'),
 ])
 def test_a_live_release_reports_its_test_time(release, py, js, said):
     root, _, run = release
@@ -491,7 +507,7 @@ def test_tests_at_the_budget_still_go_live_and_say_so(release):
     root, _, run = release
     result = run(py=600, js=41)
     assert result.returncode == 0, result.stdout + result.stderr
-    said = r'Tests passed in 60[01] s \(JS 4[12] s\), tests over budget \(600 s\)'
+    said = r'Tests passed in 600 s \(JS 41 s\), tests over budget \(600 s\)'
     assert re.search(f'pi-hub: {said}\n', result.stdout), result.stdout
     assert (root / 'opt/pi-hub/current').resolve().name == SHA[:10]
     log = json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())
@@ -510,7 +526,7 @@ def test_tests_run_on_three_workers_when_xdist_is_installed(release):
     root, _, run = release
     result = run(py=412, js=41, xdist=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    said = r'Tests passed in 41[23] s on 3 workers \(JS 4[12] s\)'
+    said = r'Tests passed in 412 s on 3 workers \(JS 41 s\)'
     assert re.search(f'pi-hub: {said}\n', result.stdout), result.stdout
     log = json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())
     assert re.fullmatch(f'{said}; every page and API answered.', log[0]['message'])
@@ -526,7 +542,7 @@ def test_deployed_report_carries_its_test_time(release):
     result = run(py=412, js=41, xdist=True)
     assert result.returncode == 0, result.stdout + result.stderr
     [r] = reports(root)
-    assert r['tests']['python_s'] in (412, 413) and r['tests']['js_s'] in (41, 42), r
+    assert r['tests']['python_s'] == 412 and r['tests']['js_s'] == 41, r
     assert r['tests']['workers'] == 3 and set(r['tests']) == {'python_s', 'js_s', 'workers'}
 
 
@@ -534,7 +550,7 @@ def test_tests_run_in_one_process_without_xdist(release):
     root, _, run = release
     result = run(py=412, js=41)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert re.search(r'pi-hub: Tests passed in 41[23] s \(JS 4[12] s\)\n', result.stdout), result.stdout
+    assert re.search(r'pi-hub: Tests passed in 412 s \(JS 41 s\)\n', result.stdout), result.stdout
     assert 'workers' not in result.stdout
     assert reports(root)[0]['tests']['workers'] == 1
     call = _pytest_call(root)
@@ -546,7 +562,7 @@ def test_parallel_tests_over_budget_still_say_so(release):
     root, _, run = release
     result = run(py=600, js=41, xdist=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    said = r'Tests passed in 60[01] s on 3 workers \(JS 4[12] s\), tests over budget \(600 s\)'
+    said = r'Tests passed in 600 s on 3 workers \(JS 41 s\), tests over budget \(600 s\)'
     assert re.search(f'pi-hub: {said}\n', result.stdout), result.stdout
 
 
@@ -559,7 +575,7 @@ def test_a_live_release_prints_its_phase_timings(release):
     m = re.search(r'pi-hub: timing: unpack (\d+)s, python tests (\d+)s, js tests (\d+)s, install and switch (\d+)s, '
                   r'restart (\d+)s, checks (\d+)s, total (\d+)s\n', result.stdout)
     assert m, result.stdout
-    assert int(m[2]) in (412, 413) and int(m[3]) in (41, 42), m[0]
+    assert int(m[2]) == 412 and int(m[3]) == 41, m[0]
     assert all(int(x) >= 0 for x in m.groups())
 
 
@@ -709,7 +725,7 @@ def test_the_shadow_log_records_the_trust_files_it_judged_with(release):
 
 def test_the_timing_line_is_also_kept_on_the_pi(release):
     root, _, run = release
-    result = run(py=10, js=1)
+    result = run(py=10, js=1, pytest_takes=1.2)  # under load the stubbed Python tests cross a second boundary
     assert result.returncode == 0, result.stdout + result.stderr
     kept = (root / 'var/lib/pi-hub-releases/last-release-timing.txt').read_text().strip()
     assert kept.startswith('aaaaaaaaaa unpack ') and 'python tests 10s' in kept and kept.endswith('s'), kept
