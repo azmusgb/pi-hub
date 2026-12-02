@@ -308,7 +308,7 @@ test("the mark's words never take less room, the page gets the room to hold the 
     renderDashboard(k.state, { today: withMarks([SHORT, LONG]), records: [], needs: NEEDS }, () => {});
     const { detail, plot } = k.hd, page = globalThis.document.documentElement;
     // Three lines for the long name, two for the rest (the stylesheet keeps two); the page fits the window, no scroll room.
-    detail.getBoundingClientRect = () => ({ top: 0, height: text(detail).length > 60 ? 75 : 50 });
+    detail.getBoundingClientRect = () => ({ top: 0, height: Math.max(text(detail).length > 60 ? 75 : 50, parseFloat(detail.style.minHeight) || 0) });
     Object.assign(page, { scrollHeight: 900, clientHeight: 900 });
     const [short, long] = plot.querySelectorAll(".hd-ruler__hit");
     const mouse = (type) => plot.dispatchEvent({ type, pointerType: "mouse" });
