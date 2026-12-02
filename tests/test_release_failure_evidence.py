@@ -6,7 +6,10 @@ import time
 
 import pytest
 
-from tests.test_release import REDACT, SHA, _configure_evidence, release, release_template, reports  # noqa: F401
+from tests import test_release as fake_pi
+from tests.test_release import REDACT, SHA, _configure_evidence, reports
+
+release_template, release = fake_pi.release_template, fake_pi.release  # the fake Pi's fixtures
 
 
 # --- failure evidence: a failed release says why in a bounded JSON file beside the record, and its report points at it
