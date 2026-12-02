@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { GATES, SCHEMA, buildSummary, classifyDiff, countsOf, lastLine, makePlan, orderPlan, portFor, presentGates, renderTable, reuseDecision } from "./helpers/gates_plan.mjs";
+import { GATES, RELEASE_SUITES, SCHEMA, buildSummary, classifyDiff, countsOf, lastLine, makePlan, orderPlan, portFor, presentGates, renderTable, reuseDecision } from "./helpers/gates_plan.mjs";
 
 const gate = (name) => GATES.find((g) => g.name === name);
 const prevFor = (over = {}) => ({
@@ -217,4 +217,12 @@ test("gates start longest first: recorded seconds win, then the static estimate,
 
 test("every gate has a static estimate", () => {
   for (const g of GATES) assert.ok(g.est > 0, `${g.name} has no est`);
+});
+
+test("the release profile covers exactly the suites the validation policy requires, the JavaScript tests first", () => {
+  const policy = JSON.parse(fs.readFileSync(new URL("../deploy/validation/policy.json", import.meta.url), "utf8"));
+  assert.deepEqual(RELEASE_SUITES.map((r) => r.suite).sort(), [...policy.required_suites].sort());
+  assert.equal(RELEASE_SUITES[0].suite.startsWith("node:"), true);
+  const out = spawnSync("node", [new URL("./helpers/gates_plan.mjs", import.meta.url).pathname, "release"], { encoding: "utf8" });
+  assert.deepEqual(JSON.parse(out.stdout), RELEASE_SUITES);
 });

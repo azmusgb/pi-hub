@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""Signed release-validation evidence (docs/superpowers/specs/2026-12-01-release-validation-evidence.md).
+
+  collect  --policy P                      print the runner's environment: platform, tool versions and the policy's runtime packages
+  gates    --node-log F --node-exit N --node-secs S --pytest-log F --pytest-exit N --pytest-secs S
+                                           print the gates record `make` takes, with the counts read from the two logs
+  make     --gitdir G --commit C --policy P --gates F --env E --runner ID --key K --out DIR
+                                           write DIR/evidence.json and DIR/evidence.json.sig (ssh-keygen -Y sign)
+  verify   --gitdir G --commit C --evidence E --sig S --signers A --policy P --live-commit L
+                                           exit 0 and {"accepted": true} only when every check holds; exit 1 and the reasons otherwise
+
+Standard library only. The verifier trusts nothing in the manifest except what the signature covers and what it re-derives
+itself (the tree, the installed versions, the policy it was given); `verify` runs from the Pi's root-owned copy, never from
+the candidate tree. Any failure to read, parse or run something is a rejection: unknown is never accepted.
+"""
+import argparse
+import fnmatch
+import hashlib
+import importlib.metadata
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+
+NAMESPACE = "pi-hub-validation"
+SCHEMA = 1
+HEX = re.compile(r"[0-9a-f]{40}")
+SUITE = re.compile(r"[a-z]+:[A-Za-z0-9_./*-]+")
+
+
+class Reject(Exception):
+    pass
+
+
+def sha256_file(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=60, **kw)
+
+
+def git(gitdir, *args):
+    r = run(["git", "--git-dir", gitdir, *args])
+    if r.returncode != 0:
+        raise Reject(f"git {args[0]} failed: {r.stderr.strip()[:120]}")
+    return r.stdout.strip()
+
+
+def load_policy(path):
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+        p = json.loads(raw)
+    except (OSError, ValueError) as e:
+        raise Reject(f"policy unreadable: {e}")
+    need = ("id", "version", "repo", "max_age_s", "required_suites", "pi_bound_tests", "runtime_packages", "protected_paths")
+    if not isinstance(p, dict) or any(k not in p for k in need):
+        raise Reject("policy is missing required fields")
+    return p, hashlib.sha256(raw).hexdigest()
+
+
+def installed_versions(names):
+    out = {}
+    for n in names:
+        try:
+            out[n] = importlib.metadata.version(n)
+        except importlib.metadata.PackageNotFoundError:
+            out[n] = None
+    return out
+
+
+def tool_version(cmd):
+    try:
+        r = run(cmd)
+        return (r.stdout or r.stderr).strip().splitlines()[0][:80] if r.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, IndexError):
+        return None
+
+
+def collect(args):
+    policy, _ = load_policy(args.policy)
+    print(json.dumps({
+        "platform": f"{platform.system().lower()}-{platform.machine().lower()}",
+        "python": platform.python_version(),
+        "node": tool_version(["node", "--version"]),
+        "deps": installed_versions(policy["runtime_packages"]),
+        "tools": installed_versions(["pytest", "pytest-xdist"]),
+    }, sort_keys=True))
+    return 0
+
+
+def count_of(log, pattern):
+    m = re.search(pattern, log, re.M)
+    return int(m.group(1)) if m else 0
+
+
+def gates_record(args):
+    """Counts come from the logs, never from the exit code alone: a run that printed no summary has passed 0 tests, which
+    the verifier rejects."""
+    def read(p):
+        try:
+            with open(p, errors="replace") as f:
+                return f.read()
+        except OSError:
+            return ""
+    node, py = read(args.node_log), read(args.pytest_log)
+    # pytest's own summary ("2390 passed, 14 skipped, 780 warnings in 80.19s"), not the last line: warnings print after it.
+    summaries = [ln for ln in py.splitlines() if re.search(r"\d+ (passed|failed|error|skipped)", ln) and re.search(r" in [\d.]+s", ln)]
+    last = summaries[-1] if summaries else ""
+    pyc = {k: count_of(last, rf"(\d+) {k}") for k in ("passed", "failed", "skipped")}
+    pyc["failed"] += count_of(last, r"(\d+) errors?")
+    nodec = {"passed": count_of(node, r"^ℹ pass (\d+)"), "failed": count_of(node, r"^ℹ fail (\d+)"), "skipped": count_of(node, r"^ℹ skipped (\d+)")}
+    return {
+        "node:tests/*.mjs": {"exit": int(args.node_exit), "seconds": int(args.node_secs), "counts": nodec, "skipped_files": []},
+        "pytest:tests": {"exit": int(args.pytest_exit), "seconds": int(args.pytest_secs), "counts": pyc, "skipped_files": []},
+    }
+
+
+def canonical(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()
+
+
+def make(args):
+    policy, policy_hash = load_policy(args.policy)
+    commit = git(args.gitdir, "rev-parse", "--verify", f"{args.commit}^{{commit}}")
+    tree = git(args.gitdir, "rev-parse", f"{commit}^{{tree}}")
+    with open(args.gates) as f:
+        gates = json.load(f)
+    with open(args.env) as f:
+        env = json.load(f)
+    outcome = "pass" if gates and all(g.get("exit") == 0 and g.get("counts", {}).get("failed") == 0 for g in gates.values()) else "fail"
+    manifest = {
+        "schema": SCHEMA, "repo": policy["repo"], "commit": commit, "tree": tree, "clean": bool(args.clean),
+        "policy": {"id": policy["id"], "version": policy["version"], "sha256": policy_hash},
+        "runner": {"id": args.runner, "platform": env["platform"], "python": env["python"], "node": env["node"], "tools": env["tools"]},
+        "deps": env["deps"], "gates": gates, "started": args.started, "finished": args.finished, "outcome": outcome,
+    }
+    os.makedirs(args.out, exist_ok=True)
+    path = os.path.join(args.out, "evidence.json")
+    with open(path, "wb") as f:
+        f.write(canonical(manifest))
+    if os.path.exists(path + ".sig"):
+        os.remove(path + ".sig")
+    r = run(["ssh-keygen", "-Y", "sign", "-f", args.key, "-n", NAMESPACE, path])
+    if r.returncode != 0 or not os.path.exists(path + ".sig"):
+        raise Reject(f"signing failed: {r.stderr.strip()[:120]}")
+    print(path)
+    return 0
+
+
+def signer_of(evidence, sig, signers):
+    """The principal whose allowed key signed exactly these bytes, in this namespace; Reject if none did."""
+    for p in (evidence, sig, signers):
+        if not os.path.isfile(p):
+            raise Reject(f"missing {os.path.basename(p)}")
+    found = run(["ssh-keygen", "-Y", "find-principals", "-s", sig, "-f", signers])
+    names = [n for n in found.stdout.split() if n] if found.returncode == 0 else []
+    for name in names:
+        with open(evidence, "rb") as f:
+            r = subprocess.run(["ssh-keygen", "-Y", "verify", "-f", signers, "-I", name, "-n", NAMESPACE, "-s", sig],
+                               stdin=f, capture_output=True, text=True, timeout=60)
+        if r.returncode == 0:
+            return name
+    raise Reject("signature does not verify against a trusted runner key")
+
+
+def parse_time(s):
+    try:
+        t = datetime.fromisoformat(s)
+    except (TypeError, ValueError):
+        raise Reject(f"bad timestamp {s!r}")
+    if t.tzinfo is None:
+        raise Reject("timestamp without a zone")
+    return t.timestamp()
+
+
+def protected(path, patterns):
+    for p in patterns:
+        if p.endswith("/") and path.startswith(p):
+            return True
+        if path == p or ("*" in p and fnmatch.fnmatchcase(path, p)):
+            return True
+    return False
+
+
+def check(args, now, installed=None):
+    reasons = []
+
+    def need(ok, why):
+        if not ok:
+            reasons.append(why)
+
+    policy, policy_hash = load_policy(args.policy)
+    signer = signer_of(args.evidence, args.sig, args.signers)
+    with open(args.evidence, "rb") as f:
+        try:
+            m = json.loads(f.read())
+        except ValueError:
+            raise Reject("evidence is not valid JSON")
+    if not isinstance(m, dict) or m.get("schema") != SCHEMA:
+        raise Reject("evidence has an unknown schema")
+    commit = git(args.gitdir, "rev-parse", "--verify", f"{args.commit}^{{commit}}")
+    tree = git(args.gitdir, "rev-parse", f"{commit}^{{tree}}")
+    runner, pol, gates = m.get("runner"), m.get("policy"), m.get("gates")
+    if not (isinstance(runner, dict) and isinstance(pol, dict) and isinstance(gates, dict) and isinstance(m.get("deps"), dict)):
+        raise Reject("evidence is malformed")
+    need(runner.get("id") == signer, f"signed by {signer}, which is not the runner it names")
+    need(m.get("repo") == policy["repo"], f"evidence is for repo {m.get('repo')!r}")
+    need(HEX.fullmatch(str(m.get("commit"))) and m["commit"] == commit, "evidence is for a different commit")
+    need(HEX.fullmatch(str(m.get("tree"))) and m["tree"] == tree, "evidence is for a different tree")
+    need(m.get("clean") is True, "validation source was not clean")
+    need(m.get("outcome") == "pass", "validation did not pass")
+    need(pol.get("id") == policy["id"] and pol.get("version") == policy["version"], "validation policy is a different version")
+    need(pol.get("sha256") == policy_hash, "validation policy contents differ")
+    for suite in policy["required_suites"]:
+        g = gates.get(suite)
+        counts = g.get("counts") if isinstance(g, dict) else None
+        if not isinstance(counts, dict):
+            reasons.append(f"required suite {suite} is missing")
+            continue
+        need(g.get("exit") == 0 and counts.get("failed") == 0, f"required suite {suite} failed")
+        need(isinstance(counts.get("passed"), int) and counts["passed"] > 0, f"required suite {suite} ran no tests")
+    versions = installed if installed is not None else installed_versions(policy["runtime_packages"])
+    for name in policy["runtime_packages"]:
+        need(versions.get(name) is not None and m["deps"].get(name) == versions.get(name),
+             f"{name} {m['deps'].get(name)} on the runner, {versions.get(name)} here")
+    try:
+        started, finished = parse_time(m.get("started")), parse_time(m.get("finished"))
+        need(started <= finished, "validation finished before it started")
+        need(finished <= now + 60, "validation finishes in the future")
+        need(now - finished <= policy["max_age_s"], "validation is older than the policy allows")
+    except Reject as e:
+        reasons.append(str(e))
+    for f in policy["pi_bound_tests"]:
+        r = run(["git", "--git-dir", args.gitdir, "cat-file", "-e", f"{commit}:{f}"])
+        need(r.returncode == 0, f"Pi-bound test {f} is missing from the candidate")
+    if not HEX.fullmatch(args.live_commit or ""):
+        reasons.append("the running release's commit is unknown")
+    else:
+        changed = git(args.gitdir, "diff", "--name-only", args.live_commit, commit).splitlines()
+        hit = [p for p in changed if protected(p, policy["protected_paths"])]
+        need(not hit, f"changes {', '.join(hit[:3])}: those always run the full validation")
+    return signer, reasons
+
+
+def verify(args, now=None, installed=None):
+    try:
+        signer, reasons = check(args, datetime.now(timezone.utc).timestamp() if now is None else now, installed)
+    except Reject as e:
+        return {"accepted": False, "reasons": [str(e)]}
+    except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError) as e:
+        return {"accepted": False, "reasons": [f"could not check: {type(e).__name__}"]}
+    return {"accepted": not reasons, "runner": signer, "reasons": reasons}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("collect"); c.add_argument("--policy", required=True)
+    g = sub.add_parser("gates")
+    for a in ("node-log", "node-exit", "node-secs", "pytest-log", "pytest-exit", "pytest-secs"):
+        g.add_argument("--" + a, required=True)
+    m = sub.add_parser("make")
+    for a in ("gitdir", "commit", "policy", "gates", "env", "runner", "key", "out", "started", "finished"):
+        m.add_argument("--" + a, required=True)
+    m.add_argument("--clean", action="store_true")
+    v = sub.add_parser("verify")
+    for a in ("gitdir", "commit", "evidence", "sig", "signers", "policy", "live-commit"):
+        v.add_argument("--" + a, required=True)
+    args = ap.parse_args(argv)
+    try:
+        if args.cmd == "collect":
+            return collect(args)
+        if args.cmd == "gates":
+            print(json.dumps(gates_record(args), sort_keys=True))
+            return 0
+        if args.cmd == "make":
+            return make(args)
+        out = verify(args)
+        print(json.dumps(out))
+        return 0 if out["accepted"] else 1
+    except Reject as e:
+        print(f"pi-hub-evidence: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
