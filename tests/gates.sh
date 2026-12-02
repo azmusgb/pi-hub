@@ -86,8 +86,9 @@ candidate_run() {  # work trust junit command
   command -v sandbox-exec >/dev/null || { echo "sandbox-exec is needed to keep the signing key away from the tests being run" >&2; return 97; }
   mkdir -p "$work/home" "$work/tmp"
   prof="(version 1)(allow default)(deny file-read* file-write* (subpath \"$trust\") (subpath \"$HOME/.ssh\"))"
-  env -i PATH="${CANDIDATE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}" HOME="$work/home" TMPDIR="$work/tmp" LANG=en_US.UTF-8 PI_HUB_JUNIT="$junit" \
-    sandbox-exec -p "$prof" bash -c "$cmd"
+  # The Pi's release runs the tests at its login umask 0002 and in en-GB: c322013 passed here at 0022 and failed there.
+  env -i PATH="${CANDIDATE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}" HOME="$work/home" TMPDIR="$work/tmp" LANG=en_GB.UTF-8 PI_HUB_JUNIT="$junit" \
+    sandbox-exec -p "$prof" bash -c "umask 0002; $cmd"
 }
 
 # --release-setup [rev]: put the reviewed signer, policy and package versions from a commit (default origin/main) into the trust
