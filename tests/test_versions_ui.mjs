@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { PHRASES } from "./helpers/kit.mjs";
 import { install, text } from "./helpers/fake_dom.mjs";
 import { versionRows, historyRows, versionsPlate } from "../hub/static/js/versions.js";
 
@@ -18,11 +19,12 @@ test("rows follow the records' order, and only release records count", () => {
   assert.deepEqual(rows.map((r) => r.target), ["pi-hub", "localai", "firmware"]);
 });
 
-test("unknown reads Not publishing yet, with no commit", () => {
+test("unknown reads Not publishing yet, with no commit, and the chip says Not reported (hollow), not Unknown", () => {
   const [r] = versionRows([rec("netmon", "unknown")]);
   assert.equal(r.unknown, true);
   assert.equal(r.line, "Not publishing yet");
-  assert.equal(r.chip, "", "the line says it; the side stays empty");
+  assert.deepEqual([r.chip, r.tone], [PHRASES.unknown_release, "unknown"], "never reported: the kit's unknown_release");
+  assert.equal(PHRASES.unknown_release, "Not reported");
   assert.equal(r.commit, undefined);
 });
 
