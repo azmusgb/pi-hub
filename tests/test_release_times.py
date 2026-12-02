@@ -194,3 +194,39 @@ def test_a_new_commit_forgets_the_behind_count_of_the_old_one():
 
 def test_a_record_with_no_check_has_no_behind_count():
     assert put()["detail"]["upstream_behind"] is None
+
+
+# ---- an older check of GitHub main than the one kept changes nothing derived from it ----
+
+def test_an_older_check_leaves_main_state_and_headline_with_the_kept_one():
+    lab(main=main(fetched_at=T - 5))
+    r = lab(main=main("behind", github_main=B, behind={"commits": 2, "prs": [], "prs_more": 0}, fetched_at=T - 500),
+            head=B, at=T + 100, now=T + 110)
+    d = r["detail"]
+    assert (r["state"], r["headline"], d["main"]["github_main"], d["main"]["fetched_at"]) == \
+        ("live", "aaaaaaa is live", A, T - 5)
+    assert (d["drift_state"], d["head"], d["upstream_sha"], d["upstream_checked_at"]) == ("current", None, A, T - 5)
+    assert (d["observed_at"], d["reported_at"], d["deployed_at"]) == (T + 100, T + 110, T), "the report still counts"
+
+
+def test_an_older_behind_check_doesn_t_replace_the_kept_count():
+    lab(main=main("behind", github_main=C, behind={"commits": 5, "prs": [], "prs_more": 0}, fetched_at=T - 5), head=C)
+    r = lab(main=main("behind", github_main=B, behind={"commits": 3, "prs": [], "prs_more": 0}, fetched_at=T - 500),
+            head=B, at=T + 100, now=T + 110)
+    assert r["headline"] == "aaaaaaa is running; 5 commits behind GitHub main ccccccc"
+    assert (r["detail"]["upstream_behind"], r["detail"]["head"]) == (5, C)
+
+
+def test_an_older_check_for_a_new_commit_is_unknown_not_the_old_commit_s():
+    lab(main=main(fetched_at=T - 5))
+    r = lab(commit=B, main=main(github_main=B, live=B, fetched_at=T - 500), at=T + 100, now=T + 110)
+    assert (r["state"], r["detail"]["main"]["reason"], r["detail"]["drift_reason"]) == \
+        ("unknown", "older_check", "older_check")
+    assert r["headline"].endswith("isn't known: the check was older than the last one")
+    assert (r["detail"]["upstream_sha"], r["detail"]["upstream_checked_at"]) == (A, T - 5)
+
+
+def test_a_check_as_new_as_the_kept_one_is_taken():
+    lab(main=main(fetched_at=T - 5))
+    r = lab(main=main("behind", github_main=B, behind=BEHIND, fetched_at=T - 5), head=B, at=T + 100, now=T + 110)
+    assert (r["state"], r["detail"]["upstream_sha"]) == ("behind", B)
