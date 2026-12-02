@@ -118,7 +118,14 @@ test("behind GitHub main is Behind, saying by how much in the record's words", (
   const headline = "aaaaaaa is running; 3 commits behind GitHub main bbbbbbb (#12, #13)";
   const [r] = versionRows([labRec("behind", { state: "behind", github_main: B, live: A, fetched_at: 900,
     behind: { commits: 3, prs: [12, 13], prs_more: 0 } }, headline)]);
-  assert.deepEqual([r.chip, r.tone, r.note], ["Behind", "", headline]);
+  assert.deepEqual([r.chip, r.tone, r.note], ["Behind", "", "3 commits behind GitHub main bbbbbbb (#12, #13)"],
+    "the running sha is on the row's line: the note doesn't repeat it");
+});
+
+test("a head-only Behind row's note leaves out the running sha too (A21's words)", () => {
+  const [r] = versionRows([rec("pi-hub", "behind", { commit: A, head: B, mechanism: "pi-hub-release",
+    last: { commit: A, result: "deployed", at: 1000 } }, { headline: "aaaaaaa is live; bbbbbbb is not deployed" })]);
+  assert.equal(r.note, "bbbbbbb is not deployed");
 });
 
 test("an unknown main is Unknown, never Live, and still shows what runs", () => {
