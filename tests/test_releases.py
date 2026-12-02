@@ -432,3 +432,190 @@ def test_dirty_deploy_is_kept_until_the_next_clean_one():
 @pytest.mark.parametrize("dirty", ["yes", 1, "true"])
 def test_dirty_must_be_a_bool(dirty):
     assert releases.valid("netmon", report(mechanism="netmon-deploy", dirty=dirty), T + 10) is None
+
+
+# ---- where a checkout stands against GitHub main (print-lab's lab pull, through mac-watch) ----
+
+def main(state="current", github_main=A, live=A, behind=None, **kw):
+    if behind is None and state != "unknown":
+        behind = {"commits": 0, "prs": [], "prs_more": 0}
+    return {"state": state, "reason": None, "github_main": github_main, "live": live, "behind": behind,
+            "fetched_at": T - 60, **kw}
+
+
+BEHIND = {"commits": 3, "prs": [12, 13], "prs_more": 0}
+
+
+def lab(now=T + 10, **kw):
+    return put(target="print-lab", now=now, mechanism="lab-pull", **kw)
+
+
+def test_a_valid_main_is_stored_as_sent():
+    r = lab(main=main())
+    assert r["detail"]["main"] == {"state": "current", "reason": None, "github_main": A, "live": A,
+                                   "behind": {"commits": 0, "prs": [], "prs_more": 0}, "fetched_at": T - 60}
+    assert (r["state"], r["headline"]) == ("live", "aaaaaaa is live")
+
+
+def test_behind_main_is_behind_with_its_commits_and_prs():
+    r = lab(main=main("behind", github_main=B, behind=BEHIND), head=B)
+    assert (r["state"], r["severity"]) == ("behind", "info")
+    assert r["detail"]["main"]["behind"] == BEHIND and r["detail"]["head"] == B
+    assert r["headline"] == "aaaaaaa is running; 3 commits behind GitHub main bbbbbbb (#12, #13)"
+
+
+def test_behind_main_without_head_is_still_behind():
+    r = lab(main=main("behind", github_main=B, behind={"commits": 1, "prs": [], "prs_more": 0}))
+    assert r["state"] == "behind" and r["detail"]["head"] == B
+    assert r["headline"] == "aaaaaaa is running; 1 commit behind GitHub main bbbbbbb"
+
+
+def test_more_prs_than_listed_say_so():
+    r = lab(main=main("behind", github_main=B, behind={"commits": 30, "prs": list(range(1, 21)), "prs_more": 4}),
+            head=B)
+    assert r["headline"].endswith("(#1, #2, #3 and 21 more)")
+
+
+@pytest.mark.parametrize("reason,words", [
+    ("fetch_failed", "couldn't fetch GitHub main"), ("no_github_main", "GitHub main isn't known on the Mac"),
+    ("log_failed", "couldn't compare it with GitHub main"), ("something_new", "GitHub main couldn't be checked")])
+def test_unknown_main_is_unknown_not_live(reason, words):
+    r = lab(main=main("unknown", github_main=None, live=A, fetched_at=None, reason=reason, error="exit 128"))
+    assert (r["state"], r["severity"]) == ("unknown", "info")
+    assert r["detail"]["commit"] == A and r["detail"]["main"]["state"] == "unknown"
+    assert r["detail"]["main"]["error"] == "exit 128"
+    assert r["headline"] == f"aaaaaaa is running; whether it is GitHub main's latest isn't known: {words}"
+    assert not [p for p in records.problems() if p["id"].startswith("release:")]
+
+
+def test_unknown_main_keeps_the_last_comparison_for_reference():
+    r = lab(main=main("unknown", github_main=B, behind=BEHIND, reason="fetch_failed", error="timeout"))
+    assert r["state"] == "unknown"
+    assert (r["detail"]["main"]["github_main"], r["detail"]["main"]["behind"]) == (B, BEHIND)
+
+
+def test_a_drift_outranks_an_unknown_main(tmp_path):
+    lab(main=main("unknown", github_main=None, fetched_at=None, reason="fetch_failed"))
+    detail = records.get("release:print-lab")["detail"]
+    rec = releases._build("print-lab", {**detail, "drift_from": A, "verified": {"commit": B}}, None, T + 20, "lab-pull")
+    assert rec["state"] == "drifted"
+
+
+@pytest.mark.parametrize("bad,why", [
+    ("current", "main is not an object"),
+    ({**main(), "state": "ahead"}, "state"),
+    ({**main(), "state": None}, "state"),
+    ({**main(), "github_main": "nothex!"}, "github_main"),
+    ({**main(), "live": 7}, "live"),
+    ({**main(), "reason": "Not A Token"}, "reason"),
+    ({**main(), "reason": "fetch_failed"}, "reason"),
+    ({**main(), "fetched_at": "yesterday"}, "fetched_at"),
+    ({**main(), "fetched_at": True}, "fetched_at"),
+    ({**main(), "fetched_at": T + 10 + releases.FUTURE + 1}, "fetched_at"),
+    ({**main(), "error": "x" * 201}, "error"),
+    ({**main(), "behind": {"commits": 0, "prs": []}}, "behind"),
+    ({**main(), "behind": {"commits": -1, "prs": [], "prs_more": 0}}, "behind"),
+    ({**main(), "behind": {"commits": 1, "prs": list(range(1, 22)), "prs_more": 0}}, "behind"),
+    ({**main(), "behind": {"commits": 1, "prs": ["12"], "prs_more": 0}}, "behind"),
+    ({**main(), "behind": {"commits": 1.5, "prs": [], "prs_more": 0}}, "behind"),
+    (main(github_main=B), "current"),
+    (main(behind={"commits": 2, "prs": [], "prs_more": 0}), "current"),
+    (main("behind", github_main=B, behind={"commits": 0, "prs": [], "prs_more": 0}), "behind"),
+    (main("behind", github_main=None, behind=BEHIND), "behind"),
+    (main(live=None), "current"),
+])
+def test_an_invalid_main_is_dropped_and_the_report_kept(bad, why, capsys):
+    r = lab(main=bad)
+    assert r["detail"]["commit"] == A and r["detail"]["last"]["result"] == "deployed"
+    m = r["detail"]["main"]
+    assert (m["state"], m["reason"], m["github_main"], m["behind"]) == ("unknown", "invalid_main", None, None)
+    assert why in m["error"]
+    assert r["state"] == "unknown", "a main that was sent but couldn't be read is never shown as current"
+    err = capsys.readouterr().err
+    assert "releases: print-lab: the report's main was dropped:" in err and why in err
+
+
+def test_a_main_about_another_commit_is_dropped():
+    r = lab(main=main("current", github_main=B, live=B))
+    assert (r["state"], r["detail"]["main"]["reason"]) == ("unknown", "other_commit")
+
+
+def test_a_main_that_disagrees_with_head_is_dropped():
+    r = lab(main=main("current"), head=B)
+    assert (r["state"], r["detail"]["main"]["reason"]) == ("unknown", "invalid_main")
+    r = lab(main=main("behind", github_main=B, behind=BEHIND), head=C, at=T + 1, now=T + 11)
+    assert (r["state"], r["detail"]["main"]["reason"]) == ("unknown", "invalid_main")
+
+
+def test_unknown_keys_in_main_are_left_out():
+    r = lab(main={**main(), "extra": "x" * 50})
+    assert "extra" not in r["detail"]["main"] and r["state"] == "live"
+
+
+def test_a_report_without_main_clears_the_last_one():
+    lab(main=main("unknown", github_main=None, fetched_at=None, reason="fetch_failed"))
+    r = lab(at=T + 5, now=T + 20)
+    assert "main" not in r["detail"] and r["state"] == "live"
+
+
+def test_other_targets_without_main_are_unchanged():
+    r = put()
+    assert "main" not in r["detail"] and "main" not in releases.valid("pi-hub", report(), T + 10)
+
+
+def test_the_largest_valid_main_fits_the_body_limit():
+    big = main("behind", github_main=B, reason=None, error="e" * 200,
+               behind={"commits": 99999, "prs": list(range(9999980, 10000000)), "prs_more": 99999})
+    body = report(mechanism="lab-pull", head=B, message="m" * 200, main=big, dirty=True,
+                  tests={"python_s": 3600, "js_s": 3600, "workers": 16}, previous=C, version="v" * 32)
+    assert len(json.dumps(body).encode()) <= releases.MAX_BODY
+    assert releases.valid("print-lab", body, T + 10)["main"]["behind"]["prs_more"] == 99999
+
+
+# ---- deployed_at: when the commit went live, not when it was last reported ----
+
+def test_same_commit_re_reported_keeps_deployed_at():
+    lab(main=main())
+    r = lab(main=main("behind", github_main=B, behind=BEHIND), head=B, at=T + 900, now=T + 910)
+    assert r["detail"]["deployed_at"] == T and r["detail"]["last"]["at"] == T + 900
+    assert r["detail"].get("previous") is None
+
+
+def test_a_new_commit_resets_deployed_at():
+    lab(main=main())
+    r = lab(commit=B, main=main(github_main=B, live=B), at=T + 900, now=T + 910)
+    assert r["detail"]["deployed_at"] == T + 900 and r["detail"]["previous"] == A
+
+
+@pytest.mark.parametrize("target,mechanism", [("pi-hub", "pi-hub-release"), ("localai", "safe-deploy"),
+                                              ("mac-watch", "mac-install"), ("x2d-bridge-mac", "mac-install")])
+def test_each_target_keeps_deployed_at_for_its_running_commit_and_resets_it_for_a_new_one(target, mechanism):
+    put(target=target, mechanism=mechanism)
+    assert put(target=target, mechanism=mechanism, at=T + 5, now=T + 20)["detail"]["deployed_at"] == T
+    assert put(target=target, mechanism=mechanism, commit=B, at=T + 9, now=T + 30)["detail"]["deployed_at"] == T + 9
+
+
+def test_a_dirty_re_deploy_of_the_same_commit_resets_deployed_at():
+    put(target="netmon", mechanism="netmon-deploy", dirty=True)
+    r = put(target="netmon", mechanism="netmon-deploy", dirty=True, at=T + 5, now=T + 20)
+    assert r["detail"]["deployed_at"] == T + 5, "uncommitted changes may differ: the commit doesn't say what runs"
+
+
+def test_a_new_firmware_version_of_the_same_commit_resets_deployed_at():
+    put(target="firmware", mechanism="ota-hook", version="12.7.0")
+    assert put(target="firmware", mechanism="ota-hook", version="12.7.1", at=T + 5,
+               now=T + 20)["detail"]["deployed_at"] == T + 5
+
+
+def test_a_same_time_report_with_a_new_main_is_applied():
+    lab(main=main())
+    r = lab(main=main("behind", github_main=B, behind=BEHIND), head=B, now=T + 20)
+    assert r["state"] == "behind"
+
+
+def test_the_same_report_with_a_main_is_applied_once(capsys):
+    body = report(mechanism="lab-pull", main=main("current", github_main=B, live=B))
+    first = releases.put("print-lab", releases.valid("print-lab", body, T + 10), T + 10)
+    again = releases.put("print-lab", releases.valid("print-lab", body, T + 20), T + 20)
+    assert again["as_of"] == first["as_of"] and again["detail"]["main"]["reason"] == "other_commit"
+    assert capsys.readouterr().err.count("the report's main was dropped") == 1

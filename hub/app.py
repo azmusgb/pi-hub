@@ -237,7 +237,12 @@ async def api_release_report(target: str, request: Request):
     if report is None:
         raise HTTPException(400, releases.INVALID)
     rec = releases.put(target, report, now)
-    return {"ok": True, "id": rec["id"], "state": rec["state"], "commit": rec["detail"].get("commit")}
+    out = {"ok": True, "id": rec["id"], "state": rec["state"], "commit": rec["detail"].get("commit")}
+    if "main" in rec["detail"]:  # where it stands against GitHub main, and why a main sent was not taken
+        out["main"] = rec["detail"]["main"]["state"]
+    if "main_dropped" in report:
+        out["main_dropped"] = report["main_dropped"]
+    return out
 
 
 @app.get("/api/needs")

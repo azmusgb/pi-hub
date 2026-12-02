@@ -392,3 +392,47 @@ async def test_deploy_state_without_a_record_or_the_hub_says_so():
     assert d["record"] is None and "Pi Hub has no release:localai record" in d["warnings"]
     d = await data(build_server(serve(status={"/api/records": 503}), runner=FakeHosts()), "deploy_state", {"target": "localai"})
     assert d["record"] is None and any("couldn't read Pi Hub's release:localai record" in w for w in d["warnings"])
+
+
+LAB_MAIN = {"state": "unknown", "reason": "fetch_failed", "github_main": "b" * 40, "live": "a" * 40,
+            "behind": {"commits": 3, "prs": [12, 13], "prs_more": 0}, "fetched_at": NOW - 900, "error": "timeout"}
+
+
+def _fixtures_with_lab(main):
+    lab = {"id": "release:print-lab", "state": "unknown", "severity": "info", "source": "lab-pull", "stale": False,
+           "as_of": NOW, "headline": "aaaaaaa is running; whether it is GitHub main's latest isn't known",
+           "disagree": "", "detail": {"target": "print-lab", "label": "Print lab", "commit": "a" * 40,
+                                      "mechanism": "lab-pull", "deployed_at": NOW - 3600, "main": main}}
+    recs = [*FIXTURES["/api/records"]["records"], lab]
+    return {**FIXTURES, "/api/records": {**FIXTURES["/api/records"], "records": recs}}
+
+
+async def test_releases_carry_where_a_checkout_stands_against_github_main():
+    d = await data(build_server(serve(_fixtures_with_lab(LAB_MAIN))), "releases")
+    lab = next(r for r in d["releases"] if r["target"] == "print-lab")
+    assert lab["state"] == "unknown", "an unknown main is never reported as live"
+    assert lab["main"] == {**LAB_MAIN, "fetched_at": hub.iso(NOW - 900)}
+    assert "main" not in d["releases"][0], "a target that doesn't report main has none"
+
+
+async def test_a_release_main_that_isnt_an_object_is_left_out():
+    d = await data(build_server(serve(_fixtures_with_lab("behind"))), "releases")
+    assert "main" not in next(r for r in d["releases"] if r["target"] == "print-lab")
+
+
+async def test_releases_carry_the_named_times_and_drift_state():
+    fx = _fixtures_with_lab(LAB_MAIN)
+    lab = fx["/api/records"]["records"][-1]
+    lab["detail"] = {**lab["detail"], "deployed_sha": "a" * 40, "observed_at": NOW - 60, "reported_at": NOW - 55,
+                     "upstream_sha": "b" * 40, "upstream_checked_at": NOW - 900, "upstream_behind": 4,
+                     "verified_at": None, "drift_state": "unknown", "drift_reason": "fetch_failed"}
+    d = await data(build_server(serve(fx)), "releases")
+    r = next(x for x in d["releases"] if x["target"] == "print-lab")
+    assert {k: r[k] for k in ("deployed_sha", "deployed_at", "observed_at", "reported_at", "upstream_sha",
+                              "upstream_checked_at", "upstream_behind", "verified_at", "drift_state",
+                              "drift_reason")} == {
+        "deployed_sha": "a" * 40, "deployed_at": hub.iso(NOW - 3600), "observed_at": hub.iso(NOW - 60),
+        "reported_at": hub.iso(NOW - 55), "upstream_sha": "b" * 40, "upstream_checked_at": hub.iso(NOW - 900),
+        "upstream_behind": 4, "verified_at": None, "drift_state": "unknown", "drift_reason": "fetch_failed"}
+    assert r["commit"] == "a" * 40 and r["main"]["state"] == "unknown", "the old names stay"
+    assert "drift_state" not in d["releases"][0], "a record from a hub without them reads as before"

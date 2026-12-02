@@ -112,3 +112,35 @@ def test_body_limits():
 
 def test_unknown_target_is_401_not_a_crash():
     assert post("toaster", KEYS["localai"]).status_code == 401
+
+
+def lab_body(**kw):
+    main = {"state": "behind", "reason": None, "github_main": "b" * 40, "live": A, "fetched_at": time.time() - 60,
+            "behind": {"commits": 2, "prs": [7], "prs_more": 0}}
+    return body(mechanism="lab-pull", head="b" * 40, main=main, **kw)
+
+
+def test_print_lab_main_is_kept_and_answered():
+    r = post("print-lab", KEYS["mac"], json=lab_body())
+    assert r.status_code == 200, r.text
+    assert r.json() == {"ok": True, "id": "release:print-lab", "state": "behind", "commit": A, "main": "behind"}
+    rec = client.get("/api/records").json()
+    main = next(x for x in rec["records"] if x["id"] == "release:print-lab")["detail"]["main"]
+    assert (main["state"], main["behind"]["prs"]) == ("behind", [7])
+
+
+def test_an_invalid_main_is_dropped_and_the_report_still_accepted():
+    b = lab_body()
+    b["main"]["state"] = "current"  # current, with commits after it: not what the sender may claim
+    r = post("print-lab", KEYS["mac"], json=b)
+    assert r.status_code == 200, r.text
+    assert r.json()["main"] == "unknown" and r.json()["state"] == "unknown"
+    assert "current" in r.json()["main_dropped"]
+    assert records.get("release:print-lab")["detail"]["main"]["reason"] == "invalid_main"
+
+
+def test_an_oversized_main_is_413_like_any_body():
+    b = lab_body()
+    b["main"]["error"] = "x" * 5000
+    assert post("print-lab", KEYS["mac"], json=b).status_code == 413
+    assert records.get("release:print-lab") is None
