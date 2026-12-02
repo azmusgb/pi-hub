@@ -231,7 +231,7 @@ async def test_unreachable_hub_is_a_structured_failure():
     d = await data(build_server(factory(handler)), "pi_health")
     assert d["ok"] is False and d["services"] == [] and d["health"] is None
     assert {e["error"] for e in d["errors"]} == {"unreachable"}
-    assert len(d["errors"]) == 2
+    assert len(d["errors"]) == 3  # /api/pi, /api/system/backups, /api/freshness (backups verdict)
 
 
 async def test_timeout_and_bad_json_are_named():
