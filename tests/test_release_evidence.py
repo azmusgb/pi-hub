@@ -49,8 +49,7 @@ class Env:
     pass
 
 
-@pytest.fixture
-def env(tmp_path):
+def make_env(tmp_path):
     e = Env()
     e.tmp = tmp_path
     bare = tmp_path / "bare.git"
@@ -81,6 +80,16 @@ def env(tmp_path):
     e.signers.chmod(0o644)
     e.out = tmp_path / "out"
     return e
+
+
+@pytest.fixture(params=[0o022, 0o002], ids=["umask022", "umask002"])
+def env(tmp_path, request):
+    # The Pi's login umask is 0002 and the Mac's 0022: the trust check must hold under both, so the fixtures set their own modes.
+    old = os.umask(request.param)
+    try:
+        yield make_env(tmp_path)
+    finally:
+        os.umask(old)
 
 
 def build(e, edit=None, runner="mac-test", key=None, commit=None, clean=True, gates=None, deps=None, started=NOW - 200, finished=NOW - 100):
