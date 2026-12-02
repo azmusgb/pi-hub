@@ -1254,5 +1254,4 @@ Changes to this baseline after it was frozen. Each one is reviewed on its own an
   a Pi release needs GitHub to show the commit is an ancestor of `main` (else the owner's emergency file), merges stop
   while Pi Hub is down (the owner's override is documented), and LocalAI can't ship while Pi Hub is down; three rows
   are added and a fail-closed versus controlled-recovery table covers every consequential operation. Proposed 2 Dec
-  2026;
-  approved when merged. Amends A35 (§6.1, §7.4, §9.4, §11, D11) and baseline §10.
+  2026; approved when merged. Amends A35 (§6.1, §7.4, §9.4, §11, D11) and baseline §10.
