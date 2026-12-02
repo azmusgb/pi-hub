@@ -188,6 +188,11 @@ os.chmod(path + ".tmp", 0o644)
 os.replace(path + ".tmp", path)
 for old in sorted(glob.glob(os.path.join(folder, "pi-hub-*.json")), key=os.path.getmtime)[:-10]:
     os.remove(old)
+for old in glob.glob(os.path.join(folder, "pi-hub-*.json.tmp")):  # left by a writer timeout killed; the lock is held
+    try:
+        os.remove(old)
+    except OSError:  # a tmp that won't go never costs this release its evidence
+        pass
 print(name, hashlib.sha256(data).hexdigest())
 PY
 }

@@ -159,6 +159,18 @@ def test_evidence_keeps_the_newest_ten(release):
     assert len(names) == 10 and f'pi-hub-{"c" * 10}-000.json' not in names
 
 
+def test_a_tmp_left_by_a_writer_killed_mid_write_is_removed(release):
+    # timeout 60 can kill the writer between its write and os.replace; the release lock is held, so any tmp is stale
+    root, _, run = release
+    kept = root / 'var/lib/pi-hub-releases/failures'
+    kept.mkdir(parents=True)
+    stale = kept / f'pi-hub-{"c" * 10}-1.json.tmp'
+    stale.write_text('{"half')
+    run('py')
+    assert not stale.exists()
+    assert not list(kept.glob('*.tmp')) and len(list(kept.glob('pi-hub-*.json'))) == 1
+
+
 def test_evidence_written_by_a_failed_release_is_read_by_the_hub(release, tmp_path):
     root, _, run = release
     run('py')
