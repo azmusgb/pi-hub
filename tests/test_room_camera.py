@@ -3,7 +3,6 @@ most four live viewers, one restart, and a state that says why in words. The rea
 tests/fixtures/fake_rpicam.py."""
 import asyncio
 import os
-import subprocess
 import sys
 import tempfile
 import time
@@ -16,6 +15,7 @@ with open(CODE_FILE, "w") as f:
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from helpers_disk import disk_writes  # noqa: E402
 
 from hub import room_camera  # noqa: E402
 from hub import app as hub_app  # noqa: E402
@@ -298,76 +298,6 @@ def test_a_still_during_live_is_the_newest_live_frame(cam):
         assert cam.captures == 0  # no one-shot while live runs
         await s.aclose()
     run(go())
-
-
-def walk_files(roots):
-    """Every file under the roots."""
-    out = set()
-    for root in roots:
-        for d, _, names in os.walk(root):
-            out.update(os.path.join(d, n) for n in names)
-    return out
-
-
-_WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
-_opened_for_writing = []  # the list a watch is filling, or none: the hook below is for the whole process and stays
-
-
-def _note_writes(event, args):
-    if event != "open" or not _opened_for_writing or not isinstance(args[0], (str, bytes, os.PathLike)):
-        return
-    path, mode, flags = args
-    path = os.path.abspath(os.fsdecode(path))
-    writing = (flags or 0) & _WRITE_FLAGS or (isinstance(mode, str) and any(c in mode for c in "wax+"))
-    if writing and path != os.devnull:  # the capture's stderr goes to os.devnull, which is not the disk
-        _opened_for_writing[-1].append(path)
-
-
-sys.addaudithook(_note_writes)
-
-
-def disk_writes(monkeypatch, tmp_path, action):
-    """The files written while action() runs, by what it can reach and nothing else: every file this process opens
-    for writing, wherever it is, and every file that appears in a fresh working directory and temporary directory,
-    which is where a capture started from here would put one. Other processes (tests/gates.sh runs browser gates
-    beside pytest, and they write screenshots into the repo) never land in either."""
-    work, scratch = tmp_path / "cwd", tmp_path / "tmp"
-    work.mkdir()
-    scratch.mkdir()
-    monkeypatch.chdir(work)
-    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
-    monkeypatch.setenv("TMPDIR", str(scratch))
-    opened = []
-    _opened_for_writing.append(opened)
-    try:
-        action()
-    finally:
-        _opened_for_writing.remove(opened)
-    appeared = walk_files((str(work), str(scratch)))
-    return {p for p in set(opened) | appeared if "__pycache__" not in p and not p.endswith(".pyc")}
-
-
-def test_disk_writes_ignores_files_another_process_writes_into_the_repo(monkeypatch, tmp_path):
-    repo_tmp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser", "out")
-    os.makedirs(repo_tmp, exist_ok=True)
-    shot = os.path.join(repo_tmp, f"disk-writes-{os.getpid()}.png")
-    try:
-        assert disk_writes(monkeypatch, tmp_path, lambda: subprocess.run(
-            [sys.executable, "-c", f"open({shot!r}, 'wb').write(b'png')"], check=True)) == set()
-    finally:
-        if os.path.exists(shot):
-            os.remove(shot)
-
-
-def test_disk_writes_sees_this_process_write_anywhere(monkeypatch, tmp_path):
-    elsewhere = tmp_path / "elsewhere.jpg"
-    assert disk_writes(monkeypatch, tmp_path, lambda: elsewhere.write_bytes(b"jpg")) == {str(elsewhere)}
-
-
-def test_disk_writes_sees_a_child_write_in_the_working_or_temporary_directory(monkeypatch, tmp_path):
-    code = "import os, tempfile; open('here.jpg', 'wb'); open(os.path.join(tempfile.gettempdir(), 'there.jpg'), 'wb')"
-    got = disk_writes(monkeypatch, tmp_path, lambda: subprocess.run([sys.executable, "-c", code], check=True))
-    assert {os.path.basename(p) for p in got} == {"here.jpg", "there.jpg"}
 
 
 def test_nothing_is_written_to_disk(cam, monkeypatch, tmp_path):
