@@ -79,15 +79,50 @@ run_browser_gate() {  # name port preview_args command
 }
 
 # Run one command as candidate code: a scrubbed environment (no ssh-agent, no credentials, a throwaway HOME and TMPDIR) inside a
-# sandbox that can neither read nor write the validation trust directory or ~/.ssh. The signing key lives in that directory, so the
-# tests of the commit being validated cannot reach it. Refuses to run without the sandbox.
+# sandbox. Files: the sandbox may write only under the work directory (and /dev/null and friends); under /Users it may read only the
+# work directory and the toolchain roots in CANDIDATE_READ (colon-separated: the venv, the interpreter, node), so the trust directory
+# (the signing key), ~/.ssh and every other home file are out of reach by any path or config override. Network: localhost only; unix
+# sockets only inside the work directory (no ssh-agent, no launchd). The command runs in its own session and process group, and anything still running
+# in it afterwards is killed and fails the run (return 98). Refuses to run without the sandbox.
+# This is a denylist over the OS defaults (system files stay readable so tests can run): it keeps secrets and the network away from
+# the commit's tests, it does not make a hostile commit harmless; its test files can still forge their own logs and JUnit report.
 candidate_run() {  # work trust junit command
-  local work=$1 trust=$2 junit=$3 cmd=$4 prof
+  local work=$1 trust=$2 junit=$3 cmd=$4 prof r pid rc left
   command -v sandbox-exec >/dev/null || { echo "sandbox-exec is needed to keep the signing key away from the tests being run" >&2; return 97; }
   mkdir -p "$work/home" "$work/tmp"
-  prof="(version 1)(allow default)(deny file-read* file-write* (subpath \"$trust\") (subpath \"$HOME/.ssh\"))"
+  work=$(cd "$work" && pwd -P) || return 97
+  prof="(version 1)(allow default)"
+  prof="$prof(deny file-write*)(allow file-write* (subpath \"$work\") (literal \"/dev/null\") (literal \"/dev/dtracehelper\") (literal \"/dev/tty\") (regex #\"^/dev/fd/\"))"
+  # mktemp with TMPDIR unset (the release runner's own tests do that) uses the per-user temp directory: only tmp.* names in it.
+  local utmp; utmp=$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null) && utmp=$(cd "$utmp" 2>/dev/null && pwd -P) \
+    && prof="$prof(allow file-write* (regex #\"^${utmp//./\\.}/tmp\\.\"))"
+  prof="$prof(deny file-read* (subpath \"/Users\") (subpath \"/private/var/root\") (subpath \"$trust\") (subpath \"$HOME\"))(allow file-read* (subpath \"$work\")"
+  local IFS=: meta=""
+  for r in ${CANDIDATE_READ:-}; do
+    [ -n "$r" ] || continue
+    prof="$prof (subpath \"$r\")"
+    # Reaching an allowed root means stat-ing the directories above it: that shows they exist, not what they hold.
+    while [ "$r" != "/" ]; do r=$(dirname "$r"); meta="$meta (literal \"$r\")"; done
+  done
+  unset IFS
+  meta="$meta (literal \"$(dirname "$work")\") (literal \"$HOME\")"
+  prof="$prof)(allow file-read-metadata$meta)(deny file-read* file-write* (subpath \"$trust\") (subpath \"$HOME/.ssh\"))"
+  # Operations are named one by one: a (deny network*) followed by allows did not block outbound connections on this macOS.
+  prof="$prof(deny network-outbound)(allow network-outbound (remote ip \"localhost:*\") (remote unix-socket (subpath \"$work\")))"
+  prof="$prof(deny network-bind)(allow network-bind (local ip \"localhost:*\") (local unix-socket (subpath \"$work\")))(allow network-inbound (local ip \"localhost:*\") (local unix-socket (subpath \"$work\")))"
+  # perl only gives the command a session of its own (macOS has no setsid command); $! is that session's id.
   env -i PATH="${CANDIDATE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}" HOME="$work/home" TMPDIR="$work/tmp" LANG=en_US.UTF-8 PI_HUB_JUNIT="$junit" \
-    sandbox-exec -p "$prof" bash -c "$cmd"
+    perl -e 'use POSIX; setsid(); exec @ARGV' sandbox-exec -p "$prof" bash -c "$cmd" &
+  pid=$!
+  wait "$pid"; rc=$?
+  left=$(pgrep -g "$pid" 2>/dev/null | tr '\n' ' ')
+  if [ -n "${left// /}" ]; then
+    echo "candidate_run: processes were still running after the command ended: killed; the run fails" >&2
+    ps -o pid=,etime=,command= -p "${left// /,}" 2>/dev/null | cut -c1-200 | sed 's/^/candidate_run:   /' >&2
+    pkill -9 -g "$pid" 2>/dev/null
+    return 98
+  fi
+  return "$rc"
 }
 
 # --release-setup [rev]: put the reviewed signer, policy and package versions from a commit (default origin/main) into the trust
@@ -96,12 +131,12 @@ release_setup() {
   local rev=${1:-origin/main} trust=${PI_HUB_VALIDATION_HOME:-$HOME/.config/pi-hub/validation} f mode
   git rev-parse --verify -q "$rev^{commit}" >/dev/null || { echo "no such commit: $rev" >&2; return 2; }
   mkdir -p "$trust" && chmod 700 "$trust" || return 2
-  for f in deploy/pi-hub-evidence deploy/validation/policy.json deploy/validation/pi-runtime.txt; do
-    mode=644; [ "$f" = deploy/pi-hub-evidence ] && mode=755
+  for f in deploy/pi-hub-evidence deploy/validation/policy.json deploy/validation/pi-runtime.txt tests/gates.sh tests/helpers/gates_plan.mjs; do
+    mode=644; case "$f" in deploy/pi-hub-evidence|tests/gates.sh) mode=755 ;; esac
     git cat-file -p "$rev:$f" > "$trust/$(basename "$f").new" || { echo "$f is not in $rev" >&2; rm -f "$trust/"*.new; return 2; }
     chmod "$mode" "$trust/$(basename "$f").new"
   done
-  for f in pi-hub-evidence policy.json pi-runtime.txt; do mv -f "$trust/$f.new" "$trust/$f"; echo "$(shasum -a 256 "$trust/$f" | cut -c1-16)  $f (from $(git rev-parse --short "$rev"))"; done
+  for f in pi-hub-evidence policy.json pi-runtime.txt gates.sh gates_plan.mjs; do mv -f "$trust/$f.new" "$trust/$f"; echo "$(shasum -a 256 "$trust/$f" | cut -c1-16)  $f (from $(git rev-parse --short "$rev"))"; done
 }
 
 # One commit, validated in an empty directory from `git archive` (so the source is clean by construction and the tree is the
@@ -127,8 +162,9 @@ release_evidence() {
 
   local work; work=$(mktemp -d "${TMPDIR:-/tmp}/pi-hub-release.XXXXXX") || return 2
   trap "rm -rf '$work'" EXIT
-  mkdir "$work/src" && git archive "$commit" | tar -x -C "$work/src" || { echo "could not export $commit" >&2; return 2; }
-  local src="$work/src" py=${PI_HUB_VALIDATION_PYTHON:-}
+  # Everything the commit's tests may write lives in $work/cand; the logs, the gates record and the evidence stay outside it.
+  local cand="$work/cand"; mkdir "$cand" "$cand/src" && git archive "$commit" | tar -x -C "$cand/src" || { echo "could not export $commit" >&2; return 2; }
+  local src="$cand/src" py=${PI_HUB_VALIDATION_PYTHON:-}
   if [ -z "$py" ]; then
     local sum; sum=$(shasum -a 256 "$constraints" | cut -c1-12)
     local venv="$HOME/.cache/pi-hub-validation/venv-$sum"
@@ -141,10 +177,18 @@ release_evidence() {
     py="$venv/bin/python"
   fi
   export CANDIDATE_PATH="$(dirname "$(command -v node)"):/usr/bin:/bin:/usr/sbin:/sbin"
+  # The only places under /Users the tests may read besides their own directory: the validation venv, the interpreter it was
+  # made from, and node. Resolved to real paths because the sandbox matches those.
+  local pyroot noderoot
+  pyroot=$("$py" -c 'import os, sys; print(os.path.realpath(sys.prefix)); print(os.path.realpath(sys.base_prefix))') || return 2
+  noderoot=$(cd "$(dirname "$(command -v node)")/.." && pwd -P) || return 2
+  # The venv's python is a symlink that may go through another symlink (uv's cpython-3.13 -> cpython-3.13.x): that name is read too.
+  local pylink; pylink=$(readlink "$py" 2>/dev/null) && pylink=$(dirname "$(dirname "$pylink")") || pylink=""
+  export CANDIDATE_READ="$(printf '%s' "$pyroot" | tr '\n' ':'):$noderoot${pylink:+:$pylink}"
 
   local started finished suites i n suite tmpl cmd secs rc t0 kind
   started=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)
-  suites=$(node tests/helpers/gates_plan.mjs release) || return 2
+  suites=$(node "$trust/gates_plan.mjs" release) || return 2
   n=$(printf '%s' "$suites" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0,"utf8")).length)')
   for i in $(seq 0 $((n - 1))); do
     suite=$(printf '%s' "$suites" | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8'))[$i].suite)")
@@ -153,17 +197,21 @@ release_evidence() {
     kind=${suite%%:*}
     echo "release: $suite ..."
     t0=$(date +%s)
-    (cd "$src" && candidate_run "$work" "$trust" "$work/$kind.xml" "$cmd" > "$work/$kind.log" 2>&1); rc=$?
+    (cd "$src" && candidate_run "$cand" "$trust" "$cand/$kind.xml" "$cmd" > "$work/$kind.log" 2>&1); rc=$?
     secs=$(( $(date +%s) - t0 ))
     echo "release: $suite exit $rc in ${secs}s: $(grep -E '^ℹ pass|passed|failed' "$work/$kind.log" | tail -1)"
     # A failing suite names its failing tests, so a flake is identified, not just counted.
-    [ "$rc" = 0 ] || grep -E '^(FAILED|ERROR) |^✖ |^not ok ' "$work/$kind.log" | head -15 | sed 's/^/release:   /'
+    if [ "$rc" != 0 ]; then
+      grep -E '^(FAILED|ERROR) |^✖ |^not ok ' "$work/$kind.log" | head -15 | sed 's/^/release:   /'
+      # A suite that fails without naming a test (it never started, or was killed) shows the end of its log instead.
+      grep -qE '^(FAILED|ERROR) |^✖ |^not ok ' "$work/$kind.log" || tail -8 "$work/$kind.log" | sed 's/^/release:   | /'
+    fi
     eval "${kind}_rc=$rc ${kind}_secs=$secs"
     printf -v "${kind}_tmpl" '%s' "$tmpl"
   done
   finished=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)
-  python3 "$tool" gates --node-log "$work/node.log" --node-exit "${node_rc:-1}" --node-secs "${node_secs:-0}" --node-junit "$work/node.xml" --node-cmd "${node_tmpl:-}" \
-    --pytest-log "$work/pytest.log" --pytest-exit "${pytest_rc:-1}" --pytest-secs "${pytest_secs:-0}" --pytest-junit "$work/pytest.xml" --pytest-cmd "${pytest_tmpl:-}" \
+  python3 "$tool" gates --node-log "$work/node.log" --node-exit "${node_rc:-1}" --node-secs "${node_secs:-0}" --node-junit "$cand/node.xml" --node-cmd "${node_tmpl:-}" \
+    --pytest-log "$work/pytest.log" --pytest-exit "${pytest_rc:-1}" --pytest-secs "${pytest_secs:-0}" --pytest-junit "$cand/pytest.xml" --pytest-cmd "${pytest_tmpl:-}" \
     > "$work/gates.json" || return 2
   "$py" "$tool" collect --policy "$policy" > "$work/env.json" || return 2
   local out="$root/out/evidence/$commit"
@@ -186,7 +234,16 @@ release_evidence() {
 
 main() {
   case "${1:-}" in
-    --release) shift; release_evidence "$@"; return $? ;;
+    --release)
+      shift
+      # The launcher that signs is the reviewed copy in the trust directory, never the one in the tree being validated: a commit
+      # (or a stale checkout) cannot change how its own evidence is produced.
+      local trust=${PI_HUB_VALIDATION_HOME:-$HOME/.config/pi-hub/validation}
+      if [ "$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")" != "$(cd "$trust" 2>/dev/null && pwd -P)/gates.sh" ]; then
+        [ -f "$trust/gates.sh" ] && [ -f "$trust/gates_plan.mjs" ] || { echo "the trust directory $trust lacks the reviewed launcher: run 'bash tests/gates.sh --release-setup' from reviewed main" >&2; return 2; }
+        exec bash "$trust/gates.sh" --release "$@"
+      fi
+      release_evidence "$@"; return $? ;;
     --release-setup) shift; release_setup "$@"; return $? ;;
   esac
   local all="" a

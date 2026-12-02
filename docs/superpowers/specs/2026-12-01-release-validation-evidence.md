@@ -97,3 +97,22 @@ Same source, the Pi's package versions (`deploy/validation/pi-runtime.txt`), fou
 - The Mac is the Stage 1 runner. Windows is a second runner only after that apt package and a user-level `uv` and Node under `~/validation`; waking Windows adds latency and is deferred until the Mac path works.
 - None of these is ARM Linux with the Pi's kernel and libc: the verifier's version check and the Pi-bound tests remain the backstop.
 - Leftovers, kept for repeat runs: `C:\validation` on Windows and `~/validation` in the Ubuntu distro (a `uv` binary, Node 26.13.1 with its checksum verified, a Python 3.13 environment). Nothing under `C:\LocalAI` was touched.
+
+## Signing trust boundary (reviewed 2 Dec 2026)
+
+What runs where on the Mac, and what each part can and cannot do.
+
+| Part | Trust | Notes |
+|---|---|---|
+| Launcher (`gates.sh`, `gates_plan.mjs`) | Trusted copy in the trust directory | `--release-setup <rev>` copies them from a reviewed revision. `bash tests/gates.sh --release` run from any checkout re-executes the trust copy and refuses if none exists, so the commit being validated never supplies the code that signs. |
+| Signer, policy, package versions, key | Trust directory (mode 700) | Never read from the candidate. The tests are denied the directory and `~/.ssh`. |
+| The commit's tests | Untrusted | Run from `git archive` in `$work/cand` (source, HOME, TMPDIR, JUnit all inside it); logs, the gates record and the evidence are written outside it. |
+
+Sandbox (`candidate_run`, macOS `sandbox-exec`): an allow-default profile with denies, because system files must stay readable for tests to run.
+
+- **Files:** writes only under the work directory, `/dev/null`-style devices and `tmp.*` names in the per-user temp directory (the runner's own tests call `mktemp` with TMPDIR unset). Under `/Users` reads only the work directory, the validation venv, the interpreter it came from (including its symlink chain) and node; stat-only on their parent directories. The trust directory and `~/.ssh` are denied by real path, so a symlink or a changed `HOME`, `PI_HUB_EVIDENCE_KEY` or `PI_HUB_VALIDATION_HOME` reaches nothing. The environment is `env -i` with a throwaway HOME and TMPDIR.
+- **Network:** outbound and bind only to localhost; unix sockets only inside the work directory (no ssh-agent, no launchd). The wildcard `(deny network*)` did not block outbound connections on this macOS, so each operation is named.
+- **Processes:** the command gets its own session; anything still running after it ends is killed and fails the run (exit 98). A process that moves itself to another process group escapes this check.
+- Tests for each of these are in `tests/test_release_isolation.py` (they run outside the sandbox; inside it they skip).
+
+What this does not do. A commit's tests can still forge their own logs, JUnit report, exit status and collection (a conftest can skip or mark anything). The evidence therefore proves that the commit's own test command exited 0 in a matching environment, and protects against environment mistakes, transit tampering and credential theft. It is not protection against a malicious candidate, who has the same trust level as a commit that the Pi runs today. The sandbox is a denylist over macOS defaults, not a VM: kernel or `sandbox-exec` bugs, readable system files, and the Keychain through `securityd` are outside it. `sandbox-exec` is deprecated by Apple and may change.
