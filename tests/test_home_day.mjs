@@ -147,6 +147,28 @@ test("pointing at, focusing or tapping a mark names it; the callback gets the da
   } finally { k.env.uninstall(); }
 });
 
+test("a mark's words that wrap above the ruler don't move the mark: the page scrolls by what they pushed it", () => {
+  // Focus scrolls a mark clear of the tab bar, then its words fill the line above the ruler; a long print name wraps
+  // there and pushed the focused mark down under the bar (shell-nav at 320 to 430 px).
+  let grow = 48, top = 700;
+  const k = drawn(withMarks([RUN]), () => { top += grow; });
+  const root = globalThis.document.documentElement;
+  const scrolled = [];
+  globalThis.window.scrollBy = (o) => scrolled.push({ ...o, anchor: root.style.overflowAnchor });
+  try {
+    const hit = k.host.querySelector(".hd-ruler__hit");
+    hit.getBoundingClientRect = () => ({ top });
+    for (const ev of ["focus", "mouseenter", "click"]) hit.dispatchEvent({ type: ev });
+    assert.deepEqual(scrolled, [1, 2, 3].map(() => ({ top: 48, behavior: "instant", anchor: "none" })),
+      "back by what the words pushed it, at once, with the browser's own anchoring held off so the move isn't made twice");
+    assert.equal(root.style.overflowAnchor, "", "anchoring is the browser's again after");
+    scrolled.length = 0;
+    grow = 0;
+    hit.dispatchEvent({ type: "focus" });
+    assert.deepEqual(scrolled, [], "words that fit move nothing");
+  } finally { k.env.uninstall(); }
+});
+
 test("the print's dashed part and a running print's halo are drawn from the kinds; a held or stale print is neutral", () => {
   const k = drawn(withMarks([RUN, { start: START + H, end: START + 2 * H, kind: "other", title: "Tile: reading out of date" },
     { start: START + 3 * H, end: START + 4 * H, kind: "bad", title: "X: Failed" }], [{ at: START + 9 * H, kind: "deployed", title: "Updated" }]));

@@ -86,6 +86,7 @@ class Element extends Node {
   focus() { if (this.isConnected) globalThis.document.activeElement = this; }
   blur() { if (globalThis.document.activeElement === this) globalThis.document.activeElement = globalThis.document.body; }
   scrollIntoView() {}
+  getBoundingClientRect() { return { top: 0, right: 0, bottom: 0, left: 0, width: 0, height: 0 }; }  // no layout here: every box is empty
   closest(sel) { for (let n = this; n instanceof Element; n = n.parentNode) if (matches(n, sel)) return n; return null; }
   matches(sel) { return matches(this, sel); }
   querySelectorAll(sel) {
