@@ -9,7 +9,7 @@
  from typing import List, Optional
  from urllib.parse import quote, urlsplit, urlunsplit
  
-@@ -20,8 +23,48 @@
+@@ -20,8 +23,51 @@
          self.Config = config
          self.LastUrlUpdateTimeSec:float = 0.0
          self.CachedStreamingUrl = None
@@ -29,6 +29,9 @@
 +        self.OverrideCheckedSec:float = 0.0
 +        self.OverrideHealthy = True
 +        self.OverrideBadSinceSec:Optional[float] = None
++        # True while a native (rtsp/ws) capture started during an outage of the override source may still be running.
++        self.NativeCaptureStarted = False
++        self.NativeEndWindowSec:Optional[float] = None
  
  
 +    # True while the override source should be used. Without a health URL the source is always used. A source that is down
@@ -58,7 +61,7 @@
      # !! Interface Function !!
      # This must return an array of WebcamSettingItems.
      # Index 0 is used as the default webcam.
-@@ -32,6 +75,8 @@
+@@ -32,6 +78,8 @@
          # We do support plugin local webcam items, which are webcams the user can setup from the website and are external webcams.
          # Note! This webcam name is shown on to the user in the UI, so it should be a good name that indicates this is a Bambu built in webcam.
          # Also, if the name changes, the default printer index might also change.
@@ -67,3 +70,35 @@
          return [WebcamSettingItem("Bambu Cam", None, self._GetStreamingUrl(), False, False, 0)]
  
  
+@@ -46,14 +94,29 @@
+         state = BambuClient.Get().GetState()
+         if state is None:
+             return False
++        # LOCAL-CAMERA OVERRIDE PATCH: a native capture started while the override source was down must not be kept alive for the
++        # rest of the print once the source is back (a second printer session and a transcoder). Letting it end here is safe: the
++        # next request goes to the override source, and a capture that is still wanted simply starts again.
++        if self.OverrideEnabled and self.NativeCaptureStarted and self._IsOverrideUsable():
++            # Every capture that asks in the next 30 s ends, so the native one is certain to be among them.
++            now = time.time()
++            if self.NativeEndWindowSec is None:
++                self.NativeEndWindowSec = now + 30.0
++            if now < self.NativeEndWindowSec:
++                return False
++            self.NativeCaptureStarted = False
++            self.NativeEndWindowSec = None
+         return state.IsPrinting(True)
+ 
+ 
+     # !! Interface Function !!
+     # Called when quick cam is about to attempt to start a stream.
+     def OnQuickCamStreamStart(self, url:str) -> None:
+-        # Nothing to do.
+-        pass
++        # LOCAL-CAMERA OVERRIDE PATCH: remember a native (rtsp/ws) capture; see ShouldQuickCamStreamKeepRunning.
++        if self.OverrideEnabled and url.lower().startswith(("rtsp://", "rtsps://", "ws://", "wss://")):
++            self.NativeCaptureStarted = True
++            self.NativeEndWindowSec = None
++            self.Logger.warning("BambuWebcamHelper: a native camera capture started while the camera override is configured.")
+ 
+ 
+     # !! Interface Function !!

@@ -105,5 +105,59 @@ class OverrideTests(unittest.TestCase):
         self.assertEqual(self.item(h).StreamUrl, "rtsps://printer/native")
 
 
+class FakeClient:
+    class _S:
+        def IsPrinting(self, _):
+            return True
+
+    @staticmethod
+    def Get():
+        class C:
+            def GetState(self):
+                return FakeClient._S()
+        return C()
+
+
+class KeepAliveTests(unittest.TestCase):
+    def helper(self, on=True, health=""):
+        for k in ENV:
+            os.environ.pop(k, None)
+        if on:
+            os.environ.update(OCTO_BAMBU_CAMERA_OVERRIDE="on", OCTO_BAMBU_CAMERA_SNAPSHOT_URL=SNAP, OCTO_BAMBU_CAMERA_STREAM_URL=STREAM)
+        if health:
+            os.environ["OCTO_BAMBU_CAMERA_HEALTH_URL"] = health
+        mod = load()
+        mod.BambuClient = FakeClient
+        return mod.BambuWebcamHelper(logging.getLogger("t"), None)
+
+    def test_keep_alive_unchanged_without_a_native_capture(self):
+        self.assertTrue(self.helper(on=False).ShouldQuickCamStreamKeepRunning())
+        self.assertTrue(self.helper().ShouldQuickCamStreamKeepRunning())
+
+    def test_only_native_urls_mark_a_native_capture(self):
+        h = self.helper()
+        h.OnQuickCamStreamStart(STREAM)
+        self.assertFalse(h.NativeCaptureStarted)
+        h.OnQuickCamStreamStart("rtsps://printer/native")
+        self.assertTrue(h.NativeCaptureStarted)
+
+    def test_native_capture_ends_once_the_source_is_back_then_keep_alive_resumes(self):
+        h = self.helper()          # no health URL: the source counts as usable
+        h.OnQuickCamStreamStart("rtsps://printer/native")
+        self.assertFalse(h.ShouldQuickCamStreamKeepRunning(), "the native capture must be allowed to end")
+        self.assertFalse(h.ShouldQuickCamStreamKeepRunning(), "every capture asking in the window ends, not just the first")
+        h.NativeEndWindowSec = time.time() - 1
+        self.assertTrue(h.ShouldQuickCamStreamKeepRunning(), "after the window the normal keep-alive resumes")
+        self.assertFalse(h.NativeCaptureStarted)
+
+    def test_native_capture_is_kept_while_the_source_is_still_down(self):
+        h = self.helper(health="http://127.0.0.1:1/h")
+        self.assertTrue(h._IsOverrideUsable())        # inside the 20 s grace
+        h.OnQuickCamStreamStart("rtsps://printer/native")
+        h.OverrideBadSinceSec = time.time() - 25
+        h.OverrideCheckedSec = time.time()
+        self.assertTrue(h.ShouldQuickCamStreamKeepRunning(), "during an outage the native capture is the fallback")
+
+
 if __name__ == "__main__":
     unittest.main()
