@@ -461,13 +461,13 @@ def test_behind_main_is_behind_with_its_commits_and_prs():
     r = lab(main=main("behind", github_main=B, behind=BEHIND), head=B)
     assert (r["state"], r["severity"]) == ("behind", "info")
     assert r["detail"]["main"]["behind"] == BEHIND and r["detail"]["head"] == B
-    assert r["headline"] == "aaaaaaa is live; 3 commits behind GitHub main bbbbbbb (#12, #13)"
+    assert r["headline"] == "aaaaaaa is running; 3 commits behind GitHub main bbbbbbb (#12, #13)"
 
 
 def test_behind_main_without_head_is_still_behind():
     r = lab(main=main("behind", github_main=B, behind={"commits": 1, "prs": [], "prs_more": 0}))
     assert r["state"] == "behind" and r["detail"]["head"] == B
-    assert r["headline"] == "aaaaaaa is live; 1 commit behind GitHub main bbbbbbb"
+    assert r["headline"] == "aaaaaaa is running; 1 commit behind GitHub main bbbbbbb"
 
 
 def test_more_prs_than_listed_say_so():

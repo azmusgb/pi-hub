@@ -101,7 +101,7 @@ test("a checkout at GitHub main is a quiet live row", () => {
 });
 
 test("behind GitHub main is Behind, saying by how much in the record's words", () => {
-  const headline = "aaaaaaa is live; 3 commits behind GitHub main bbbbbbb (#12, #13)";
+  const headline = "aaaaaaa is running; 3 commits behind GitHub main bbbbbbb (#12, #13)";
   const [r] = versionRows([labRec("behind", { state: "behind", github_main: B, live: A, fetched_at: 900,
     behind: { commits: 3, prs: [12, 13], prs_more: 0 } }, headline)]);
   assert.deepEqual([r.chip, r.tone, r.note], ["Behind", "", headline]);
