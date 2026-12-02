@@ -410,6 +410,28 @@ def _main_for(report, running, detail):
     return main, why
 
 
+def _apply_main(target, detail, chosen, head, after):
+    """Stores the main `_main_for` chose (`chosen`: the main and why the one sent wasn't taken, logged here) and the
+    upstream from it, for a report that leaves `after` running (detail's commit is still the one before). Returns the
+    record's head: the report's, the kept check's when that check stands, or a behind main's GitHub main when the
+    report names none."""
+    main, dropped = chosen
+    if dropped:
+        print(f"releases: {target}: the report's main was dropped: {dropped}", file=sys.stderr)
+    if detail.get("commit") and not _same(detail["commit"], after):
+        detail["upstream_behind"] = None  # how far behind was about the commit that ran then
+    if main is not None and main is detail.get("main"):
+        head = detail.get("head")  # the kept check stands, with the head that came with it
+    if main and main["state"] == "behind" and not head:
+        head = main["github_main"]
+    if main:
+        detail["main"] = main
+    else:
+        detail.pop("main", None)
+    _upstream(detail, main)  # an unknown, untimed or older check leaves the last good one in place
+    return head
+
+
 def put(target, report, now):
     """Applies one validated report; returns the record. The same report twice, or one older than the last, is a no-op
     (the same deploy re-reported with a new main is not the same report)."""
@@ -423,11 +445,7 @@ def put(target, report, now):
                      ((report["at"], report["commit"], report["result"]) == (last["at"], last["commit"], last["result"])
                       and main == detail.get("main"))):
             return prev
-        if dropped:
-            print(f"releases: {target}: the report's main was dropped: {dropped}", file=sys.stderr)
         running = detail.get("commit")
-        if running and not _same(running, after):
-            detail["upstream_behind"] = None  # how far behind was about the commit that ran then
         if report["result"] == "deployed":
             if running and not _same(running, report["commit"]):
                 detail["previous"] = running
@@ -448,16 +466,7 @@ def put(target, report, now):
             # dirty: deployed from a working tree with uncommitted changes (netmon), so the commit is only its base
             detail["version"], detail["dirty"] = report.get("version"), report.get("dirty", False)
             detail["newer"] = report.get("newer") or []
-        head = report.get("head")
-        if main is not None and main is detail.get("main"):
-            head = detail.get("head")  # the kept check stands, with the head that came with it
-        if main and main["state"] == "behind" and not head:
-            head = main["github_main"]
-        if main:
-            detail["main"] = main
-        else:
-            detail.pop("main", None)
-        _upstream(detail, main)  # an unknown, untimed or older check leaves the last good one in place
+        head = _apply_main(target, detail, (main, dropped), report.get("head"), after)
         detail["reported_at"] = now
         detail.update(target=target, label=TARGETS[target], commit=running, mechanism=report["mechanism"], head=head,
                       last={k: report[k] for k in ("commit", "result", "at", "message", "tests") if k in report})
