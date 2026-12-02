@@ -93,6 +93,33 @@ def test_network_alerts_trigger_rules(fresh_db):
     assert kinds()[-1] == "wan_loss"
 
 
+def test_unreachable_prometheus_is_unknown_not_all_clear(fresh_db, monkeypatch):
+    """A failed alerts read is unknown: it must not clear an ongoing WAN loss, or the same loss pages again when
+    Prometheus answers."""
+    events.ready()
+    answer = {"data": {"alerts": [{"state": "firing", "labels": {"alertname": "PacketLossDetected"}}]}}
+
+    def prometheus(up):
+        def get(url, timeout=None):
+            if not up:
+                raise OSError("connection refused")
+            return answer
+        monkeypatch.setattr(sources, "_get_json", get)
+        sources._cache.pop("net_alerts", None)
+        return sources.active_network_alerts()
+
+    w = events.Watcher()
+    for _ in range(3):
+        w.check_network(prometheus(up=True))
+    assert kinds().count("wan_loss") == 1
+    assert prometheus(up=False) is None
+    for _ in range(3):
+        w.check_network(prometheus(up=False))
+    for _ in range(3):
+        w.check_network(prometheus(up=True))
+    assert kinds().count("wan_loss") == 1
+
+
 def test_rule_validation():
     with pytest.raises(ValueError):
         events.add_rule("someone_rings", "notify")
