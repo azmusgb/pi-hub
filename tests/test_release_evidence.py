@@ -489,6 +489,8 @@ def test_a_fifo_fails_and_is_never_opened(env):
 def test_setuid_setgid_and_world_writable_tracked_files_fail(env, bits, label):
     d = staged(env)
     (d / "hub/app.py").chmod(bits)
+    if (d / "hub/app.py").stat().st_mode & 0o7777 != bits:
+        pytest.skip("this environment (the validation sandbox) does not let a file take setuid or setgid bits")
     ok, why = ev.verify_staged(env.bare, env.commit, str(d))
     assert not ok and f"hub/app.py ({label})" in why, why
 
