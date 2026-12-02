@@ -169,6 +169,51 @@ test("a mark's words that wrap above the ruler don't move the mark: the page scr
   } finally { k.env.uninstall(); }
 });
 
+// Review of 222a229: a mouse leaving the ruler held the ruler, so what the pointer went to slid out from under it (the
+// Today heading or a Needs summary above, +25 to +45 px; All systems below in two columns, +25 px). It holds what the
+// pointer entered (relatedTarget, else what is under it), by the keyboard's rules. And at a phone page's end, giving the
+// words their height back made the page shorter, so the browser clamped the scroll and moved the control Shift+Tab was
+// going to (busy_long 390: 85 to 130 px): the page keeps its window's height through the shrink.
+test("leaving the ruler holds what the pointer or focus went to, at the page's end too", () => {
+  const held = (k, y) => { k.detail.style.minHeight = "75px"; k.page.style.minHeight = ""; k.win.scrollY = y; };
+  let k = heldHome(() => 2000);
+  try {
+    const { win, page, above, below, mouse, top } = k;
+    held(k, 300);
+    let was = top(above);
+    mouse("pointerleave", { relatedTarget: above });
+    assert.equal(top(above), was, "up to the heading: it stays under the pointer");
+    assert.equal(k.detail.style.minHeight, "", "and the words have their own height");
+    held(k, 300);
+    was = top(below);
+    mouse("pointerleave", { relatedTarget: below });
+    assert.equal(top(below), was, "down to the next section: it stays under the pointer");
+    held(k, 300);
+    globalThis.document.elementFromPoint = (x, y) => (x === 12 && y === 34 ? above : null);
+    was = top(above);
+    mouse("pointerleave", { clientX: 12, clientY: 34 });
+    assert.equal(top(above), was, "no relatedTarget: what is under the pointer");
+    assert.equal(win.scrollY, 300);
+    assert.equal(page.style.minHeight, "1200px");
+  } finally { k.done(); }
+
+  k = heldHome((words) => 1500 + words);  // a phone's page, ending under the words' extra line
+  try {
+    const { win, page, above, plot, long, top } = k;
+    held(k, 675);
+    assert.equal(win.scrollY, 675, "scrolled to the page's end");
+    long.focus();
+    const was = top(above);
+    long.blur();
+    above.focus();
+    plot.dispatchEvent({ type: "focusout", relatedTarget: above });
+    assert.equal(top(above), was, "Shift+Tab's control didn't move: the scroll wasn't clamped");
+    assert.equal(win.scrollY, 675);
+    assert.equal(page.style.minHeight, "1575px", "the page kept its window's height through the shrink");
+    assert.equal(k.detail.style.minHeight, "");
+  } finally { k.done(); }
+});
+
 test("the print's dashed part and a running print's halo are drawn from the kinds; a held or stale print is neutral", () => {
   const k = drawn(withMarks([RUN, { start: START + H, end: START + 2 * H, kind: "other", title: "Tile: reading out of date" },
     { start: START + 3 * H, end: START + 4 * H, kind: "bad", title: "X: Failed" }], [{ at: START + 9 * H, kind: "deployed", title: "Updated" }]));
@@ -284,6 +329,43 @@ test("the hint under Today is hidden while Today is down, and returns when Today
   } finally { k.done(); }
 });
 
+// Home with Today laid out as a page would be, for the hold tests below: three lines for the long name's words, two for
+// the rest (the stylesheet keeps two); the ruler and a control under the words, the Needs heading above them. `tall(words)`
+// is the page's own height (by default it fits the 900 px window, whose shell keeps it 900 tall). The browser's scroll
+// stays within the page.
+function heldHome(tall = () => 900) {
+  const env = install();
+  const on = { window: {}, document: {} };
+  const listen = (where) => (type, fn) => { (on[where][type] ||= []).push(fn); };
+  const unlisten = (where) => (type, fn) => { on[where][type] = (on[where][type] || []).filter((f) => f !== fn); };
+  const fire = (where, ev) => { for (const fn of on[where][ev.type] || []) fn(ev); };
+  const win = globalThis.window, page = globalThis.document.documentElement;
+  let y = 0;
+  Object.defineProperty(win, "scrollY", { configurable: true, get: () => (y = Math.max(0, Math.min(y, page.scrollHeight - page.clientHeight))), set: (v) => { y = v; } });
+  Object.assign(win, { innerWidth: 1024, scrollBy(x, by) { win.scrollY = win.scrollY + by; }, addEventListener: listen("window"), removeEventListener: unlisten("window") });
+  Object.assign(globalThis.document, { addEventListener: listen("document"), removeEventListener: unlisten("document"), elementFromPoint: () => null });
+  const state = {};
+  mountDashboard(state, env.root());
+  const LONG = { ...RUN, title: "RIFT10_PAIR70_CLEAN_X2D_WITH_HBS_plate_3.gcode.3mf: Printing, 98%" };
+  const SHORT = { start: START + 2 * H, end: START + 3 * H, kind: "ok", title: "Clip: Finished" };
+  renderDashboard(state, { today: withMarks([SHORT, LONG]), records: [], needs: NEEDS }, () => {});
+  const { detail, plot, needsHeading: above } = state.hd;
+  const words = () => Math.max(text(detail).length > 60 ? 75 : 50, parseFloat(detail.style.minHeight) || 0);
+  Object.defineProperty(page, "scrollHeight", { configurable: true, get: () => Math.max(tall(words()), parseFloat(page.style.minHeight) || 0) });
+  page.clientHeight = 900;
+  detail.getBoundingClientRect = () => ({ top: 150 - win.scrollY, height: words() });
+  plot.getBoundingClientRect = () => ({ top: 150 + words() - win.scrollY });
+  above.getBoundingClientRect = () => ({ top: 50 - win.scrollY });
+  const below = globalThis.document.createElement("button");
+  below.getBoundingClientRect = () => ({ top: 450 + words() - win.scrollY });
+  state.hd.rest.append(below);
+  const [short, long] = plot.querySelectorAll(".hd-ruler__hit");
+  for (const hit of [short, long]) hit.getBoundingClientRect = () => ({ top: plot.getBoundingClientRect().top + 10 });
+  return { env, state, hd: state.hd, on, fire, win, page, detail, plot, above, below, short, long,
+    mouse: (type, over = {}) => plot.dispatchEvent({ type, pointerType: "mouse", relatedTarget: null, ...over }),
+    top: (el) => el.getBoundingClientRect().top, done: () => { delete win.scrollY; env.uninstall(); } };
+}
+
 // A41 D3, UI review finding 1: a mark's words that take fewer lines than the last pulled the ruler up under the pointer,
 // and at the page's top nothing can scroll to make up for it; a page too short to scroll couldn't make up for words that
 // took more. The words keep the tallest room seen, and a page that can't scroll far enough is given the room at its end.
@@ -293,37 +375,9 @@ test("the hint under Today is hidden while Today is down, and returns when Today
 // what that moved the reader's mark (the control focus went to, what was pressed, else the ruler); where the page can't
 // scroll that far the words keep their room until the window's width changes. The page's room is trimmed to its window.
 test("the mark's words never take less room in the ruler, and leaving gives it back without moving the reader's mark", () => {
-  const env = install();
-  const on = { window: {}, document: {} };
-  const listen = (where) => (type, fn) => { (on[where][type] ||= []).push(fn); };
-  const unlisten = (where) => (type, fn) => { on[where][type] = (on[where][type] || []).filter((f) => f !== fn); };
-  const fire = (where, ev) => { for (const fn of on[where][ev.type] || []) fn(ev); };
-  const win = globalThis.window;
-  Object.assign(win, { scrollY: 0, innerWidth: 1024, scrollBy(x, y) { win.scrollY = Math.max(0, win.scrollY + y); }, addEventListener: listen("window"), removeEventListener: unlisten("window") });
-  Object.assign(globalThis.document, { addEventListener: listen("document"), removeEventListener: unlisten("document") });
-  const state = {};
-  mountDashboard(state, env.root());
-  const k = { env, state, hd: state.hd };
+  const k = heldHome();
+  const { on, fire, win, page, detail, plot, above, below, short, long, mouse, top } = k;
   try {
-    const LONG = { ...RUN, title: "RIFT10_PAIR70_CLEAN_X2D_WITH_HBS_plate_3.gcode.3mf: Printing, 98%" };
-    const SHORT = { start: START + 2 * H, end: START + 3 * H, kind: "ok", title: "Clip: Finished" };
-    renderDashboard(k.state, { today: withMarks([SHORT, LONG]), records: [], needs: NEEDS }, () => {});
-    const { detail, plot, needsHeading: above } = k.hd, page = globalThis.document.documentElement;
-    // A page as laid out: three lines for the long name, two for the rest (the stylesheet keeps two); the ruler and what
-    // follows it sit under the words, the Needs heading above them. The page fits the window: no scroll room of its own.
-    const words = () => Math.max(text(detail).length > 60 ? 75 : 50, parseFloat(detail.style.minHeight) || 0);
-    detail.getBoundingClientRect = () => ({ top: 150 - win.scrollY, height: words() });
-    plot.getBoundingClientRect = () => ({ top: 150 + words() - win.scrollY });
-    above.getBoundingClientRect = () => ({ top: 50 - win.scrollY });
-    const below = globalThis.document.createElement("button");
-    below.getBoundingClientRect = () => ({ top: 450 + words() - win.scrollY });
-    k.hd.rest.append(below);
-    Object.assign(page, { scrollHeight: 900, clientHeight: 900 });
-    const [short, long] = plot.querySelectorAll(".hd-ruler__hit");
-    for (const hit of [short, long]) hit.getBoundingClientRect = () => ({ top: plot.getBoundingClientRect().top + 10 });
-    const mouse = (type) => plot.dispatchEvent({ type, pointerType: "mouse" });
-    const top = (el) => el.getBoundingClientRect().top;
-
     // Pointing: the long name's third line pushes the ruler down, and the page (given the room) scrolls back by it.
     mouse("pointerenter");
     short.dispatchEvent({ type: "mouseenter" });
@@ -396,6 +450,7 @@ test("the mark's words never take less room in the ruler, and leaving gives it b
     fire("document", { type: "pointerdown", target: below });
     assert.equal(detail.style.minHeight, "");
     assert.equal(top(below), pressed, "the pressed control didn't move under the finger");
+    assert.equal(page.style.minHeight, `${win.scrollY + 900}px`, "and the page's room trimmed to its window");
 
     // Turning the window: everything measured in px was for the old width.
     detail.style.minHeight = "75px";
@@ -413,7 +468,7 @@ test("the mark's words never take less room in the ruler, and leaving gives it b
     assert.equal(detail.style.minHeight, "");
     assert.equal(page.style.minHeight, "", "the next page doesn't keep Home's room");
     assert.deepEqual([on.window.resize, on.document.pointerdown].map((l) => l?.length || 0), [0, 0], "nor Home's listeners");
-  } finally { env.uninstall(); }
+  } finally { k.done(); }
 });
 
 test("an ask lights the print it is about, and gives the mark back when left", () => {
