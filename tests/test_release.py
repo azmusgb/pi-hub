@@ -124,9 +124,9 @@ def release(release_template, tmp_path):
     script = re.sub(r'/[a-z]+/(?:local/)?', lambda m: str(root) + m[0]
                     if m[0] in ['/srv/', '/opt/', '/var/', '/usr/local/', '/etc/'] else m[0], script)
     script = script.replace('/tmp/pi-hub-gate.json', str(tmp_path / 'gate.json'))
-    # The release times its tests with bash's $SECONDS; each reset starts from PY_START / JS_START instead of 0,
+    # The release times its tests with bash's $SECONDS (the JavaScript run first, then the Python one); each reset starts from JS_START / PY_START instead of 0,
     # so a test can say how long the tests "took" (plus the second or so they really take).
-    script = script.replace('SECONDS=0', 'SECONDS=${PY_START:-0}', 1).replace('SECONDS=0', 'SECONDS=${JS_START:-0}', 1)
+    script = script.replace('SECONDS=0', 'SECONDS=${JS_START:-0}', 1).replace('SECONDS=0', 'SECONDS=${PY_START:-0}', 1)
     runner = tmp_path / 'release'
     runner.write_text(script)
     tools = base / 'bin'
@@ -539,3 +539,44 @@ def test_parallel_tests_over_budget_still_say_so(release):
     assert result.returncode == 0, result.stdout + result.stderr
     said = r'Tests passed in 60[01] s on 3 workers \(JS 4[12] s\), tests over budget \(600 s\)'
     assert re.search(f'pi-hub: {said}\n', result.stdout), result.stdout
+
+
+# Profiling (1 Dec 2026): a live release prints where its time went, so the push output names the critical path. It is
+# a stdout line only: the record's message is matched exactly above and the hub's report schema is unchanged.
+def test_a_live_release_prints_its_phase_timings(release):
+    root, _, run = release
+    result = run(py=412, js=41)
+    assert result.returncode == 0, result.stdout + result.stderr
+    m = re.search(r'pi-hub: timing: unpack (\d+)s, python tests (\d+)s, js tests (\d+)s, install and switch (\d+)s, '
+                  r'restart (\d+)s, checks (\d+)s, total (\d+)s\n', result.stdout)
+    assert m, result.stdout
+    assert int(m[2]) in (412, 413) and int(m[3]) in (41, 42), m[0]
+    assert all(int(x) >= 0 for x in m.groups())
+
+
+def test_a_failed_release_prints_no_timing_line(release):
+    root, _, run = release
+    result = run('js', py=10, js=1)
+    assert result.returncode != 0
+    assert 'timing:' not in result.stdout
+
+
+# Fail fast: the JavaScript tests (about 100 s on the Pi) are independent of the Python ones (350-450 s), so they run
+# first and a JavaScript failure never pays for the Python run.
+def test_a_javascript_failure_stops_before_the_python_tests_start(release):
+    root, _, run = release
+    result = run('js', py=10, js=1)
+    assert result.returncode != 0
+    calls = (root.parent / 'calls').read_text().splitlines()
+    assert not [c for c in calls if c.startswith('timeout 900 ')], calls
+    assert 'JavaScript tests failed' in result.stdout and 'tests failed; the running version' not in result.stdout
+
+
+def test_the_javascript_tests_run_before_the_python_tests_on_a_good_release(release):
+    root, _, run = release
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = (root.parent / 'calls').read_text().splitlines()
+    js = next(i for i, c in enumerate(calls) if c.startswith('timeout 240 '))
+    py = next(i for i, c in enumerate(calls) if c.startswith('timeout 900 '))
+    assert js < py, calls
