@@ -286,10 +286,22 @@ test("the hint under Today is hidden while Today is down, and returns when Today
 
 // A41 D3, UI review finding 1: a mark's words that take fewer lines than the last pulled the ruler up under the pointer,
 // and at the page's top nothing can scroll to make up for it; a page too short to scroll couldn't make up for words that
-// took more. While the pointer or focus is in the ruler the words keep the tallest room seen, and a page that can't scroll
-// far enough is given the room at its end; both go when the pointer and focus have left.
-test("while the pointer or focus is in the ruler, the mark's words never take less room, and the page gets the room to hold it", () => {
-  const k = home();
+// took more. The words keep the tallest room seen, and a page that can't scroll far enough is given the room at its end.
+// Review of 4948792: letting the words shrink, or taking the room away, when the pointer or focus left moved what the
+// reader went to (Shift+Tab out of a mark: 25-45 px); and room in px outlived a rotation (an iPad: 367 px under the foot).
+// So leaving the ruler only trims the room to what keeps the page where it is; the words' room and the page's room go
+// whole when the window's width changes or Home is left.
+test("the mark's words never take less room, the page gets the room to hold the mark, and leaving moves nothing", () => {
+  const env = install();
+  const on = { window: {}, document: {} };
+  const listen = (where) => (type, fn) => { (on[where][type] ||= []).push(fn); };
+  const unlisten = (where) => (type, fn) => { on[where][type] = (on[where][type] || []).filter((f) => f !== fn); };
+  const fire = (where, ev) => { for (const fn of on[where][ev.type] || []) fn(ev); };
+  Object.assign(globalThis.window, { scrollY: 0, innerWidth: 1024, scrollBy() {}, addEventListener: listen("window"), removeEventListener: unlisten("window") });
+  Object.assign(globalThis.document, { addEventListener: listen("document"), removeEventListener: unlisten("document") });
+  const state = {};
+  mountDashboard(state, env.root());
+  const k = { env, state, hd: state.hd };
   try {
     const LONG = { ...RUN, title: "RIFT10_PAIR70_CLEAN_X2D_WITH_HBS_plate_3.gcode.3mf: Printing, 98%" };
     const SHORT = { start: START + 2 * H, end: START + 3 * H, kind: "ok", title: "Clip: Finished" };
@@ -297,42 +309,52 @@ test("while the pointer or focus is in the ruler, the mark's words never take le
     const { detail, plot } = k.hd, page = globalThis.document.documentElement;
     // Three lines for the long name, two for the rest (the stylesheet keeps two); the page fits the window, no scroll room.
     detail.getBoundingClientRect = () => ({ top: 0, height: text(detail).length > 60 ? 75 : 50 });
-    Object.assign(globalThis.document.documentElement, { scrollHeight: 900, clientHeight: 900 });
-    Object.assign(globalThis.window, { scrollY: 0, scrollBy() {} });
+    Object.assign(page, { scrollHeight: 900, clientHeight: 900 });
     const [short, long] = plot.querySelectorAll(".hd-ruler__hit");
     const mouse = (type) => plot.dispatchEvent({ type, pointerType: "mouse" });
     mouse("pointerenter");
     short.dispatchEvent({ type: "mouseenter" });
     long.dispatchEvent({ type: "mouseenter" });
     assert.equal(page.style.minHeight, "925px", "the page can scroll back by what the third line pushed the ruler");
+    globalThis.window.scrollY = 25;  // drawRuler scrolled it back
     short.dispatchEvent({ type: "mouseenter" });
     assert.equal(detail.style.minHeight, "75px", "two lines' words keep the three lines' room");
     mouse("pointerleave");
-    assert.equal(detail.style.minHeight, "", "pointer gone, nothing focused in the ruler: let go");
-    assert.equal(page.style.minHeight, "");
-
-    long.dispatchEvent({ type: "mouseenter" });
+    assert.equal(detail.style.minHeight, "75px", "leaving shrinks nothing on screen");
+    assert.equal(page.style.minHeight, "925px", "the room the window shows stays, so the page doesn't drop back");
+    globalThis.window.scrollY = 0;  // the reader scrolled up
     long.focus();
     long.dispatchEvent({ type: "focus" });
-    short.dispatchEvent({ type: "mouseenter" });
-    mouse("pointerleave");
-    assert.equal(detail.style.minHeight, "75px", "the pointer left, focus is still on a mark: held");
     plot.dispatchEvent({ type: "focusout", relatedTarget: short });
-    assert.equal(detail.style.minHeight, "75px", "focus moved to another mark: held");
+    assert.equal(page.style.minHeight, "925px", "focus moved to another mark: held");
     plot.dispatchEvent({ type: "focusout", relatedTarget: globalThis.document.body });
-    assert.equal(detail.style.minHeight, "", "focus left the ruler: let go");
-
-    // A tap: the finger lifts at once (pointerleave), and a phone's browser may not focus the button. Held until a mouse
-    // or focus leaves, so the words of the next tap don't pull the ruler under the finger.
-    long.dispatchEvent({ type: "mouseenter" });
-    plot.dispatchEvent({ type: "pointerenter", pointerType: "touch" });
-    short.dispatchEvent({ type: "click" });
-    plot.dispatchEvent({ type: "pointerleave", pointerType: "touch" });
+    assert.equal(page.style.minHeight, "900px", "focus left the ruler: the room below the window goes, the window's stays");
     assert.equal(detail.style.minHeight, "75px");
+
+    // A tap that doesn't focus (iOS): the finger lifts at once; a press anywhere outside the ruler then trims the room.
+    long.dispatchEvent({ type: "mouseenter" });
+    globalThis.window.scrollY = 0;
+    page.style.minHeight = "1300px";
+    fire("document", { type: "pointerdown", target: short });
+    assert.equal(page.style.minHeight, "1300px", "a press inside the ruler is not leaving it");
+    fire("document", { type: "pointerdown", target: k.hd.needsHeading });
+    assert.equal(page.style.minHeight, "900px");
+
+    // Turning the window: everything measured in px was for the old width.
+    fire("window", { type: "resize" });
+    assert.equal(detail.style.minHeight, "75px", "a height-only resize (a phone's toolbar) is not a turn");
+    globalThis.window.innerWidth = 1366;
+    fire("window", { type: "resize" });
+    assert.equal(detail.style.minHeight, "", "turned: the words' room goes");
+    assert.equal(page.style.minHeight, "", "and the page's");
+
+    long.dispatchEvent({ type: "mouseenter" });
+    page.style.minHeight = "925px";
     leaveDashboard(k.state);
     assert.equal(detail.style.minHeight, "");
     assert.equal(page.style.minHeight, "", "the next page doesn't keep Home's room");
-  } finally { k.done(); }
+    assert.deepEqual([on.window.resize, on.document.pointerdown].map((l) => l?.length || 0), [0, 0], "nor Home's listeners");
+  } finally { env.uninstall(); }
 });
 
 test("an ask lights the print it is about, and gives the mark back when left", () => {
