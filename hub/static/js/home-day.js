@@ -3,6 +3,7 @@
 // draw is absent, and one that couldn't be read is said in words, never drawn as a quiet day. Nothing is placed at a time
 // the record doesn't give. The model is pure (tested); drawRuler puts it in the page.
 import { clockTime, h } from "./core.js";
+import { holdPlace } from "./hold-place.js";
 import { sourceDown } from "./sections.js";
 
 const t = (ts) => clockTime(ts);
@@ -64,19 +65,6 @@ export function nextEvent(calendar, nowMs = Date.now()) {
   return e ? (e.all_day ? e.title : `${clockTime(e.start)} ${e.title}`) : "";
 }
 
-// The mark's words are written above the ruler, and a long one wraps there: run `change` and scroll by what it moved
-// `el`, so a mark focus has just brought clear of the tab bar (or the one under the pointer) stays where it was. The
-// browser's own anchoring is held off for that layout, or the move is made twice.
-function keepPlace(el, change) {
-  const root = document.documentElement, before = el.getBoundingClientRect().top;
-  root.style.overflowAnchor = "none";
-  try {
-    change();
-    const moved = el.getBoundingClientRect().top - before;
-    if (moved) window.scrollBy({ top: moved, behavior: "instant" });
-  } finally { root.style.overflowAnchor = ""; }
-}
-
 // Draws the ruler into `host`. `onMark(lane, mark)` is called when a mark is pointed at, focused or tapped (`lane` is the
 // day's own lane, `mark` its own mark). Returns the marks by lane id and index, so an ask can light one, and Now's node.
 export function drawRuler(host, model, day, onMark) {
@@ -90,7 +78,9 @@ export function drawRuler(host, model, day, onMark) {
         const mid = m.from + m.solid / 2, wide = `max(${m.solid}%, var(--ui-target))`;
         const hit = h("button", { type: "button", class: "hd-ruler__hit", style: { left: `calc(${mid}% - ${wide} / 2)`, width: wide },
           "aria-label": `${lane.label}: ${m.src.title}, ${markWhen(m.src, day)}` });
-        const say = () => keepPlace(hit, () => onMark?.(own, own.marks[m.index]));
+        // Its words go in the row above the ruler, kept two lines tall; a longer name wraps past that, and the mark (just
+        // brought clear of the tab bar by focus, or under the pointer) stays where it is on screen.
+        const say = () => { const top = hit.getBoundingClientRect().top; holdPlace(() => onMark?.(own, own.marks[m.index]), () => hit.getBoundingClientRect().top - top); };
         for (const ev of ["mouseenter", "focus", "click"]) hit.addEventListener(ev, say);
         const el = h("span", { class: "hd-ruler__mark" },
           m.solid > 0 || m.ghost ? h("span", { class: `hd-ruler__bar hd-k-${m.kind}`, style: { left: `${m.from}%`, width: `${m.solid}%` } })

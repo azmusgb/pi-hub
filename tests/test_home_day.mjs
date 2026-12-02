@@ -154,13 +154,13 @@ test("a mark's words that wrap above the ruler don't move the mark: the page scr
   const k = drawn(withMarks([RUN]), () => { top += grow; });
   const root = globalThis.document.documentElement;
   const scrolled = [];
-  globalThis.window.scrollBy = (o) => scrolled.push({ ...o, anchor: root.style.overflowAnchor });
+  globalThis.window.scrollBy = (x, y) => scrolled.push({ x, y, anchor: root.style.overflowAnchor });
   try {
     const hit = k.host.querySelector(".hd-ruler__hit");
     hit.getBoundingClientRect = () => ({ top });
     for (const ev of ["focus", "mouseenter", "click"]) hit.dispatchEvent({ type: ev });
-    assert.deepEqual(scrolled, [1, 2, 3].map(() => ({ top: 48, behavior: "instant", anchor: "none" })),
-      "back by what the words pushed it, at once, with the browser's own anchoring held off so the move isn't made twice");
+    assert.deepEqual(scrolled, [1, 2, 3].map(() => ({ x: 0, y: 48, anchor: "none" })),
+      "back by what the words pushed it, with the browser's own anchoring held off so the move isn't made twice");
     assert.equal(root.style.overflowAnchor, "", "anchoring is the browser's again after");
     scrolled.length = 0;
     grow = 0;

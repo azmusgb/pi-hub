@@ -93,10 +93,12 @@
 
 .hd-summary:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: -2px; }
 
-/* Today: a ruler, a name and a track a lane, the hours to come hatched, Now across them. */
+/* Today: a ruler, a name and a track a lane, the hours to come hatched, Now across them. A mark's words have their own row
+   with two lines kept for them (A41 D3), so pointing at a mark doesn't move the ruler; a longer name still wraps, and
+   home-day.js keeps the mark in place then. */
 .hd-day { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-s-4); min-width: 0; }  /* one column that can shrink: a long file name in the detail must not widen the ruler */
 .hd-day__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--ui-s-1) var(--ui-s-4); }
-.hd-day__detail { min-height: 1lh; overflow-wrap: anywhere; color: var(--ui-muted); font-size: var(--ui-fs-3); }
+.hd-day__detail { flex-basis: 100%; min-height: 2lh; overflow-wrap: anywhere; color: var(--ui-muted); font-size: var(--ui-fs-3); }
 .hd-day__detail b { color: var(--ui-text); font-weight: 600; }
 .hd-day__note, .hd-day__down, .hd-day__next { color: var(--ui-muted); font-size: var(--ui-fs-3); }
 .hd-day__skeleton { height: calc(var(--ui-s-4) * 7); }
