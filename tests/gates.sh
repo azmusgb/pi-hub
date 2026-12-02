@@ -93,6 +93,9 @@ candidate_run() {  # work trust junit command
   work=$(cd "$work" && pwd -P) || return 97
   prof="(version 1)(allow default)"
   prof="$prof(deny file-write*)(allow file-write* (subpath \"$work\") (literal \"/dev/null\") (literal \"/dev/dtracehelper\") (literal \"/dev/tty\") (regex #\"^/dev/fd/\"))"
+  # mktemp with TMPDIR unset (the release runner's own tests do that) uses the per-user temp directory: only tmp.* names in it.
+  local utmp; utmp=$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null) && utmp=$(cd "$utmp" 2>/dev/null && pwd -P) \
+    && prof="$prof(allow file-write* (regex #\"^${utmp//./\\.}/tmp\\.\"))"
   prof="$prof(deny file-read* (subpath \"/Users\") (subpath \"/private/var/root\") (subpath \"$trust\") (subpath \"$HOME\"))(allow file-read* (subpath \"$work\")"
   local IFS=: meta=""
   for r in ${CANDIDATE_READ:-}; do
