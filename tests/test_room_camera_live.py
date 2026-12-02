@@ -36,8 +36,9 @@ def HELP_SHIM(mode, *extra):
     path = os.path.join(_tmp, f"shim-{mode}-{abs(hash(extra))}.py")
     if not os.path.exists(path):
         with open(path, "w") as f:
-            f.write("import subprocess, sys\n"
-                    f"sys.exit(subprocess.call([sys.executable, {HELP!r}, sys.argv[1], {mode!r}, *{list(extra)!r}]))\n")
+            # exec, not a child process: killing the shim must kill the helper, or it outlives the test run
+            f.write("import os, sys\n"
+                    f"os.execv(sys.executable, [sys.executable, {HELP!r}, sys.argv[1], {mode!r}, *{list(extra)!r}])\n")
     return path
 
 
