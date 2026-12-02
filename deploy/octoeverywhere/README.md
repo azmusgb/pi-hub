@@ -49,3 +49,22 @@ patch and the two checksums, then apply.
 > hold the transcoder while a consumer has asked for an image in the last N seconds. Without that, a user-defined
 > Alternative Webcam does not stop the transcoder, and Gadget still reads the built-in camera unless the default name has
 > been pushed to the connector.
+
+## Measured on the Pi 4 (X2D printing, 5 fps bridge, CPUQuota=150%, 1 Dec 2026)
+
+Baseline before: connector transcoder about 135-140% plus bridge about 85-90%, about 225% combined, 74-78 °C, two camera
+sessions. After the patch, 45 minutes (90 samples, 18:43-19:28):
+
+| | Result |
+|---|---|
+| Combined camera CPU | 84-86% (bridge ffmpeg ~83% + connector Python ~2%); native ffmpeg launches: 0 |
+| Printer camera sessions (port 322) | 1 in every sample |
+| Temperature | 62-71 °C, average 64 °C; the sticky `0x80000` flag only, no active throttling |
+| Bridge quota throttling | 2.0% of periods (544 of 26,904) |
+| Frame age | 25-251 ms, average 113 ms; HD generated at 5.04 fps; delivered to an MJPEG client 5.03 fps, largest gap 0.33 s |
+| Memory | bridge 151 -> 153 MB, connector 51 -> 52 MB |
+| Bridge pipeline restarts | none in the window |
+
+Bridge restart test (19:30): the connector's local reader retried for about 3 s and reconnected; no fallback to RTSP, no
+native ffmpeg. Gadget's upload counter paused for about 90 s around it, then resumed.
+Not measured: remote live view with a viewer connected, and whether Gadget's scores were unchanged.
