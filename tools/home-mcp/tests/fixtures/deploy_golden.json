@@ -2010,7 +2010,7 @@
      "read_only_hint": true,
      "title": null
     },
-    "description": "The Raspberry Pi's health: temperature, power, uptime, memory, each service's state, storage,\n        pending updates, the latest self-check with any failing checks, open outages, and backup ages.",
+    "description": "The Raspberry Pi's health: temperature, power, uptime, memory, each service's state, storage,\n        pending updates, the latest self-check with any failing checks, open outages, backup ages, and the hub's own\n        backups verdict (backups_verdict.state \"ok\", \"behind\" or \"unknown\"; judge backups by it, not by the raw\n        hours). backups and backups_verdict are null when unknown, never an empty list.",
     "input": {
      "properties": {},
      "title": "pi_healthArguments",
@@ -2031,7 +2031,7 @@
      "read_only_hint": true,
      "title": null
     },
-    "description": "How fresh each hub data source is (printer, network, Plex, Homebridge and others): state, last\n        reading, and whether it is older than its allowed age. only_problems keeps stale or failing sources.",
+    "description": "How fresh each hub data source is (printer, network, Plex, Homebridge and others): state, last\n        reading, and whether it is older than its allowed age (stale: true, false, or null when the age is unknown).\n        only_problems keeps stale, unknown-age or failing sources.",
     "input": {
      "properties": {
       "only_problems": {

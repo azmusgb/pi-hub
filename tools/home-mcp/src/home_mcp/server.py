@@ -81,7 +81,8 @@ def _result(source: str, errors: list[dict], **fields) -> dict[str, Any]:
 
 
 def _readings(f: dict, only_problems: bool) -> list[dict]:
-    """Each freshness reading with its age against the answer's own time, and whether that is past its allowed age."""
+    """Each freshness reading with its age against the answer's own time, and whether that is past its allowed age.
+    stale is None (unknown) when the age or the allowed age can't be read: never False, which would read as fresh."""
     as_of = f.get("as_of")
     readings = []
     for r in _list(f, "readings"):
@@ -89,11 +90,12 @@ def _readings(f: dict, only_problems: bool) -> list[dict]:
         if isinstance(as_of, (int, float)) and isinstance(r.get("checked_at"), (int, float)):
             age = round(as_of - r["checked_at"])
         max_age = r.get("max_age")
-        stale = age is not None and isinstance(max_age, (int, float)) and age > max_age
+        stale = age > max_age if age is not None and isinstance(max_age, (int, float)) else None
         readings.append({**_pick(r, ("key", "label", "state", "reading", "max_age")),
                          "age_seconds": age, "stale": stale})
     if only_problems:
-        readings = [r for r in readings if r["stale"] or r["state"] not in ("current", "not_configured")]
+        readings = [r for r in readings if r["state"] != "not_configured"
+                    and (r["stale"] is not False or r["state"] != "current")]
     return readings
 
 
@@ -180,10 +182,22 @@ def build_server(client_factory: Callable[[], httpx.AsyncClient] = hub.make_clie
     @mcp.tool(annotations=READ_ONLY, structured_output=True)
     async def pi_health() -> dict[str, Any]:
         """The Raspberry Pi's health: temperature, power, uptime, memory, each service's state, storage,
-        pending updates, the latest self-check with any failing checks, open outages, and backup ages."""
+        pending updates, the latest self-check with any failing checks, open outages, backup ages, and the hub's own
+        backups verdict (backups_verdict.state "ok", "behind" or "unknown"; judge backups by it, not by the raw
+        hours). backups and backups_verdict are null when unknown, never an empty list."""
         async with client_factory() as c:
-            data, errors = await hub.gather(c, "/api/pi", "/api/system/backups")
-        pi, backups = _shaped(data, errors, "/api/pi"), _shaped(data, errors, "/api/system/backups")
+            data, errors = await hub.gather(c, "/api/pi", "/api/system/backups", "/api/records")
+        pi, backups = _shaped(data, errors, "/api/pi"), _shaped(data, errors, "/api/system/backups", ("repos",))
+        # Known only when the hub answered, said it could read the ages, and listed them. Anything else is unknown
+        # (None), never an empty list that reads as no backups; a failed request already carries its own error.
+        backups_known = backups.get("available") is True and isinstance(backups.get("repos"), list)
+        if backups and not backups_known:
+            errors.append({"source": "pi-hub /api/system/backups", "error": "unavailable",
+                           "detail": "the hub could not read the backup ages"})
+        # The hub's backups record (hub/things/network.py backups): its state is the verdict; /api/freshness only says
+        # whether that record is current, never whether the backups are behind.
+        recs = _list(_shaped(data, errors, "/api/records", ("records",)), "records")
+        verdict = next((r for r in recs if isinstance(r, dict) and r.get("id") == "backups"), None)
         live = _obj(pi.get("live"))
         check = _obj(pi.get("selfcheck"))
         return _result(
@@ -198,13 +212,15 @@ def build_server(client_factory: Callable[[], httpx.AsyncClient] = hub.make_clie
             open_outages=[{"what": o.get("what"), "since": hub.iso(o.get("start"))}
                           for o in _list(pi, "outages") if o.get("end") is None and o.get("ongoing", True)],
             backups=[{"name": b.get("name"), "last": hub.iso(b.get("last")), "hours_ago": b.get("hours")}
-                     for b in _list(backups, "repos")],
+                     for b in _list(backups, "repos")] if backups_known else None,
+            backups_verdict=_pick(verdict, ("state", "headline", "stale")) if verdict else None,
         )
 
     @mcp.tool(annotations=READ_ONLY, structured_output=True)
     async def source_freshness(only_problems: bool = False) -> dict[str, Any]:
         """How fresh each hub data source is (printer, network, Plex, Homebridge and others): state, last
-        reading, and whether it is older than its allowed age. only_problems keeps stale or failing sources."""
+        reading, and whether it is older than its allowed age (stale: true, false, or null when the age is unknown).
+        only_problems keeps stale, unknown-age or failing sources."""
         async with client_factory() as c:
             data, errors = await hub.gather(c, "/api/freshness")
         f = _shaped(data, errors, "/api/freshness", ("readings",))

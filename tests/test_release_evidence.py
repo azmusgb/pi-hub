@@ -49,8 +49,7 @@ class Env:
     pass
 
 
-@pytest.fixture
-def env(tmp_path):
+def make_env(tmp_path):
     e = Env()
     e.tmp = tmp_path
     bare = tmp_path / "bare.git"
@@ -73,12 +72,24 @@ def env(tmp_path):
     e.work, e.bare = work, str(bare)
     e.policy = tmp_path / "policy.json"
     shutil.copy(ROOT / "deploy/validation/policy.json", e.policy)
+    e.policy.chmod(0o644)  # the trust check rejects group-writable files; the Pi's login umask is 0002
     e.key = tmp_path / "runner"
     kind, blob = keygen(e.key)
     e.signers = tmp_path / "allowed_signers"
     e.signers.write_text(f'mac-test namespaces="{ev.NAMESPACE}" {kind} {blob}\n')
+    e.signers.chmod(0o644)
     e.out = tmp_path / "out"
     return e
+
+
+@pytest.fixture(params=[0o022, 0o002], ids=["umask022", "umask002"])
+def env(tmp_path, request):
+    # The Pi's login umask is 0002 and the Mac's 0022: the trust check must hold under both, so the fixtures set their own modes.
+    old = os.umask(request.param)
+    try:
+        yield make_env(tmp_path)
+    finally:
+        os.umask(old)
 
 
 def build(e, edit=None, runner="mac-test", key=None, commit=None, clean=True, gates=None, deps=None, started=NOW - 200, finished=NOW - 100):
@@ -293,8 +304,12 @@ def test_the_cli_defaults_to_root_owned_trust_files(env, capsys):
                     "--sig", str(env.out / "evidence.json.sig"), "--signers", str(env.signers), "--policy", str(env.policy),
                     "--live-commit", env.live])
     out = json.loads(capsys.readouterr().out)
-    assert code == (0 if os.getuid() == 0 else 1)
-    assert os.getuid() == 0 or "trusted user" in out["reasons"][0]
+    # The release runs these tests as root on the Pi: root-owned trust files must pass the default check. Whether the rest of
+    # the evidence is accepted depends on the host's clock and packages (NOW and DEPS are fixtures), so only the trust reason counts.
+    if os.getuid() == 0:
+        assert not any("trusted user" in r for r in out["reasons"])
+    else:
+        assert code == 1 and "trusted user" in out["reasons"][0]
 
 
 def test_counts_come_from_the_logs_and_a_run_with_no_summary_counts_zero(tmp_path, capsys):
