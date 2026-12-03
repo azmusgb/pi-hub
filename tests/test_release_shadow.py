@@ -202,8 +202,8 @@ def _manifest_generation_fails(root, run):
     return run(py=10, js=1), "evidence: couldn't write the trust manifest"
 
 
-def _input_unreadable_after_verification(root, run):  # the verifier makes the signature unreadable; the second hashing cannot read it
-    _configure_evidence(root, 'import os\nos.chmod(sys.argv[sys.argv.index("--sig") + 1], 0)\nprint("{}")\n')
+def _input_vanishes_after_verification(root, run):  # the signature is gone when the second hashing looks (not chmod 0: the Pi's tests run as root, which reads it anyway)
+    _configure_evidence(root, 'import os\nos.unlink(sys.argv[sys.argv.index("--sig") + 1])\nprint("{}")\n')
     return run(py=10, js=1), "evidence: couldn't write the trust manifest"
 
 
@@ -236,7 +236,7 @@ def _shadow_log_cannot_be_written(root, run):  # the observation cannot be recor
 
 
 @pytest.mark.parametrize('scenario', [
-    _evidence_ref_missing, _evidence_blob_missing, _manifest_generation_fails, _input_unreadable_after_verification,
+    _evidence_ref_missing, _evidence_blob_missing, _manifest_generation_fails, _input_vanishes_after_verification,
     _trust_inputs_change_during_verification, _manifest_folder_blocked, _evidence_rejected, _evidence_accepted,
     _shadow_log_cannot_be_written])
 def test_no_shadow_evidence_failure_can_stop_a_release_that_passed_its_full_validation(release, scenario):
