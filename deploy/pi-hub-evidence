@@ -10,7 +10,7 @@
   make     --gitdir G --commit C --policy P --gates F --env E --runner ID --key K --out DIR
                                            write DIR/evidence.json and DIR/evidence.json.sig (ssh-keygen -Y sign)
   manifest FILE [FILE ...]                 print full SHA-256 hashes of bounded regular files (no symlinks)
-  qualify  --log L --manifests D           read-only: say which shadow observations would count toward enforcement (never enables it)
+  qualify  --log L --manifests D           read-only diagnostic: which shadow observations are internally complete (provisional, enables nothing)
   verify   --gitdir G --commit C --evidence E --sig S --signers A --policy P --live-commit L
                                            exit 0 and {"accepted": true} only when every check holds; exit 1 and the reasons otherwise
 
@@ -494,9 +494,9 @@ def manifest_problem(name, sha, directory, trust):
 
 
 def observation(line, directory, claimed):
-    """One shadow-log line judged on its own. qualifies is true only when every part is positively known."""
+    """One shadow-log line judged on its own. provisional_candidate is true only when every part is positively known."""
     out = {"raw_verdict": None, "manifest_complete": {"ok": False, "reason": "not checked"},
-           "observation_complete": {"ok": False, "reason": "not checked"}, "qualifies": False}
+           "observation_complete": {"ok": False, "reason": "not checked"}, "provisional_candidate": False}
     try:
         rec = json.loads(line)
     except ValueError:
@@ -523,34 +523,42 @@ def observation(line, directory, claimed):
         return out, None
     problem = manifest_problem(rec.get("manifest"), sha, directory, rec.get("trust"))
     name = rec.get("manifest")
-    if isinstance(name, str) and name:
+    named = MANIFEST_NAME.fullmatch(name) if isinstance(name, str) else None
+    if named and named.group(1) == sha:  # only a line the file is named for may claim it
         if name in claimed:  # one attempt, one manifest: a copied log line must not borrow another's proof
             problem = "manifest shared by another observation"
         claimed.add(name)
     out["manifest_complete"] = {"ok": problem is None, "reason": problem or "complete and agrees with the recorded trust"}
-    out["qualifies"] = out["raw_verdict"] == "accepted" and problem is None and why is None
+    out["provisional_candidate"] = out["raw_verdict"] == "accepted" and problem is None and why is None
     return out, sha
 
 
+QUALIFY_NOTE = ("provisional: log line and manifest file are self-consistent only; "
+                "manifest lines 1, 2, 5 and 6 are not bound to the verified evidence")
+
+
 def qualify(log, directory):
-    """Per-observation qualification plus a summary. Read-only; it does not change policy, enforcement or any release."""
+    """Per-observation completeness (provisional, diagnostic) plus a summary. Read-only; it does not change policy, enforcement or any release."""
     try:
         lines = read_nofollow(log, 64 * 1024 * 1024).decode("utf-8").splitlines()
     except (OSError, UnicodeError) as e:
-        return {"error": f"cannot read the log: {type(e).__name__}", "observations": [],
-                "summary": {"observations": 0, "qualifying_observations": 0, "distinct_commits": 0, "qualifying_commits": 0, "disagreeing_commits": 0}}
+        return {"error": f"cannot read the log: {type(e).__name__}", "note": QUALIFY_NOTE, "observations": [],
+                "summary": {"observations": 0, "provisional_observations": 0, "distinct_commits": 0, "provisional_commits": 0, "disagreeing_commits": 0, "unattributed_observations": 0}}
     rows, verdicts, claimed = [], {}, set()
     for n, line in enumerate(l for l in lines if l.strip()):
         row, sha = observation(line, directory, claimed)
         row["line"], row["sha"] = n + 1, sha
         rows.append(row)
         if sha:
-            verdicts.setdefault(sha, []).append(row["qualifies"])
-    return {"observations": rows, "summary": {
-        "observations": len(rows), "qualifying_observations": sum(r["qualifies"] for r in rows),
+            verdicts.setdefault(sha, []).append(row["provisional_candidate"])
+    return {"note": QUALIFY_NOTE, "observations": rows, "summary": {
+        "observations": len(rows),
+        # a candidate whose commit has a non-candidate attempt is not counted: the commit is the unit, not the line
+        "provisional_observations": sum(r["provisional_candidate"] for r in rows if r["sha"] and all(verdicts[r["sha"]])),
+        "unattributed_observations": sum(1 for r in rows if not r["sha"]),  # no valid sha: could hide a flip-flop
         "distinct_commits": len(verdicts),
         # a commit counts once however many attempts, and only if every recorded attempt qualifies
-        "qualifying_commits": sum(all(v) for v in verdicts.values()),
+        "provisional_commits": sum(all(v) for v in verdicts.values()),
         # both a qualifying and a non-qualifying attempt: a flip-flopping verdict is a discrepancy to investigate
         "disagreeing_commits": sum(any(v) and not all(v) for v in verdicts.values())}}
 
@@ -572,7 +580,7 @@ def main(argv=None):
     m.add_argument("--clean", action="store_true")
     mf = sub.add_parser("manifest", help="print the full SHA-256 of each file")
     mf.add_argument("files", nargs="*")
-    q = sub.add_parser("qualify", help="which shadow observations would count toward enforcement (read-only)")
+    q = sub.add_parser("qualify", help="diagnostic: which shadow observations are internally complete (read-only, provisional)")
     q.add_argument("--log", required=True); q.add_argument("--manifests", required=True)
     v = sub.add_parser("verify")
     for a in ("gitdir", "commit", "evidence", "sig", "signers", "policy", "live-commit"):
