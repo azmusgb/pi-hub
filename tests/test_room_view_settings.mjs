@@ -274,7 +274,6 @@ test('page: after Applied, the camera failing says why and that Reset puts it ba
     await tick(); await tick(); await tick();
     assert.equal(text(d.querySelector('.ws-set-note')), 'Applied.');
     room = down('capture_failed');
-    p.state.set.appliedAt = 0;  // a later read, not one from before the apply
     await p.ws.load(p.state);
     assert.match(text(d.querySelector('.ws-set-note')), /Reset to defaults puts every setting back/);
   } finally { p.done(); }
