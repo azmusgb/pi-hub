@@ -63,7 +63,7 @@ Written next to, never inside, the tree it describes: `refs/evidence/<commit>` h
 ## What the Pi still runs when evidence is accepted (Stage 1)
 
 The Pi-bound tests: `tests/test_caddy_lock.py`, `tests/test_caddy_streaming.py`, `tests/test_deploy_key.py`,
-`tests/test_movies_mirror.py`, `tests/test_pi_lock.py`, `tests/test_stage3.py`, `tests/test_release.py` (they need Caddy with
+`tests/test_movies_mirror.py`, `tests/test_pi_lock.py`, `tests/test_stage3.py`, `tests/test_release.py`, `tests/test_release_recovery.py`, `tests/test_release_shadow.py` (they need Caddy with
 the DuckDNS module, GNU rsync 3, or Linux behaviour; 14 of them skip off the Pi). Then the existing steps: install, atomic
 switch, restart, health, `pi-hub-selfcheck.py --gate` (including the camera-override check). Nothing is skipped without
 equivalent target evidence. The Mac and Windows run x86 or arm64 and Python 3.12; the Pi is aarch64 and Python 3.13, so a
@@ -173,3 +173,19 @@ Sandbox (`candidate_run`, macOS `sandbox-exec`): an allow-default profile with d
 - Tests for each of these are in `tests/test_release_isolation.py` (they run outside the sandbox; inside it they skip).
 
 What this does not do. A commit's tests can still forge their own logs, JUnit report, exit status and collection (a conftest can skip or mark anything). The evidence therefore proves that the commit's own test command exited 0 in a matching environment, and protects against environment mistakes, transit tampering and credential theft. It is not protection against a malicious candidate, who has the same trust level as a commit that the Pi runs today. The sandbox is a denylist over macOS defaults, not a VM: kernel or `sandbox-exec` bugs, readable system files, and the Keychain through `securityd` are outside it. `sandbox-exec` is deprecated by Apple and may change.
+
+## Where the release tests moved (policy v4, 3 Dec 2026)
+
+`tests/test_release.py` (887 lines) was split so no test file is oversized. Every test keeps its name and parametrization (67 ids before
+and after, identical once the file prefix is removed); the fake Pi they share is `tests/helpers_release.py`. The moved tests exercise the Pi's
+release script, so all three modules are Pi-bound, and policy v4 names the two new ones beside `tests/test_release.py`. Nothing else in the
+policy changed: `enforce` stays false, and the required commands, `min_passed` and `skip_ok_files` are as in v3. `suite_files`
+(`tests/test_*.py`) already required every module to run.
+
+| Old | New | Tests |
+|---|---|---|
+| `tests/test_release.py::test_a_second_release_while_one_runs_is_refused_and_changes_nothing`, `..._an_interrupted_release_leaves_the_running_one_and_no_litter`, `..._a_stale_test_folder_from_a_killed_release_is_swept_at_the_next_one`, `..._staged_files_that_changed_after_unpacking_stop_the_release`, `..._staged_files_are_reported_as_matching_on_a_good_release`, `..._without_the_verifier_the_staged_check_says_it_was_skipped`, `..._a_stop_while_the_new_app_starts_rolls_back_to_the_running_release`, `..._a_second_stop_during_recovery_does_not_cut_the_recovery_short` | `tests/test_release_recovery.py` | 8 |
+| the `shadow_evidence`, trust-manifest and attempt-manifest tests (`test_shadow_evidence_*`, `test_a_failed_release_never_reaches_the_evidence_step`, `test_the_shadow_log_records_the_trust_files_it_judged_with`, `test_the_release_keeps_full_hashes_of_the_trust_files_it_judged_with`, `test_a_manifest_that_cannot_be_written_...`, `test_changed_trust_inputs_are_not_attributed_to_the_verdict`, `test_failed_manifest_publication_removes_partial_file`, `test_retried_release_keeps_both_attempt_manifests`, `test_missing_signature_does_not_create_a_manifest_...`, `test_the_timing_line_is_also_kept_on_the_pi`) | `tests/test_release_shadow.py` | 13 |
+| everything else (deployment lifecycle, gate, reports, timing) | `tests/test_release.py` | 46 |
+
+The installed policy (v3 on the Pi and in the Mac trust directory) governs a candidate until v4 is installed through a full-validation release.

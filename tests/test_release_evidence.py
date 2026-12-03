@@ -30,7 +30,8 @@ DEPS = {"fastapi": "0.115.11", "starlette": "0.46.1", "uvicorn": "0.32.0", "pyda
         "recurring-ical-events": "3.3.3"}
 POLICY = json.loads((ROOT / "deploy/validation/policy.json").read_text())
 PY_FILES = ["tests/test_caddy_lock.py", "tests/test_caddy_streaming.py", "tests/test_deploy_key.py", "tests/test_movies_mirror.py",
-            "tests/test_pi_lock.py", "tests/test_stage3.py", "tests/test_release.py", "tests/test_release_isolation.py"]
+            "tests/test_pi_lock.py", "tests/test_stage3.py", "tests/test_release.py", "tests/test_release_recovery.py",
+            "tests/test_release_shadow.py", "tests/test_release_isolation.py"]
 GATES = {"pytest:tests": {"exit": 0, "seconds": 80, "counts": {"passed": 2390, "failed": 0, "skipped": 14},
                           "command": POLICY["required_commands"]["pytest:tests"], "files_run": PY_FILES},
          "node:tests/*.mjs": {"exit": 0, "seconds": 20, "counts": {"passed": 1017, "failed": 0, "skipped": 0},
@@ -60,7 +61,8 @@ def make_env(tmp_path):
     for k, v in (("user.email", "t@t"), ("user.name", "t")):
         sh("git", "config", k, v, cwd=work)
     for f in ("tests/test_caddy_lock.py", "tests/test_caddy_streaming.py", "tests/test_deploy_key.py", "tests/test_movies_mirror.py",
-              "tests/test_pi_lock.py", "tests/test_stage3.py", "tests/test_release.py", "tests/test_release_isolation.py", "tests/probe.mjs", "hub/app.py"):
+              "tests/test_pi_lock.py", "tests/test_stage3.py", "tests/test_release.py", "tests/test_release_recovery.py",
+              "tests/test_release_shadow.py", "tests/test_release_isolation.py", "tests/probe.mjs", "hub/app.py"):
         (work / f).parent.mkdir(parents=True, exist_ok=True)
         (work / f).write_text("x = 1\n")
     sh("git", "add", "-A", cwd=work)
