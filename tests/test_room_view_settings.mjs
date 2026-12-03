@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { text } from './helpers/fake_dom.mjs';
 import {
-  ready, down, camUp, camOff, mod, pressed, workshop, page, CONTROLS, SETTINGS, DEFAULTS, model, ready90, tick, change, ownerPage, panel, bar, adjusting, withStatus,
+  ready, down, camUp, camOff, mod, pressed, workshop, page, CONTROLS, SETTINGS, DEFAULTS, model, ready90, tick, until, change, ownerPage, panel, bar, adjusting, withStatus,
 } from './helpers/room_view.mjs';
 
 // ---- Camera settings (A18 P2) ----
@@ -235,8 +235,31 @@ test('page: a room read that began before an apply answered does not undo the ne
     await tick();
     hold = null;
     panel(p).querySelector('[data-key="cam-apply"]').click();
-    await tick(); await tick(); await tick();
+    await until(() => text(panel(p).querySelector('.ws-set-note')) === 'Applied.', 'the apply to answer');
     resolve(ready90);  // the old shape
+    await slowLoad;
+    assert.match(p.state.root.querySelector('figure.ws-cam--room').style.cssText, /--cam-w: 1920; --cam-h: 1080/);
+  } finally { p.done(); }
+});
+
+test('page: an apply that answers in the same millisecond a room read began still wins over that read', async (t) => {
+  let hold = null;
+  const p = await ownerPage({
+    '/api/camera/room': () => (hold ? hold.promise : ready90),
+    '/api/camera/room/settings': (url, opts) => (opts?.method === 'POST'
+      ? { ...model(), settings: JSON.parse(opts.body), state: { ...ready90, size: [1920, 1080] } } : model()),
+  });
+  try {
+    const now = Date.now();
+    t.mock.method(Date, 'now', () => now);  // the clock cannot tell the read from the answer: only the order can
+    let resolve;
+    hold = { promise: new Promise((r) => { resolve = r; }) };
+    const slowLoad = p.ws.load(p.state);
+    await tick();
+    hold = null;
+    panel(p).querySelector('[data-key="cam-apply"]').click();
+    await until(() => text(panel(p).querySelector('.ws-set-note')) === 'Applied.', 'the apply to answer');
+    resolve(ready90);
     await slowLoad;
     assert.match(p.state.root.querySelector('figure.ws-cam--room').style.cssText, /--cam-w: 1920; --cam-h: 1080/);
   } finally { p.done(); }

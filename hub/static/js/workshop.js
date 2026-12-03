@@ -426,6 +426,7 @@ function makeSettings(state) {
     confirmed: {},       // control → the value the camera last confirmed
     shown: null,         // the crop the picture shows (A23 P3): the confirmed one, once the stream has caught up
     liveOff: false,      // the hub said live adjust isn't running (409): nothing on the picture moves
+    applies: 0,          // applies the hub has answered; a read that began at another count is older than the answer
   };
   state.set = set;
   set.chipsEl = h("div", { class: "ui-chips ws-looks", role: "group", "aria-label": "Looks" });
@@ -812,7 +813,7 @@ async function sendSettings(state, kind) {
     set.version = (set.version || 0) + 1;  // redraw the fields with what the hub stored
     if (kind === "reset") set.activeLook = null;
     set.message = kind === "reset" ? SETTINGS_WORDS.reset : kind === "save" ? SETTINGS_WORDS.saved : SETTINGS_WORDS.applied;
-    set.appliedAt = Date.now();  // reads that started before this are older than what the hub just said
+    set.applies += 1;  // reads that began before this are older than what the hub just said (a count, not a clock: a read and an answer in one millisecond can't be told apart)
     if (data.state) state.room = data.state;
     drawCam(state);
     const img = state.camView.querySelector("img.room-img[data-refresh]");
@@ -2063,7 +2064,7 @@ export async function refreshRoomStill(state, img) {
     return;
   }
   state.roomBusy = true;
-  const started = Date.now();
+  const applies = state.set?.applies;
   try {
     const r = await fetch(`${img.dataset.refresh}?t=${Date.now()}`, { cache: "no-store", credentials: "same-origin" });
     // The page was left, or this still was replaced (by live or a redraw) while it loaded: nothing to show it in.
@@ -2072,7 +2073,7 @@ export async function refreshRoomStill(state, img) {
     if (!r.ok) {
       const why = await r.json().catch(() => ({}));
       // Gone, or asked before the last apply answered (a capture restarting then isn't the camera failing).
-      if (gone() || state.set?.appliedAt > started) return;
+      if (gone() || state.set?.applies !== applies) return;
       state.room = { ...(state.room || {}), state: "unavailable", reason: why.reason === "not_detected" ? "not_detected" : "capture_failed" };
       drawCam(state);
       return;
@@ -2113,7 +2114,7 @@ function say(reading) {
 }
 
 export async function load(state) {
-  const started = Date.now();
+  const applies = state.set.applies;
   // Only the workshop status is required; the camera and Bambuddy's projects get 6 s each, and the role falls back to
   // read-only.
   // The printer's alerts come from the records and Needs you, as Home reads them (6 s and 4 s).
@@ -2141,7 +2142,7 @@ export async function load(state) {
   }
   state.cam = cam;
   // A room read that began before the last apply answered is older than what that apply said; keep the newer.
-  if (!(room && state.set.appliedAt > started)) state.room = room;
+  if (!(room && state.set.applies !== applies)) state.room = room;
   if (room && !state.set.model) loadSettings(state);
   drawCam(state);
   redraw(state, "band", state.bandBox, JSON.stringify([shown, v.bandActions, v.lastPrint, busy, Math.floor(Date.now() / 60000)]), () => {
