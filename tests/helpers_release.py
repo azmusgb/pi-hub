@@ -224,4 +224,3 @@ def _configure_evidence(root, verifier_body, staged_rc=0, staged_say='3 staged f
     (root / 'etc/pi-hub/validation').mkdir(parents=True, exist_ok=True)
     (root / 'etc/pi-hub/validation/policy.json').write_text('{}')
     (root / 'etc/pi-hub/validation/allowed_signers').write_text('')
-
