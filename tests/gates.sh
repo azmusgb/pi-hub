@@ -112,7 +112,7 @@ candidate_run() {  # work trust junit command
   prof="$prof(deny network-bind)(allow network-bind (local ip \"localhost:*\") (local unix-socket (subpath \"$work\")))(allow network-inbound (local ip \"localhost:*\") (local unix-socket (subpath \"$work\")))"
   # The Pi's release runs the tests at its login umask 0002 and in en-GB: c322013 passed here at 0022 and failed there.
   # perl only gives the command a session of its own (macOS has no setsid command); $! is that session's id.
-  env -i PATH="${CANDIDATE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}" HOME="$work/home" TMPDIR="$work/tmp" LANG=en_GB.UTF-8 PI_HUB_JUNIT="$junit" \
+  env -i PATH="${CANDIDATE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}" HOME="$work/home" TMPDIR="$work/tmp" LANG=en_GB.UTF-8 PI_HUB_JUNIT="$junit" ${PI_HUB_TEST_BASH:+PI_HUB_TEST_BASH="$PI_HUB_TEST_BASH"} \
     perl -e 'use POSIX; setsid(); exec @ARGV' sandbox-exec -p "$prof" bash -c "umask 0002; $cmd" &
   pid=$!
   wait "$pid"; rc=$?
@@ -160,6 +160,13 @@ release_evidence() {
   [ -f "$key" ] || { echo "no signing key at $key: make one with ssh-keygen -t ed25519 -N '' and have the Pi trust its public half (never commit or share the private half)" >&2; return 2; }
   [ -f "$tool" ] && [ -f "$policy" ] && [ -f "$constraints" ] || { echo "the trust directory $trust lacks the signer, policy or constraints: run 'bash tests/gates.sh --release-setup' from reviewed main" >&2; return 2; }
   command -v node >/dev/null && command -v ssh-keygen >/dev/null || { echo "node and ssh-keygen are needed" >&2; return 2; }
+  # The release script runs under the Pi's bash 5 (`set -euo pipefail`, where a bare `local x` is unset); macOS's 3.2 would hide a defect there.
+  local b cand_bash=""
+  for b in ${PI_HUB_VALIDATION_BASH:-/opt/homebrew/bin/bash /usr/local/bin/bash "$(command -v bash)"}; do
+    [ -n "$b" ] && [ -x "$b" ] && [ "$("$b" -c 'echo "${BASH_VERSINFO[0]}"' 2>/dev/null)" -ge 5 ] 2>/dev/null && { cand_bash=$b; break; }
+  done
+  [ -n "$cand_bash" ] || { echo "bash 5 or newer is needed to run the release script's tests as the Pi does (brew install bash; set PI_HUB_VALIDATION_BASH if it is elsewhere)" >&2; return 2; }
+  export PI_HUB_TEST_BASH="$cand_bash"
 
   local work; work=$(mktemp -d "${TMPDIR:-/tmp}/pi-hub-release.XXXXXX") || return 2
   trap "rm -rf '$work'" EXIT

@@ -192,3 +192,6 @@ policy changed: `enforce` stays false, and the required commands, `min_passed` a
 | everything else (deployment lifecycle, gate, reports, timing) | `tests/test_release.py` | 46 |
 
 The installed policy (v3 on the Pi and in the Mac trust directory) governs a candidate until v4 is installed through a full-validation release.
+
+### The shell the release tests run under (added with the binding change)
+`deploy/pi-hub-release` is `set -euo pipefail` and runs on the Pi's bash 5. There a bare `local x` is unset, so expanding it on a path that never assigned it aborts the release; macOS's bash 3.2 treats it as empty, and a defect of exactly that kind (the shadow step's `folder`) passed every test written on the Mac. So the release tests (`tests/helpers_release.py`, `release_bash()`) run the script under bash 5 or newer and refuse an older one (set `PI_HUB_TEST_BASH` for a bash off the usual paths); `tests/gates.sh --release` checks for one before it validates anything and passes it to the sandboxed tests (`PI_HUB_VALIDATION_BASH` names one). `test_no_shadow_evidence_failure_can_stop_a_release_that_passed_its_full_validation` runs nine shadow-step failure and outcome cases under it; the declaration check beside it is supplementary. Neither the shadow step nor this check changes the release outcome or enables enforcement.
