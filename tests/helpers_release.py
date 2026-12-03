@@ -2,7 +2,6 @@
 filesystem with fake Pi commands. Used by test_release.py (the lifecycle), test_release_recovery.py (stops, concurrent runs, staged
 files) and test_release_shadow.py (the evidence step and the trust manifest)."""
 import io
-import hashlib
 import json
 import os
 import re
@@ -11,7 +10,6 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import time
 
 import pytest
 
