@@ -3,6 +3,7 @@
 // draw is absent, and one that couldn't be read is said in words, never drawn as a quiet day. Nothing is placed at a time
 // the record doesn't give. The model is pure (tested); drawRuler puts it in the page.
 import { clockTime, h } from "./core.js";
+import { holdPlace } from "./hold-place.js";
 import { sourceDown } from "./sections.js";
 
 const t = (ts) => clockTime(ts);
@@ -75,9 +76,11 @@ export function drawRuler(host, model, day, onMark) {
     const track = h("div", { class: "hd-ruler__track", style: { gridRow: i + 1 } },
       ...lane.marks.map((m) => {
         const mid = m.from + m.solid / 2, wide = `max(${m.solid}%, var(--ui-target))`;
-        const say = () => onMark?.(own, own.marks[m.index]);
         const hit = h("button", { type: "button", class: "hd-ruler__hit", style: { left: `calc(${mid}% - ${wide} / 2)`, width: wide },
           "aria-label": `${lane.label}: ${m.src.title}, ${markWhen(m.src, day)}` });
+        // Its words go in the row above the ruler, kept two lines tall; a longer name wraps past that, and the mark (just
+        // brought clear of the tab bar by focus, or under the pointer) stays where it is on screen.
+        const say = () => { const top = hit.getBoundingClientRect().top; holdPlace(() => onMark?.(own, own.marks[m.index]), () => hit.getBoundingClientRect().top - top); };
         for (const ev of ["mouseenter", "focus", "click"]) hit.addEventListener(ev, say);
         const el = h("span", { class: "hd-ruler__mark" },
           m.solid > 0 || m.ghost ? h("span", { class: `hd-ruler__bar hd-k-${m.kind}`, style: { left: `${m.from}%`, width: `${m.solid}%` } })

@@ -8,6 +8,7 @@ import { composeHome, conditionTitle, homePrinterCard, homeReading, printerNote,
 import { decisionsState, drawDecisions } from "./home-decisions.js";
 import { RECORDS } from "./home-reading.js";
 import { dayRuler, downWords, drawRuler, markWhen, nextEvent, noDay, sweepOnce } from "./home-day.js";
+import { holdPlace } from "./hold-place.js";
 import { needMark, needTitle, needsOrder } from "./home-needs.js";
 import { coveredIds, drawRest, systemRows, unreported } from "./home-rest.js";
 import { mergeProblems, renderProblems } from "./control-room.js";
@@ -50,6 +51,7 @@ export function mountDashboard(state, parent) {
   document.getElementById("page-subtitle")?.parentNode?.append(hd.loading);
   hd.lit = null;
   hd.marks = {};
+  letRoomGo(hd);
 }
 
 export function leaveDashboard(state) {
@@ -57,6 +59,7 @@ export function leaveDashboard(state) {
   head?.removeAttribute("aria-live");  // another page's head doesn't announce
   head?.removeAttribute("aria-atomic");
   state.hd?.loading?.remove();
+  if (state.hd) { letGo(state.hd); state.hd.unwatch?.(); }  // the room a held mark gave the page is Home's, not the next page's
   state.hd = null;  // a read still in flight renders nothing
 }
 
@@ -98,13 +101,72 @@ function refocus(hd, spot) {
   all[Math.min(spot, all.length - 1)]?.focus?.({ preventScroll: true });
 }
 
+// A mark's words sit above the ruler, and the ruler is under the reader's pointer or focus (A41 D3). drawRuler scrolls the
+// page back by whatever the words moved the mark, which does nothing where the page can't scroll: words that take fewer
+// lines than the last, at the page's top, or more lines on a page that fits the window. So while the reader is in the
+// ruler the words keep the tallest room they have had (min-height, from the measured height), and a page too short to
+// scroll back by what they grew is made that much taller than the window (the shell's own minimum height would swallow
+// room added inside Home). Leaving the ruler (a mouse or focus going, or a press elsewhere: a tap that doesn't focus) gives
+// the words their own height back (A41 D1: no gap of empty lines) and scrolls by what that moved the reader's mark: the
+// control focus went to, what was pressed, what the mouse reached, else (out of the window, focus gone) the ruler. A mouse leaving into a box that holds the
+// ruler (Home's own, the body: the gap between sections, which a stepped move crosses) lets nothing go until it reaches
+// something else; that box starts above the words, and holding it, or the ruler, moved what the pointer was going to. The page keeps
+// its window's height through the shrink, so at its end the browser doesn't clamp the scroll and move that mark. Where the
+// page can't scroll up that far the words keep their room. After, the page's room is trimmed to its window. Both go whole when the window's width changes
+// (a turned tablet: px measured for the old width) or Home is left. A height-only resize is a phone's toolbar.
+function keepRoom(hd, change) {
+  const was = hd.detail.getBoundingClientRect().height;
+  hd.detail.style.minHeight = `${was}px`;
+  change();
+  const grew = hd.detail.getBoundingClientRect().height - was, page = document.documentElement;
+  if (grew > 0 && window.scrollY + grew > page.scrollHeight - page.clientHeight) page.style.minHeight = `${page.clientHeight + window.scrollY + grew}px`;
+}
+const letGo = (hd) => { hd.detail.style.minHeight = ""; document.documentElement.style.minHeight = ""; };
+const aside = (hd, el) => !!el?.getBoundingClientRect && el.isConnected && !hd.plot.contains(el) && !el.contains(hd.plot);  // beside the ruler, not around it
+function leaveRuler(hd, to) {
+  const held = hd.detail.style.minHeight, page = document.documentElement;
+  const mark = aside(hd, to) ? to : hd.plot;
+  if (held) {
+    page.style.minHeight = `${window.scrollY + page.clientHeight}px`;
+    const top = mark.getBoundingClientRect().top;
+    holdPlace(() => { hd.detail.style.minHeight = ""; }, () => {
+      const by = mark.getBoundingClientRect().top - top;
+      if (by < 0 && window.scrollY + by < 0) { hd.detail.style.minHeight = held; return 0; }  // can't scroll up that far
+      return by;
+    });
+  }
+  if (page.style.minHeight) page.style.minHeight = `${window.scrollY + page.clientHeight}px`;
+}
+function letRoomGo(hd) {
+  let mouseIn = false, width = window.innerWidth;
+  const reached = (e) => {
+    if (aside(hd, e.target)) { document.removeEventListener("pointerover", reached); leaveRuler(hd, e.target); }
+    else if (hd.plot.contains(e.target)) document.removeEventListener("pointerover", reached);  // back in the ruler
+  };
+  hd.plot.addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch") mouseIn = true; });
+  hd.plot.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "touch") return;
+    mouseIn = false;
+    if (hd.plot.contains(document.activeElement)) return;
+    const to = e.relatedTarget || document.elementFromPoint?.(e.clientX, e.clientY);
+    if (!to || aside(hd, to)) leaveRuler(hd, to);  // nothing: out of the window, the ruler is held
+    else document.addEventListener("pointerover", reached, { passive: true });  // in the gap: wait for what it reaches
+  });
+  hd.plot.addEventListener("focusout", (e) => { if (!mouseIn && !hd.plot.contains(e.relatedTarget)) leaveRuler(hd, e.relatedTarget); });
+  const pressed = (e) => { if (!hd.plot.contains(e.target)) leaveRuler(hd, e.target); };
+  const resized = () => { if (window.innerWidth !== width) { width = window.innerWidth; letGo(hd); } };
+  document.addEventListener("pointerdown", pressed, { passive: true });
+  window.addEventListener?.("resize", resized, { passive: true });
+  hd.unwatch = () => { for (const [t, fn] of [["pointerdown", pressed], ["pointerover", reached]]) document.removeEventListener(t, fn); window.removeEventListener?.("resize", resized); };
+}
+
 // Today (A40 D3). `today` null is /api/today not answering: its source's words in place of the ruler. A day that is read
 // but has nothing dated says so; a lane that couldn't be read is named, never drawn as a quiet one.
 function drawToday(hd, today, outside) {
   const model = dayRuler(today);
   hd.day = model ? today : null;
   hd.marks = {};
-  const say = (lane, m) => hd.detail.replaceChildren(h("b", {}, `${lane?.label ? `${lane.label}: ` : ""}${m.title}`), `, ${markWhen(m, hd.day)}`);
+  const say = (lane, m) => keepRoom(hd, () => hd.detail.replaceChildren(h("b", {}, `${lane?.label ? `${lane.label}: ` : ""}${m.title}`), `, ${markWhen(m, hd.day)}`));
   if (!model) {
     hd.plot.replaceChildren(h("p", { class: "hd-day__down" }, sourceDown("Pi Hub")));
     hd.note.hidden = true;

@@ -78,3 +78,29 @@ def disk_writes(monkeypatch, tmp_path, action, repo=REPO):
         _opened_for_writing.remove(opened)
     appeared = walk_files((str(work), str(scratch))) | (walk_files((repo,), skip) - repo_before)
     return {p for p in set(opened) | appeared if "__pycache__" not in p and not p.endswith(".pyc")}
+
+
+def repo_touches(events, repo=REPO, interpreter=None):
+    """What the recorded audit events show touching `repo`: (paths opened for writing inside it, commands that name it).
+    The interpreter that starts a child (argv[0] equal to `interpreter`, default sys.executable) is where Python is
+    installed, not something the child touches: a virtual environment inside the repo must not count as a violation, but
+    any other argument that names the repo, and any write inside it, does. events are (event, args) from sys.addaudithook:
+    ("open", (path, mode, flags)) and ("subprocess.Popen", (executable, args, cwd, env))."""
+    interpreter = os.path.abspath(interpreter or sys.executable)
+    real = os.path.abspath(repo) + os.sep
+    write_flags = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
+    writes, commands = [], []
+    for event, args in events:
+        if event == "open" and isinstance(args[0], (str, bytes)):
+            path = os.path.abspath(os.fsdecode(args[0]))
+            if ((args[2] or 0) & write_flags or any(c in (args[1] or "") for c in "wax+")) and path.startswith(real) \
+                    and "__pycache__" not in path:
+                writes.append(path)
+        elif event == "subprocess.Popen":
+            argv = [os.fsdecode(a) for a in args[1]]
+            if argv and os.path.abspath(argv[0]) == interpreter:
+                argv = argv[1:]
+            line = " ".join(argv)
+            if real in line:
+                commands.append(line)
+    return writes, commands

@@ -4,13 +4,14 @@
 //    parts (a class starting "ui-") are listed apart: they are the kit's rhythm, not Home's, and appliance-ui owns them.
 //  - MOTION (D2, D5): with motion allowed, every transition and animation duration on Home is --ui-dur-1, --ui-dur-2 or
 //    none; every animation runs once, except the skeleton; with reduced motion nothing lasts more than a millisecond.
-//  - SHIFT (D3, D5): cumulative layout shift is 0 after the page loads, at 390 and 1366.
+//  - SHIFT (D3, D5): cumulative layout shift is 0 after the page loads, at 390 and 1366 (the long Today mark among the
+//    states); and pointing at Today's marks one after another moves no mark under the pointer, at 320 to 1366 (POINT, below).
 //  - FINISH (D4): hairlines are 1 px and never doubled, one lamp size per kind, no focus ring is clipped (by an overflow
 //    ancestor or the page edge, including inside the open disclosures), Archivo is loaded before the first paint.
 // Usage (from the Mac): python3 preview.py --port 8941 &  then  node home-finish.mjs [base-url] [--shots]
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
-import { CASES, routeHome } from './home-fixtures.mjs';
+import { CASES, longMark, routeHome } from './home-fixtures.mjs';
 
 const args = process.argv.slice(2);
 const BASE = (args.find((a) => !a.startsWith('--')) || 'http://127.0.0.1:8799').replace(/\/$/, '');
@@ -18,7 +19,8 @@ const SHOTS = args.includes('--shots');
 const OUT = new URL('./out/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
-const STATES = (process.env.HOME_FINISH_STATES || 'printing,calm,stale_source,busy_long,decisions,down').split(',').filter((s) => s in CASES);  // fewer (HOME_FINISH_STATES=none: the refresh loops alone), to try a change quickly
+const FIXTURES = { ...CASES, long_mark: () => longMark() };  // the long Today mark: not one of CASES, which home-say walks
+const STATES = (process.env.HOME_FINISH_STATES || 'printing,calm,stale_source,busy_long,decisions,down,long_mark').split(',').filter((s) => s in FIXTURES);  // fewer (HOME_FINISH_STATES=none: the refresh loops alone), to try a change quickly
 const SIZES = [[390, 844], [820, 1180], [1366, 900]];
 const problems = [], kitOwned = new Set();
 
@@ -115,7 +117,7 @@ const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
 for (const [width, height] of SIZES) {
   for (const colorScheme of ['light', 'dark']) {
     for (const name of STATES) {
-      const c = CASES[name]();
+      const c = FIXTURES[name]();
       const where = `${name} ${width}x${height} ${colorScheme}`;
       const bad = (m) => problems.push(`${where}: ${m}`);
       for (const reduced of [false, true]) {
@@ -209,6 +211,193 @@ for (const [width, height] of SIZES) {
     }
   }
 }
+// POINT (D3, UI review findings 1 and 2): a mouse pointed at Today's marks one after another, with the page at its top and
+// with the mark in the middle of the window. Each mark's words go above the ruler and can take more or fewer lines than the
+// last; the mark under the pointer must not move (0 px), whether the page can scroll or not (1024x900: the long name's third
+// line on a page that fits the window), and the pointing adds no layout shift. Each mark is put in place a frame before the
+// pointer moves: a script's scroll and a hover in one frame is not a reader's, and Chrome counted the pair as a shift
+// (0.014-0.031 at 320 and 390 in the review's probe).
+let pointed = 0;
+const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+for (const [name, build] of [['long_mark', FIXTURES.long_mark], ['busy_long', CASES.busy_long]]) {
+  for (const [width, height] of [[320, 844], [390, 844], [820, 1180], [1024, 900], [1366, 900]]) {
+    for (const where of ['top', 'mid']) {
+      const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: 'light', serviceWorkers: 'block' });
+      const page = await ctx.newPage();
+      const bad = (m) => problems.push(`pointing at Today (${name} ${width}x${height}, ${where}): ${m}`);
+      await page.addInitScript(() => {
+        window.__shifts = [];
+        new PerformanceObserver((list) => { for (const e of list.getEntries()) if (!e.hadRecentInput) window.__shifts.push({ value: e.value, nodes: e.sources.map((s) => `${(s.node?.className || s.node?.nodeName || '').toString().slice(0, 30)} ${Math.round(s.previousRect.y)}>${Math.round(s.currentRect.y)}`) }); }).observe({ type: 'layout-shift', buffered: true });
+      });
+      await routeHome(page, build());
+      await page.goto(`${BASE}/`, { waitUntil: 'load' });
+      try { await page.waitForSelector('.hd[data-loaded] .hd-ruler__hit', { timeout: 20000 }); } catch { bad('no mark to point at'); await ctx.close(); continue; }
+      await page.waitForTimeout(1500);  // past the Now sweep
+      const count = await page.locator('.hd-ruler__hit').count();
+      let grownOnce = false;
+      for (let i = 0; i < count; i++) {
+        const at = await page.evaluate(([i, where]) => {
+          const hit = document.querySelectorAll('.hd-ruler__hit')[i];
+          if (where === 'top') scrollTo(0, 0); else scrollTo(0, scrollY + hit.getBoundingClientRect().top - innerHeight / 2);
+          const r = hit.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+          // Another mark's wider target may be over this one's middle: the mark measured is the one the pointer lands on.
+          return { x, y, shown: y > 0 && y < innerHeight, under: [...document.querySelectorAll('.hd-ruler__hit')].indexOf(document.elementFromPoint(x, y)) };
+        }, [i, where]);
+        if (!at.shown) continue;  // below the fold with the page at its top (a phone with two asks): no pointer reaches it there
+        if (at.under < 0) { bad(`mark ${i}'s middle is under something that is not a mark`); continue; }
+        await frames(page);
+        const before = await page.evaluate(([i]) => { window.__shifts = []; return { top: document.querySelectorAll('.hd-ruler__hit')[i].getBoundingClientRect().top, y: scrollY, words: document.querySelector('.hd-day__detail').offsetHeight }; }, [at.under]);
+        await page.mouse.move(at.x, at.y);
+        await frames(page);
+        const after = await page.evaluate(([i]) => ({ top: document.querySelectorAll('.hd-ruler__hit')[i].getBoundingClientRect().top, y: scrollY, words: document.querySelector('.hd-day__detail').offsetHeight,
+          said: document.querySelector('.hd-day__detail').textContent, shifts: window.__shifts }), [at.under]);
+        const moved = after.top - before.top, grew = after.words - before.words;
+        if (Math.abs(moved) > 0.5) bad(`mark ${i} moved ${moved.toFixed(1)} px under the pointer (words ${before.words}>${after.words} px, scrollY ${before.y}>${after.y}): ${JSON.stringify(after.said)}`);
+        if (grew < -0.5) bad(`mark ${i}'s words took ${-grew} px less room while the pointer was in the ruler`);
+        if (grew > 0.5) grownOnce = true;
+        pointed++;
+        if (after.shifts.length) bad(`mark ${i}: layout shift ${after.shifts.reduce((a, s) => a + s.value, 0).toFixed(4)} (${after.shifts.map((s) => s.nodes.join('+')).join('; ')})`);
+      }
+      if (name === 'long_mark' && !grownOnce && [320, 390, 1024].includes(width)) bad('the long name never took more room than the prompt, so this check did not test a third line');
+      await ctx.close();
+    }
+  }
+}
+
+// Leaving the ruler by keyboard (D3, review of 4948792): focus on the longest-worded mark, then the first mark, their words
+// written above the ruler (the page given room where it couldn't scroll back), then Shift+Tab. The control focus goes to must not move: letting the
+// words' room or the page's room go at that moment moved it 25-45 px. The control must be in view before, so the browser
+// has no reason of its own to scroll it.
+for (const [name, build, width, height] of [['long_mark', FIXTURES.long_mark, 1024, 900], ['busy_long', CASES.busy_long, 390, 844], ['busy_long', CASES.busy_long, 1024, 900]]) {
+  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: 'light', serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const bad = (m) => problems.push(`Shift+Tab out of Today (${name} ${width}x${height}): ${m}`);
+  await routeHome(page, build());
+  await page.goto(`${BASE}/`, { waitUntil: 'load' });
+  try { await page.waitForSelector('.hd[data-loaded] .hd-ruler__hit', { timeout: 20000 }); } catch { bad('no mark to focus'); await ctx.close(); continue; }
+  await page.waitForTimeout(1500);
+  // The longest words first (busy_long's print name), so the first mark's words are held to their room.
+  await page.evaluate(() => [...document.querySelectorAll('.hd-ruler__hit')].sort((a, b) => b.getAttribute('aria-label').length - a.getAttribute('aria-label').length)[0].focus());
+  await page.waitForTimeout(100);
+  await page.locator('.hd-ruler__hit').first().focus();
+  await frames(page);
+  const before = await page.evaluate(() => [...document.querySelectorAll('a[href], button, summary, textarea, [tabindex="0"]')].map((e) => e.getBoundingClientRect().top));
+  await page.keyboard.press('Shift+Tab');
+  await frames(page);
+  const after = await page.evaluate(() => {
+    const all = [...document.querySelectorAll('a[href], button, summary, textarea, [tabindex="0"]')], el = document.activeElement;
+    return { i: all.indexOf(el), top: el.getBoundingClientRect().top, mark: el.classList.contains('hd-ruler__hit'), what: `${el.tagName.toLowerCase()} ${(el.getAttribute('aria-label') || el.textContent).trim().slice(0, 30)}`, y: scrollY };
+  });
+  if (after.i < 0 || after.mark) { bad(`focus went to ${after.what}, not a control outside the ruler`); await ctx.close(); continue; }
+  const was = before[after.i];
+  if (was < 0 || was > height) bad(`${after.what} was out of view (top ${Math.round(was)}), so this did not test it`);
+  else if (Math.abs(after.top - was) > 0.5) bad(`${after.what} moved ${(after.top - was).toFixed(1)} px as focus reached it (scrollY ${after.y})`);
+  await ctx.close();
+}
+
+// Leaving after a long name (reviews of 1ad7a80 and 222a229, A41 D1 and D3): the longest-worded mark, then the shortest,
+// then out of the ruler: by keyboard (to the first mark, then Shift+Tab; on a phone also with the page at its end, where
+// a shorter page used to clamp the scroll), and by mouse, up to the Today heading and down to All systems, in one jump and
+// in 5 and 20 steps (a stepped move crosses the gap between sections, where the pointer is over Home's own box). The words go
+// back to their own lines (no gap of empty lines above the ruler) and what the reader went to (the control focus reached,
+// or what the pointer went to) moves 0 px. Only where the page can't scroll up by what they give back may the words keep
+// their room. What the reader goes to must be in view first, so the browser has no reason of its own to scroll.
+const LEAVE_TO = { 'mouse-up': '#hd-day-h', 'mouse-down': '.hd-rest__all > summary' };
+for (const width of [320, 390, 1024]) {
+  for (const how of ['keyboard', 'keyboard-end', ...['mouse-up', 'mouse-down'].flatMap((d) => [1, 5, 20].map((n) => `${d}:${n}`))]) {
+    if (how === 'keyboard-end' && width > 700) continue;  // the clamp is a phone's: a page that ends under the ruler
+    const height = width < 700 ? 844 : 900, mouse = how.startsWith('mouse'), [dir, steps] = how.split(':');
+    const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: 'light', serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    const bad = (m) => problems.push(`leaving Today after a long name (busy_long ${width}x${height}, ${how}): ${m}`);
+    await routeHome(page, CASES.busy_long());
+    await page.goto(`${BASE}/`, { waitUntil: 'load' });
+    try { await page.waitForSelector('.hd[data-loaded] .hd-ruler__hit', { timeout: 20000 }); } catch { bad('no mark'); await ctx.close(); continue; }
+    await page.waitForTimeout(1500);
+    const ends = await page.evaluate(() => {
+      const hits = [...document.querySelectorAll('.hd-ruler__hit')], len = (e) => e.getAttribute('aria-label').length;
+      const order = [...hits.keys()].sort((a, b) => len(hits[b]) - len(hits[a]));
+      return [order[0], order[order.length - 1]];
+    });
+    for (const i of ends) {
+      if (!mouse) await page.evaluate((i) => document.querySelectorAll('.hd-ruler__hit')[i].focus(), i);
+      else {
+        // The mark a third of the way down for leaving downward, two thirds for upward: what the pointer goes to is in view.
+        const at = await page.evaluate(([i, f]) => { const h = document.querySelectorAll('.hd-ruler__hit')[i]; scrollTo(0, scrollY + h.getBoundingClientRect().top - innerHeight * f); const r = h.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, [i, dir === 'mouse-up' ? 2 / 3 : 1 / 3]);
+        await frames(page);
+        await page.mouse.move(at.x, at.y);
+      }
+      await frames(page);
+    }
+    const lines = () => { const d = document.querySelector('.hd-day__detail'); return Math.round(d.getBoundingClientRect().height / parseFloat(getComputedStyle(d).lineHeight)); };
+    const heldLines = await page.evaluate(([src]) => eval(src)(), [lines.toString()]);
+    if (!mouse) { await page.locator('.hd-ruler__hit').first().focus(); await frames(page); }
+    if (how === 'keyboard-end') {
+      // The page's end; then up just enough that the control Shift+Tab reaches clears the head's scroll padding (else the
+      // browser scrolls it out from under the head itself), and still less than the words give back.
+      const room = await page.evaluate((q) => {
+        scrollTo(0, document.documentElement.scrollHeight);
+        const all = [...document.querySelectorAll(q)].filter((e) => e.checkVisibility() && e.tabIndex >= 0);  // not a link in a closed disclosure
+        const prev = all[all.indexOf(document.querySelector('.hd-ruler__hit')) - 1];
+        const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0, under = pad + 1 - prev.getBoundingClientRect().top;
+        if (under > 0) scrollBy(0, -under);
+        return Math.max(0, under);
+      }, 'a[href], button, summary, textarea, [tabindex="0"]');
+      await frames(page);
+      const giveBack = await page.evaluate(() => { const d = document.querySelector('.hd-day__detail'), h = d.getBoundingClientRect().height, m = d.style.minHeight; d.style.minHeight = ''; const own = d.getBoundingClientRect().height; d.style.minHeight = m; return h - own; });
+      if (room >= giveBack) bad(`the page had to come ${Math.round(room)} px up from its end, more than the words give back (${Math.round(giveBack)}): the end is not tested`);
+    }
+    const focusables = 'a[href], button, summary, textarea, [tabindex="0"]';
+    const tops = await page.evaluate((q) => [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect().top), focusables);
+    let target = null;
+    if (mouse) {
+      target = await page.evaluate((sel) => { const e = document.querySelector(sel); const r = e?.getBoundingClientRect(); return r && { x: r.left + Math.min(r.width / 2, 40), y: r.top + r.height / 2, top: r.top }; }, LEAVE_TO[dir]);
+      if (!target || target.y < 0 || target.y > height) { bad(`${LEAVE_TO[dir]} is not in view (${JSON.stringify(target)}), so leaving to it is not tested`); await ctx.close(); continue; }
+      await page.mouse.move(target.x, target.y, { steps: Number(steps) });
+    } else await page.keyboard.press('Shift+Tab');
+    await frames(page);
+    const after = await page.evaluate(([src, q, sel]) => {
+      const d = document.querySelector('.hd-day__detail'), held = d.style.minHeight;
+      d.style.minHeight = ''; const own = eval(src)(); d.style.minHeight = held;
+      const all = [...document.querySelectorAll(q)], el = sel ? document.querySelector(sel) : document.activeElement;
+      return { lines: eval(src)(), own, y: scrollY, i: all.indexOf(el), top: el.getBoundingClientRect().top, what: `${el.tagName.toLowerCase()} ${el.textContent.trim().slice(0, 24)}`, inRuler: !!el.closest('.hd-day__plot') };
+    }, [lines.toString(), focusables, LEAVE_TO[dir] || null]);
+    if (!mouse && (after.i < 0 || after.inRuler)) { bad(`Shift+Tab from the first mark left focus on ${after.what}${after.inRuler ? ' in the ruler' : ''}`); await ctx.close(); continue; }
+    const was = mouse ? target.top : tops[after.i];
+    const padTop = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0);
+    if (!mouse && (was < padTop || was > height)) bad(`${after.what} was out of view (top ${Math.round(was)}), so this did not test it`);
+    const moved = after.top - was;
+    if (heldLines <= after.own) bad(`the short mark's words took ${heldLines} lines while held, no more than their own ${after.own}: nothing was tested`);
+    if (Math.abs(moved) > 0.5) bad(`${after.what} moved ${moved.toFixed(1)} px (${Math.round(was)} to ${Math.round(after.top)}, scrollY ${after.y})`);
+    if (after.lines !== after.own && after.y >= (heldLines - after.own) * 30) bad(`the words kept ${after.lines} lines, not their own ${after.own}, on a page scrolled ${after.y} px`);
+    if (process.env.HOME_FINISH_SHOW_LEAVE) console.log(`leave ${width} ${how}: ${after.what} ${moved.toFixed(1)} px, words ${heldLines} -> ${after.lines} (own ${after.own}), scrollY ${after.y}`);
+    pointed++;
+    await ctx.close();
+  }
+}
+
+// A turned tablet (review of 4948792): a tap that doesn't focus (iOS) gives the page room for the long name's third line,
+// and turning the tablet must not leave that room, measured in px for the old width, under the foot (it left 367 px).
+{
+  const ctx = await browser.newContext({ viewport: { width: 1024, height: 1366 }, hasTouch: true, colorScheme: 'light', serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const bad = (m) => problems.push(`turned tablet (long_mark 1024x1366 to 1366x1024): ${m}`);
+  await routeHome(page, longMark());
+  await page.goto(`${BASE}/`, { waitUntil: 'load' });
+  try {
+    await page.waitForSelector('.hd[data-loaded] .hd-ruler__hit', { timeout: 20000 });
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => document.querySelector('.hd-ruler__hit').dispatchEvent(new MouseEvent('mouseenter')));
+    const held = await page.evaluate(() => document.documentElement.style.minHeight);
+    if (!held) bad('the tap gave the page no room, so the turn is not tested');
+    await page.setViewportSize({ width: 1366, height: 1024 });
+    await page.waitForTimeout(300);
+    const left = await page.evaluate(() => ({ min: document.documentElement.style.minHeight, room: document.documentElement.scrollHeight - document.documentElement.clientHeight, natural: (() => { const d = document.documentElement; const m = d.style.minHeight; d.style.minHeight = ''; const r = d.scrollHeight - d.clientHeight; d.style.minHeight = m; return r; })() }));
+    if (left.min || left.room > left.natural) bad(`the room stayed after the turn (min-height ${left.min}, ${left.room - left.natural} px more scroll than the page has)`);
+  } catch (e) { bad(`no mark to tap (${e.message})`); }
+  await ctx.close();
+}
+
 // A refresh never moves focus or scroll (D3), a failed one included: the page keeps the sentence's rows, and the banner that
 // says the refresh failed goes in above the page without moving what is on screen. The reader is looking at the control
 // they focused, so that is the mark (not a heading above it: text between the two, such as the day note or "Fine when last
@@ -322,4 +511,4 @@ for (const reduced of [false, true]) {
 await browser.close();
 if (kitOwned.size) console.log(`the kit's own parts off Home's scale (appliance-ui's, listed not failed): ${[...kitOwned].sort().join('; ')}`);
 if (problems.length) { console.error(problems.join('\n')); console.error(`\n${problems.length} problem(s)`); process.exit(1); }
-console.log(`home-finish: ${STATES.length} states x ${SIZES.length} sizes x 2 schemes, no problems`);
+console.log(`home-finish: ${STATES.length} states x ${SIZES.length} sizes x 2 schemes, no problems; pointing at Today: ${pointed} marks held`);
