@@ -795,6 +795,35 @@ def test_the_release_keeps_full_hashes_of_the_trust_files_it_judged_with(release
     assert not list(kept.parent.glob('*.new.*')), 'a half-written manifest was left'
 
 
+def test_the_shadow_line_binds_the_observation_to_the_evidence_and_trust_inputs(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n')
+    (root / 'etc/pi-hub/validation/policy.json').write_text('{"version": 7}')
+    assert run(py=10, js=1).returncode == 0
+    base = root / 'var/lib/pi-hub-releases'
+    entry = json.loads((base / 'evidence-shadow.jsonl').read_text().splitlines()[-1])
+    b, raw = entry['binding'], (base / 'manifests' / entry['manifest']).read_bytes()
+    lines = [l.split('  ')[0] for l in raw.decode().splitlines()]
+    assert entry['verdict'] == 'accepted' and entry['trust'] and entry['evidence_commit'] == SHA  # the existing fields stay
+    assert b == {'schema': 2, 'candidate_sha': SHA, 'candidate_tree': b['candidate_tree'], 'evidence_commit': SHA,
+                 'evidence_sha256': lines[4], 'evidence_sig_sha256': lines[5], 'verifier_sha256': lines[0], 'runner_sha256': lines[1],
+                 'policy_version': 7, 'policy_sha256': lines[2], 'signers_sha256': lines[3],
+                 'manifest_sha256': hashlib.sha256(raw).hexdigest(), 'attempt_id': entry['manifest'][:-len('.sha256')],
+                 'full_validation': 'passed'}
+    assert re.fullmatch(r'[0-9a-f]{40}', b['candidate_tree'])
+    assert b['policy_sha256'] == hashlib.sha256(b'{"version": 7}').hexdigest()
+
+
+def test_a_shadow_line_without_a_manifest_carries_no_binding(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n')
+    (root / 'var/lib/pi-hub-releases').mkdir(parents=True, exist_ok=True)
+    (root / 'var/lib/pi-hub-releases/manifests').write_text('in the way')
+    assert run(py=10, js=1).returncode == 0
+    entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
+    assert entry['manifest'] is None and 'binding' not in entry
+
+
 def test_a_manifest_that_cannot_be_written_is_said_and_never_stops_the_release(release):
     root, _, run = release
     _configure_evidence(root, 'print("{}")\n')

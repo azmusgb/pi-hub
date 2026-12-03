@@ -640,12 +640,7 @@ def test_manifest_refuses_special_files_and_ambiguous_paths(tmp_path):
 
 
 # --- shadow qualification (ENG-03): the raw verdict is not the same as "counts toward enforcement" ---
-SHA = "a" * 40
-EVC = "b" * 40
-
-
-def _manifest_text():
-    return "".join(f"{c * 64}  /f{i}\n" for i, c in enumerate("123456"))
+from shadow_fixture import EVC, SHA, manifest_text as _manifest_text, record as _rec  # noqa: E402,F401
 
 
 def _shadow(tmp_path, records, manifests=None):
@@ -657,14 +652,6 @@ def _shadow(tmp_path, records, manifests=None):
     log = tmp_path / "evidence-shadow.jsonl"
     log.write_text("".join((r if isinstance(r, str) else json.dumps(r)) + "\n" for r in records))
     return ev.qualify(str(log), str(mdir))
-
-
-def _rec(**kw):
-    trust = " ".join(l[:16] for l in _manifest_text().splitlines()[2:4])
-    r = {"sha": SHA, "verdict": "accepted", "detail": "", "trust": trust, "evidence_commit": EVC,
-         "manifest": f"{SHA}.AbCd1234.sha256", "ts": 1_800_000_000}
-    r.update(kw)
-    return r
 
 
 def _one(tmp_path, rec, manifests="default"):
