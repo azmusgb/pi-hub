@@ -1,6 +1,7 @@
 """The fake Pi the release tests share: the `release` fixture runs the real release script (deploy/pi-hub-release) in a temporary
 filesystem with fake Pi commands. Used by test_release.py (the lifecycle), test_release_recovery.py (stops, concurrent runs, staged
 files) and test_release_shadow.py (the evidence step and the trust manifest)."""
+import functools
 import io
 import json
 import os
@@ -15,6 +16,28 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA = 'a' * 40
+
+
+def _bash_major(path):
+    try:
+        out = subprocess.run([path, '-c', 'echo "${BASH_VERSINFO[0]}"'], capture_output=True, text=True, timeout=10)
+        return int(out.stdout.strip()) if out.returncode == 0 else 0
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return 0
+
+
+@functools.lru_cache(maxsize=None)
+def release_bash():
+    """The bash the release script runs under in these tests: the Pi's is 5.x, where a bare `local x` is unset under `set -u`
+    (macOS's /bin/bash 3.2 treats it as empty and hides that defect). PI_HUB_TEST_BASH names one; otherwise the usual places.
+    Refuses a bash older than 5 instead of running the release tests under different semantics."""
+    named = os.environ.get('PI_HUB_TEST_BASH')
+    found = [named] if named else [c for c in ('/opt/homebrew/bin/bash', '/usr/local/bin/bash', shutil.which('bash'), '/bin/bash') if c]
+    for path in found:
+        if _bash_major(path) >= 5:
+            return path
+    raise RuntimeError('the release tests need bash 5 or newer (the Pi runs 5.x; macOS ships 3.2): install one (brew install bash) '
+                       f'and set PI_HUB_TEST_BASH if it is not on the usual path; looked at {found}')
 
 
 PI_DIRS = ['srv', 'opt/pi-hub/releases/previous', 'var/lock',
@@ -61,6 +84,9 @@ import os, pathlib, shutil, sys
 name = pathlib.Path(sys.argv[0]).name
 args = sys.argv[1:]
 if name == 'git':
+    shadow = os.environ.get('SHADOW', '')
+    if shadow == 'no-ref' and any('refs/evidence' in a for a in args): sys.exit(1)  # no evidence was pushed for this commit
+    if shadow == 'no-blob' and 'cat-file' in args and '-e' in args: sys.exit(1)  # the ref exists but holds no evidence.json
     if 'rev-parse' in args: print('a' * 40)
     elif 'archive' in args:
         if os.environ.get('FAIL') == 'archive': sys.exit(128)
@@ -196,12 +222,12 @@ def release(release_template, tmp_path):
     runner.write_text(script)
     tools = base / 'bin'
 
-    def run(fail='', kind='gate', healthy='', msg='', py=0, js=0, xdist=False, pytest_takes=0):
+    def run(fail='', kind='gate', healthy='', msg='', py=0, js=0, xdist=False, pytest_takes=0, shadow=''):
         env = {**os.environ, 'PATH': str(tools) + ':' + os.environ['PATH'], 'HEALTHY': healthy, 'MSG': msg,
                'PY_START': str(py), 'JS_START': str(js), 'XDIST': '1' if xdist else '',
                'PYTEST_TAKES': str(pytest_takes or ''),
-               'ARCHIVE': str(archives[kind]), 'FAIL': fail, 'CALLS': str(tmp_path / 'calls')}
-        return subprocess.run(['bash', str(runner), SHA], env=env, capture_output=True, text=True)
+               'ARCHIVE': str(archives[kind]), 'FAIL': fail, 'SHADOW': shadow, 'CALLS': str(tmp_path / 'calls')}
+        return subprocess.run([release_bash(), str(runner), SHA], env=env, capture_output=True, text=True)
     return root, helper, run
 
 
@@ -213,11 +239,13 @@ def reports(root):
 
 # Shadow mode (docs/superpowers/specs/2026-12-01-release-validation-evidence.md): after the full validation passes the runner says
 # what the off-Pi evidence verdict would have been. It never changes the release.
-def _configure_evidence(root, verifier_body, staged_rc=0, staged_say='3 staged files match the commit (0 extra)'):
+def _configure_evidence(root, verifier_body, staged_rc=0, staged_say='3 staged files match the commit (0 extra)', manifest_rc=None):
     v = root / 'usr/local/lib/pi-hub/pi-hub-evidence'
     real = ROOT / 'deploy/pi-hub-evidence'  # the manifest subcommand is the real one: it only hashes files
+    manifest = (f'sys.exit({manifest_rc})' if manifest_rc is not None  # a manifest that cannot be made
+                else f'sys.exit(subprocess.call([sys.executable, {str(real)!r}] + sys.argv[1:]))')
     v.write_text('#!/usr/bin/env python3\nimport subprocess, sys\n'
-                 f'if sys.argv[1] == "manifest": sys.exit(subprocess.call([sys.executable, {str(real)!r}] + sys.argv[1:]))\n'
+                 f'if sys.argv[1] == "manifest": {manifest}\n'
                  f'if sys.argv[1] == "verify-staged":\n    print({staged_say!r}); sys.exit({staged_rc})\n' + verifier_body)
     v.chmod(0o755)
     (v.parent / 'pi-hub-release-incoming').write_text('#!/bin/bash\n')  # the installed runner, which the manifest lists

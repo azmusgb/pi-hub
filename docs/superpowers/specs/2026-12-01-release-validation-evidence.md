@@ -87,9 +87,53 @@ once however many attempts it has; a commit with both a candidate and a non-cand
 discrepancy to investigate. Lines with no valid `sha` are counted in `unattributed_observations`, so a corrupted `sha` cannot hide a
 flip-flop. The output carries a `note` saying so.
 
-Known limit: manifest lines 1, 2, 5 and 6 (verifier, runner, evidence.json, evidence.json.sig) are not bound to the verified evidence,
-because the log records no evidence hash. Only lines 3 and 4 (policy, signers) are cross-checked, through `trust`. Closing this needs
-`deploy/pi-hub-release` to record an evidence hash; it is a follow-up, not part of this change.
+### Binding (schema 2)
+
+Each new `evidence-shadow.jsonl` line keeps its existing fields and adds one nested `binding` object (`schema: 2`), written by the runner
+only when the trust manifest was captured identically before and after verification and saved: `candidate_sha`, `candidate_tree`,
+`evidence_commit`, `evidence_sha256`, `evidence_sig_sha256`, `verifier_sha256`, `runner_sha256`, `policy_version`, `policy_sha256`,
+`signers_sha256`, `manifest_sha256` (the manifest file as saved), `attempt_id` (the manifest name without `.sha256`: the full commit
+plus a unique suffix) and `full_validation`, which is the literal `passed` because `shadow_evidence` is reached only after the full Pi
+validation passed. A manifest that could not be saved leaves no binding, so the line stays visible and does not qualify.
+
+`qualify` adds, for a schema-2 line: the manifest is checked by position and content (line 1 hash equals `verifier_sha256`, basename
+`pi-hub-evidence`; line 2 the runner, `pi-hub-release` or its hook copy `pi-hub-release-incoming`; line 3 the policy, `policy.json`, and its
+first 16 hex equal the recorded trust; line 4 the signers, `allowed_signers`; line 5 `evidence.json`; line 6 `evidence.json.sig`);
+`manifest_sha256` equals the SHA-256 of the file on disk; `candidate_sha` equals the line's `sha` and `evidence_commit` the line's;
+`attempt_id` equals the manifest name stem; `full_validation` is exactly `passed`. Lines without a binding (the two real Pi records),
+older schemas, partial or inconsistent bindings stay in the output with a reason and never qualify.
+
+`qualify --gitdir G` (the Pi's bare repo) also re-derives the SHA-256 of `evidence.json` and `evidence.json.sig` from the
+`evidence_commit` object and the candidate's tree sha, and compares them with the binding; a mismatch or an object that cannot be read
+does not qualify. Without `--gitdir` the line is only provisional: it reports `independently_verified: false` and `readiness` counts those apart. Only `--gitdir` raises confidence, and nothing here enables enforcement.
+
+### Trust snapshot before enforcement
+
+`/etc/pi-hub/validation/policy.json`, `/etc/pi-hub/validation/allowed_signers` and `/usr/local/lib/pi-hub/pi-hub-evidence` are
+writable by root and are re-read at every release; a root change between two releases is invisible to the later one. The runner already
+keeps one manifest copy per attempt (full SHA-256 of all six inputs), and the binding now ties each log line to it. `qualify` adds the
+read-only check: every qualifying observation in the log it is given (cut the log to a requalification window to scope it) is grouped by
+its (verifier, policy, signers) tuple, and `readiness` reports `trust_inputs_changed` (the number of times the tuple differs from the
+previous qualifying observation, in time order) and lists each distinct tuple with its first and last time. Per the owner's rule, a
+material change to the verifier, trust policy or signer configuration requires an explicit requalification decision; `qualify` surfaces the
+change and never decides it. Nothing is stored beyond what the runner already writes, and there is no new service or store.
+
+### Adopted minimum readiness conditions (owner; minimum review conditions, not authorization to enable enforcement)
+
+Before an enforcement-readiness assessment is even prepared: 20 distinct qualifying release revisions; at least 14 calendar days of
+representative shadow observations; zero unresolved discrepancies between accepted off-Pi evidence and the full Pi validation; complete
+and trustworthy evidence bindings; representative eligible change types; a successful forced-full-validation fallback; verified rollback
+and interrupted-release recovery; independent security and release QA. Repeated attempts at the same revision do not count as extra
+releases; releases are not manufactured to reach the count; expected protected-path rejections are excluded from the qualifying counts and
+are not defects; a material change to the verifier, trust policy or signers requires an explicit requalification decision. When the
+criteria are met, an enforcement-readiness assessment is presented for separate owner approval.
+
+`qualify` prints a `readiness` object beside `summary`: the measurable facts (`distinct_provisional_revisions`, `span_days` between the first
+and last qualifying `ts`, `trust_inputs_changed`, `independently_verified_observations`, `provisional_observations`), the minimums, the
+distinct trust tuples, and `meets_minimums`, true only when revisions >= 20, span >= 14 days, no trust change, no disagreeing commit, and
+every qualifying observation independently verified. The unmeasured conditions (change-type coverage, fallback, rollback and recovery,
+discrepancy review, independent QA) need human evidence; `meets_minimums` is never a reason to enable anything and `qualify` emits no
+enforcement switch.
 
 ## Rollback
 
@@ -148,3 +192,6 @@ policy changed: `enforce` stays false, and the required commands, `min_passed` a
 | everything else (deployment lifecycle, gate, reports, timing) | `tests/test_release.py` | 46 |
 
 The installed policy (v3 on the Pi and in the Mac trust directory) governs a candidate until v4 is installed through a full-validation release.
+
+### The shell the release tests run under (added with the binding change)
+`deploy/pi-hub-release` is `set -euo pipefail` and runs on the Pi's bash 5. There a bare `local x` is unset, so expanding it on a path that never assigned it aborts the release; macOS's bash 3.2 treats it as empty, and a defect of exactly that kind (the shadow step's `folder`) passed every test written on the Mac. So the release tests (`tests/helpers_release.py`, `release_bash()`) run the script under bash 5 or newer and refuse an older one (set `PI_HUB_TEST_BASH` for a bash off the usual paths); `tests/gates.sh --release` checks for one before it validates anything and passes it to the sandboxed tests (`PI_HUB_VALIDATION_BASH` names one). `test_no_shadow_evidence_failure_can_stop_a_release_that_passed_its_full_validation` runs nine shadow-step failure and outcome cases under it; the declaration check beside it is supplementary. Neither the shadow step nor this check changes the release outcome or enables enforcement.

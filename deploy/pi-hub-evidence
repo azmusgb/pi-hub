@@ -10,7 +10,8 @@
   make     --gitdir G --commit C --policy P --gates F --env E --runner ID --key K --out DIR
                                            write DIR/evidence.json and DIR/evidence.json.sig (ssh-keygen -Y sign)
   manifest FILE [FILE ...]                 print full SHA-256 hashes of bounded regular files (no symlinks)
-  qualify  --log L --manifests D           read-only diagnostic: which shadow observations are internally complete (provisional, enables nothing)
+  qualify  --log L --manifests D [--gitdir G]
+                                           read-only diagnostic: which shadow observations are internally complete (provisional, enables nothing)
   verify   --gitdir G --commit C --evidence E --sig S --signers A --policy P --live-commit L
                                            exit 0 and {"accepted": true} only when every check holds; exit 1 and the reasons otherwise
 
@@ -472,39 +473,108 @@ MANIFEST_NAME = re.compile(r"([0-9a-f]{40})\.[A-Za-z0-9]+\.sha256")
 
 
 def manifest_problem(name, sha, directory, trust):
-    """None when the named trust manifest is complete and agrees with the recorded trust, else the reason it is not."""
+    """(reason, raw bytes): reason is None when the named trust manifest is complete and agrees with the recorded trust."""
     if not isinstance(name, str) or not name:
-        return "no manifest recorded"
+        return "no manifest recorded", None
     m = MANIFEST_NAME.fullmatch(name)
     if not m or m.group(1) != sha:
-        return "manifest is not named for this commit"
+        return "manifest is not named for this commit", None
     try:
-        text = read_nofollow(os.path.join(directory, name), 4096).decode("ascii")
+        raw = read_nofollow(os.path.join(directory, name), 4096)
+        text = raw.decode("ascii")
     except (OSError, UnicodeError):
-        return "manifest file is absent or unreadable"
+        return "manifest file is absent or unreadable", None
     lines = text.split("\n")
     if lines[-1] != "":
-        return "manifest is truncated (no final newline)"
+        return "manifest is truncated (no final newline)", raw
     lines = lines[:-1]
     if len(lines) != MANIFEST_LINES or not all(MANIFEST_LINE.fullmatch(l) for l in lines):
-        return f"manifest is not {MANIFEST_LINES} lines of full SHA-256 hashes"
+        return f"manifest is not {MANIFEST_LINES} lines of full SHA-256 hashes", raw
     if not isinstance(trust, str) or not trust or trust != " ".join(l[:16] for l in lines[2:4]):
-        return "recorded trust does not match the manifest"
+        return "recorded trust does not match the manifest", raw
+    return None, raw
+
+
+# Manifest line order and the basenames each role may have (the runner is installed as pi-hub-release; the git hook runs a copy
+# named pi-hub-release-incoming).
+ROLES = (("verifier", ("pi-hub-evidence",)), ("runner", ("pi-hub-release", "pi-hub-release-incoming")), ("policy", ("policy.json",)),
+         ("signers", ("allowed_signers",)), ("evidence", ("evidence.json",)), ("signature", ("evidence.json.sig",)))
+BINDING_KEYS = {"schema", "candidate_sha", "candidate_tree", "evidence_commit", "evidence_sha256", "evidence_sig_sha256", "verifier_sha256",
+                "runner_sha256", "policy_version", "policy_sha256", "signers_sha256", "manifest_sha256", "attempt_id", "full_validation"}
+HASH_KEYS = ("verifier_sha256", "runner_sha256", "policy_sha256", "signers_sha256", "evidence_sha256", "evidence_sig_sha256")  # manifest order
+SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def blob_sha256(gitdir, commit, name):
+    r = subprocess.run(["git", "--git-dir", gitdir, "cat-file", "blob", f"{commit}:{name}"], capture_output=True, timeout=60)
+    if r.returncode != 0:
+        raise Reject(f"{name} is not in the evidence commit")
+    return hashlib.sha256(r.stdout).hexdigest()
+
+
+def independent_problem(b, gitdir):
+    """Re-derive what the binding claims from the Pi's own git objects; None when they agree."""
+    try:
+        for key, name in (("evidence_sha256", "evidence.json"), ("evidence_sig_sha256", "evidence.json.sig")):
+            if blob_sha256(gitdir, b["evidence_commit"], name) != b[key]:
+                return f"{name} in the evidence commit does not match the binding"
+        if git(gitdir, "rev-parse", "--verify", b["candidate_sha"] + "^{tree}") != b["candidate_tree"]:
+            return "candidate tree does not match the binding"
+    except (Reject, OSError, subprocess.SubprocessError) as e:
+        return f"independent check failed: {e}"
     return None
 
 
-def observation(line, directory, claimed):
+def binding_problem(rec, raw):
+    """Why the record's binding is not a complete, self-consistent description of the manifest, or None."""
+    b = rec.get("binding")
+    if b is None:
+        return "legacy observation: no binding"
+    if not isinstance(b, dict) or b.get("schema") != 2:
+        return "binding is not schema 2"
+    if raw is None:
+        return "manifest is not trustworthy"
+    missing = sorted(BINDING_KEYS - set(b))
+    if missing:
+        return f"binding is missing {', '.join(missing)}"
+    for k in ("candidate_sha", "candidate_tree", "evidence_commit"):
+        if not isinstance(b[k], str) or not HEX.fullmatch(b[k]):
+            return f"binding {k} is not 40 hex"
+    for k in HASH_KEYS + ("manifest_sha256",):
+        if not isinstance(b[k], str) or not SHA256.fullmatch(b[k]):
+            return f"binding {k} is not a full SHA-256"
+    if isinstance(b["policy_version"], bool) or not isinstance(b["policy_version"], int):
+        return "binding policy_version is not an integer"
+    if b["candidate_sha"] != rec.get("sha") or b["evidence_commit"] != rec.get("evidence_commit"):
+        return "binding names a different candidate or evidence commit than the line"
+    name = rec.get("manifest")
+    if b["attempt_id"] != name[:-len(".sha256")]:
+        return "attempt id is not the manifest name stem"
+    if b["full_validation"] != "passed":
+        return "full validation is not recorded as passed"
+    if hashlib.sha256(raw).hexdigest() != b["manifest_sha256"]:
+        return "manifest on disk is not the one the binding names"
+    lines = raw.decode("ascii").splitlines()
+    for i, (key, (role, names)) in enumerate(zip(HASH_KEYS, ROLES)):
+        digest, path = lines[i].split("  ", 1)
+        if digest != b[key] or path.rsplit("/", 1)[-1] not in names:
+            return f"manifest line {i + 1} is not the {role} the binding names"
+    return None
+
+
+def observation(line, directory, claimed, gitdir=None):
     """One shadow-log line judged on its own. provisional_candidate is true only when every part is positively known."""
     out = {"raw_verdict": None, "manifest_complete": {"ok": False, "reason": "not checked"},
-           "observation_complete": {"ok": False, "reason": "not checked"}, "provisional_candidate": False}
+           "observation_complete": {"ok": False, "reason": "not checked"},
+           "binding": {"ok": False, "reason": "not checked"}, "independently_verified": False, "provisional_candidate": False}
     try:
         rec = json.loads(line)
     except ValueError:
         out["observation_complete"]["reason"] = "log line is not JSON"
-        return out, None
+        return out, None, None
     if not isinstance(rec, dict):
         out["observation_complete"]["reason"] = "log line is not an object"
-        return out, None
+        return out, None, None
     verdict = rec.get("verdict")
     out["raw_verdict"] = verdict if verdict in ("accepted", "rejected") else None
     sha, ts = rec.get("sha"), rec.get("ts")
@@ -520,8 +590,9 @@ def observation(line, directory, claimed):
     out["observation_complete"] = {"ok": why is None, "reason": why or "all required fields present"}
     if sha is None:
         out["manifest_complete"]["reason"] = "no valid sha to match the manifest to"
-        return out, None
-    problem = manifest_problem(rec.get("manifest"), sha, directory, rec.get("trust"))
+        out["binding"]["reason"] = "no valid sha to bind"
+        return out, None, None
+    problem, raw = manifest_problem(rec.get("manifest"), sha, directory, rec.get("trust"))
     name = rec.get("manifest")
     named = MANIFEST_NAME.fullmatch(name) if isinstance(name, str) else None
     if named and named.group(1) == sha:  # only a line the file is named for may claim it
@@ -529,38 +600,83 @@ def observation(line, directory, claimed):
             problem = "manifest shared by another observation"
         claimed.add(name)
     out["manifest_complete"] = {"ok": problem is None, "reason": problem or "complete and agrees with the recorded trust"}
-    out["provisional_candidate"] = out["raw_verdict"] == "accepted" and problem is None and why is None
-    return out, sha
+    bad = binding_problem(rec, None if problem else raw)
+    if bad is None and gitdir:
+        bad = independent_problem(rec["binding"], gitdir)
+        out["independently_verified"] = bad is None
+    out["binding"] = {"ok": bad is None, "reason": bad or ("complete; evidence and tree re-derived from git" if gitdir else
+                                                            "complete and consistent; provisional, not independently verified (no --gitdir)")}
+    out["provisional_candidate"] = out["raw_verdict"] == "accepted" and problem is None and why is None and bad is None
+    return out, sha, rec
 
 
-QUALIFY_NOTE = ("provisional: log line and manifest file are self-consistent only; "
-                "manifest lines 1, 2, 5 and 6 are not bound to the verified evidence")
+MIN_REVISIONS, MIN_SPAN_DAYS = 20, 14  # the owner's adopted minimum review conditions (spec: Shadow mode)
+READINESS_NOTE = ("Only the measurable minimums are checked here. Representative change types, the forced-full-validation fallback, "
+                  "rollback and interrupted-release recovery, zero unresolved discrepancies against full Pi validation, and independent "
+                  "security and release QA need human evidence. Meeting them is a condition for review, not authorization: nothing "
+                  "here enables enforcement.")
 
 
-def qualify(log, directory):
+def readiness(good, disagreeing, provisional_commits):
+    """Plain measurable facts against the adopted minimums. It reads the log only and never emits anything that changes policy."""
+    good = sorted(good, key=lambda g: g[0])  # (ts, (verifier, policy, signers), independently_verified) per provisional observation
+    tuples = []
+    for ts, t, _ in good:
+        for entry in tuples:
+            if entry["verifier_sha256"] == t[0] and entry["policy_sha256"] == t[1] and entry["signers_sha256"] == t[2]:
+                entry["observations"] += 1
+                entry["last_ts"] = ts
+                break
+        else:
+            tuples.append({"verifier_sha256": t[0], "policy_sha256": t[1], "signers_sha256": t[2], "observations": 1, "first_ts": ts, "last_ts": ts})
+    changed = sum(1 for (_, a, _), (_, b, _) in zip(good, good[1:]) if a != b)
+    span = round((good[-1][0] - good[0][0]) / 86400, 2) if good else 0
+    verified = sum(1 for g in good if g[2])
+    measured = {"distinct_provisional_revisions": provisional_commits, "span_days": span, "trust_inputs_changed": changed,
+                "independently_verified_observations": verified, "provisional_observations": len(good)}
+    ok = (provisional_commits >= MIN_REVISIONS and span >= MIN_SPAN_DAYS and changed == 0 and disagreeing == 0
+          and len(good) > 0 and verified == len(good))
+    return {"measured": measured, "minimums": {"distinct_provisional_revisions": MIN_REVISIONS, "span_days": MIN_SPAN_DAYS,
+            "trust_inputs_changed": 0, "disagreeing_commits": 0, "independently_verified": "every provisional observation"},
+            "trust_tuples": tuples, "meets_minimums": ok, "note": READINESS_NOTE}
+
+
+QUALIFY_NOTE = ("provisional: a schema-2 line is checked against its manifest and its own binding; only --gitdir re-derives the "
+                "evidence and tree from git, and nothing here enables enforcement")
+
+
+def qualify(log, directory, gitdir=None):
     """Per-observation completeness (provisional, diagnostic) plus a summary. Read-only; it does not change policy, enforcement or any release."""
+    empty = {"observations": 0, "provisional_observations": 0, "distinct_commits": 0, "provisional_commits": 0, "disagreeing_commits": 0,
+             "unattributed_observations": 0}
     try:
         lines = read_nofollow(log, 64 * 1024 * 1024).decode("utf-8").splitlines()
     except (OSError, UnicodeError) as e:
-        return {"error": f"cannot read the log: {type(e).__name__}", "note": QUALIFY_NOTE, "observations": [],
-                "summary": {"observations": 0, "provisional_observations": 0, "distinct_commits": 0, "provisional_commits": 0, "disagreeing_commits": 0, "unattributed_observations": 0}}
-    rows, verdicts, claimed = [], {}, set()
+        return {"error": f"cannot read the log: {type(e).__name__}", "note": QUALIFY_NOTE, "observations": [], "summary": empty,
+                "readiness": readiness([], 0, 0)}
+    rows, verdicts, claimed, cands = [], {}, set(), []
     for n, line in enumerate(l for l in lines if l.strip()):
-        row, sha = observation(line, directory, claimed)
+        row, sha, rec = observation(line, directory, claimed, gitdir)
         row["line"], row["sha"] = n + 1, sha
+        if row["provisional_candidate"]:
+            b = rec["binding"]
+            cands.append((sha, (rec["ts"], (b["verifier_sha256"], b["policy_sha256"], b["signers_sha256"]), row["independently_verified"])))
         rows.append(row)
         if sha:
             verdicts.setdefault(sha, []).append(row["provisional_candidate"])
-    return {"note": QUALIFY_NOTE, "observations": rows, "summary": {
+    # a candidate whose commit has a non-candidate attempt is not counted: the commit is the unit, not the line
+    good = [g for sha, g in cands if all(verdicts[sha])]
+    summary = {
         "observations": len(rows),
-        # a candidate whose commit has a non-candidate attempt is not counted: the commit is the unit, not the line
         "provisional_observations": sum(r["provisional_candidate"] for r in rows if r["sha"] and all(verdicts[r["sha"]])),
         "unattributed_observations": sum(1 for r in rows if not r["sha"]),  # no valid sha: could hide a flip-flop
         "distinct_commits": len(verdicts),
         # a commit counts once however many attempts, and only if every recorded attempt qualifies
         "provisional_commits": sum(all(v) for v in verdicts.values()),
         # both a qualifying and a non-qualifying attempt: a flip-flopping verdict is a discrepancy to investigate
-        "disagreeing_commits": sum(any(v) and not all(v) for v in verdicts.values())}}
+        "disagreeing_commits": sum(any(v) and not all(v) for v in verdicts.values())}
+    return {"note": QUALIFY_NOTE, "observations": rows, "summary": summary,
+            "readiness": readiness(good, summary["disagreeing_commits"], summary["provisional_commits"])}
 
 
 def main(argv=None):
@@ -582,6 +698,7 @@ def main(argv=None):
     mf.add_argument("files", nargs="*")
     q = sub.add_parser("qualify", help="diagnostic: which shadow observations are internally complete (read-only, provisional)")
     q.add_argument("--log", required=True); q.add_argument("--manifests", required=True)
+    q.add_argument("--gitdir", help="the Pi's bare repo: re-derive the evidence blobs and candidate tree from git instead of trusting the log")
     v = sub.add_parser("verify")
     for a in ("gitdir", "commit", "evidence", "sig", "signers", "policy", "live-commit"):
         v.add_argument("--" + a, required=True)
@@ -605,7 +722,7 @@ def main(argv=None):
             sys.stdout.write(manifest(args.files))
             return 0
         if args.cmd == "qualify":
-            out = qualify(args.log, args.manifests)
+            out = qualify(args.log, args.manifests, args.gitdir)
             print(json.dumps(out, sort_keys=True))
             return 1 if "error" in out else 0
         if args.cmd == "gates":

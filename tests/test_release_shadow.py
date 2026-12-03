@@ -3,6 +3,7 @@ about the off-Pi evidence verdict, and the trust-file hashes it keeps. The fake 
 import hashlib
 import json
 import re
+import subprocess
 
 import pytest
 
@@ -79,6 +80,35 @@ def test_the_release_keeps_full_hashes_of_the_trust_files_it_judged_with(release
     assert not list(kept.parent.glob('*.new.*')), 'a half-written manifest was left'
 
 
+def test_the_shadow_line_binds_the_observation_to_the_evidence_and_trust_inputs(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n')
+    (root / 'etc/pi-hub/validation/policy.json').write_text('{"version": 7}')
+    assert run(py=10, js=1).returncode == 0
+    base = root / 'var/lib/pi-hub-releases'
+    entry = json.loads((base / 'evidence-shadow.jsonl').read_text().splitlines()[-1])
+    b, raw = entry['binding'], (base / 'manifests' / entry['manifest']).read_bytes()
+    lines = [l.split('  ')[0] for l in raw.decode().splitlines()]
+    assert entry['verdict'] == 'accepted' and entry['trust'] and entry['evidence_commit'] == SHA  # the existing fields stay
+    assert b == {'schema': 2, 'candidate_sha': SHA, 'candidate_tree': b['candidate_tree'], 'evidence_commit': SHA,
+                 'evidence_sha256': lines[4], 'evidence_sig_sha256': lines[5], 'verifier_sha256': lines[0], 'runner_sha256': lines[1],
+                 'policy_version': 7, 'policy_sha256': lines[2], 'signers_sha256': lines[3],
+                 'manifest_sha256': hashlib.sha256(raw).hexdigest(), 'attempt_id': entry['manifest'][:-len('.sha256')],
+                 'full_validation': 'passed'}
+    assert re.fullmatch(r'[0-9a-f]{40}', b['candidate_tree'])
+    assert b['policy_sha256'] == hashlib.sha256(b'{"version": 7}').hexdigest()
+
+
+def test_a_shadow_line_without_a_manifest_carries_no_binding(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n')
+    (root / 'var/lib/pi-hub-releases').mkdir(parents=True, exist_ok=True)
+    (root / 'var/lib/pi-hub-releases/manifests').write_text('in the way')
+    assert run(py=10, js=1).returncode == 0
+    entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
+    assert entry['manifest'] is None and 'binding' not in entry
+
+
 def test_a_manifest_that_cannot_be_written_is_said_and_never_stops_the_release(release):
     root, _, run = release
     _configure_evidence(root, 'print("{}")\n')
@@ -144,3 +174,86 @@ def test_missing_signature_does_not_create_a_manifest_of_an_empty_placeholder(re
     assert result.returncode == 0, result.stdout + result.stderr
     entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
     assert entry['verdict'] == 'rejected' and entry['manifest'] is None, entry
+
+
+
+def test_the_release_tests_run_under_the_shell_semantics_the_pi_has():
+    """The release script is `set -euo pipefail`. On the Pi's bash 5 a bare `local x` is unset, and expanding it aborts the shell:
+    macOS's bash 3.2 would not, which is how a release-aborting defect once passed every test. Refuse such a shell here."""
+    shell = fake_pi.release_bash()
+    major = subprocess.run([shell, '-c', 'echo "${BASH_VERSINFO[0]}"'], capture_output=True, text=True).stdout.strip()
+    assert int(major) >= 5, (shell, major)
+    probe = subprocess.run([shell, '-c', 'set -euo pipefail; f() { local x; : "$x"; }; f'], capture_output=True, text=True)
+    assert probe.returncode != 0 and 'unbound variable' in probe.stderr, (shell, probe)
+
+
+def _evidence_ref_missing(root, run):
+    _configure_evidence(root, 'print("{}")\n')
+    return run(py=10, js=1, shadow='no-ref'), 'evidence: none pushed'
+
+
+def _evidence_blob_missing(root, run):
+    _configure_evidence(root, 'print("{}")\n')
+    return run(py=10, js=1, shadow='no-blob'), 'evidence: none pushed'
+
+
+def _manifest_generation_fails(root, run):
+    _configure_evidence(root, 'print("{}")\n', manifest_rc=1)
+    return run(py=10, js=1), "evidence: couldn't write the trust manifest"
+
+
+def _input_unreadable_after_verification(root, run):  # the verifier makes the signature unreadable; the second hashing cannot read it
+    _configure_evidence(root, 'import os\nos.chmod(sys.argv[sys.argv.index("--sig") + 1], 0)\nprint("{}")\n')
+    return run(py=10, js=1), "evidence: couldn't write the trust manifest"
+
+
+def _trust_inputs_change_during_verification(root, run):
+    _configure_evidence(root, 'from pathlib import Path\nPath(sys.argv[sys.argv.index("--signers") + 1]).write_text("changed")\nprint("{}")\n')
+    return run(py=10, js=1), "evidence: couldn't write the trust manifest"
+
+
+def _manifest_folder_blocked(root, run):
+    _configure_evidence(root, 'print("{}")\n')
+    (root / 'var/lib/pi-hub-releases').mkdir(parents=True, exist_ok=True)
+    (root / 'var/lib/pi-hub-releases/manifests').write_text('in the way')
+    return run(py=10, js=1), "evidence: couldn't write the trust manifest"
+
+
+def _evidence_rejected(root, run):
+    _configure_evidence(root, 'print(\'{"accepted": false, "reasons": ["no"]}\')\nsys.exit(1)\n')
+    return run(py=10, js=1), 'evidence: rejected (shadow; the full validation ran)'
+
+
+def _evidence_accepted(root, run):
+    _configure_evidence(root, 'print(\'{"accepted": true, "reasons": []}\')\n')
+    return run(py=10, js=1), 'evidence: accepted (shadow; the full validation ran)'
+
+
+def _shadow_log_cannot_be_written(root, run):  # the observation cannot be recorded at all
+    _configure_evidence(root, 'print("{}")\n')
+    (root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').mkdir(parents=True)
+    return run(py=10, js=1), 'evidence: accepted'
+
+
+@pytest.mark.parametrize('scenario', [
+    _evidence_ref_missing, _evidence_blob_missing, _manifest_generation_fails, _input_unreadable_after_verification,
+    _trust_inputs_change_during_verification, _manifest_folder_blocked, _evidence_rejected, _evidence_accepted,
+    _shadow_log_cannot_be_written])
+def test_no_shadow_evidence_failure_can_stop_a_release_that_passed_its_full_validation(release, scenario):
+    """Under the release's own `set -euo pipefail` on bash 5, whatever the shadow step meets, the release still switches and says live."""
+    root, _, run = release
+    result, said = scenario(root, run)
+    assert result.returncode == 0, (scenario.__name__, result.stdout, result.stderr)
+    assert said in result.stdout, (scenario.__name__, result.stdout)
+    assert 'unbound variable' not in result.stderr, result.stderr
+    assert json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())[0]['status'] == 'live'
+    assert (root / 'opt/pi-hub/current').resolve().name == SHA[:10]
+
+
+def test_shadow_locals_read_on_every_path_are_initialised(release):
+    """Supplementary to the behavioural runs above, which are the proof: the declaration itself."""
+    root, _, _ = release
+    script = (root.parent / 'release').read_text()
+    declaration = next(line for line in script.splitlines() if 'local dir out live' in line)
+    for name in ('trust', 'manifest_name', 'tmp', 'folder'):
+        assert f'{name}=""' in declaration, (name, declaration)

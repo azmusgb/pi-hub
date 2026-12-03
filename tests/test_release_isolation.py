@@ -169,3 +169,17 @@ def test_release_setup_copies_the_three_reviewed_files_from_a_commit(tmp_path):
     assert r.returncode == 0, r.stderr
     assert sorted(p.name for p in (tmp_path / "t").iterdir()) == ["gates.sh", "gates_plan.mjs", "pi-hub-evidence", "pi-runtime.txt", "policy.json"]
     assert os.access(tmp_path / "t/pi-hub-evidence", os.X_OK) and (tmp_path / "t").stat().st_mode & 0o077 == 0
+
+
+@pytest.mark.skipif(not (ROOT / ".git").exists(), reason="needs the git checkout")
+def test_release_refuses_a_bash_older_than_the_pis_before_running_the_release_tests(tmp_path):
+    """The release script runs under the Pi's bash 5 with `set -u`; under macOS's 3.2 an unset-variable defect passes every test."""
+    trust = tmp_path / "t"
+    trust.mkdir()
+    for f in ("runner_ed25519", "pi-hub-evidence", "policy.json", "pi-runtime.txt"):
+        (trust / f).write_text("x")
+    for f in ("gates.sh", "gates_plan.mjs"):
+        shutil.copy(ROOT / "tests" / ("helpers/" if f.endswith(".mjs") else "") / f, trust / f)
+    r = subprocess.run(["bash", str(GATES), "--release", "HEAD"], capture_output=True, text=True, cwd=ROOT, timeout=60,
+                       env={**os.environ, "PI_HUB_VALIDATION_HOME": str(trust), "PI_HUB_VALIDATION_BASH": "/bin/bash"})
+    assert r.returncode == 2 and "bash 5 or newer is needed" in r.stderr, r.stdout + r.stderr
