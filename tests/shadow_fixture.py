@@ -1,6 +1,5 @@
-"""Shadow-log fixtures shared by tests/test_release_evidence.py and tests/test_release_binding.py (not a test module)."""
+"""Shadow-log fixtures shared by tests/test_release_qualify.py and tests/test_release_binding.py (not a test module)."""
 import hashlib
-import json
 
 QUAL = "provisional_candidate"  # the observation row's verdict key
 SHA = "a" * 40
