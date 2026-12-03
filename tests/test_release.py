@@ -1,5 +1,6 @@
 """Run the real release script in a temporary filesystem with fake Pi commands."""
 import io
+import hashlib
 import json
 import os
 import re
@@ -769,12 +770,18 @@ def test_the_release_keeps_full_hashes_of_the_trust_files_it_judged_with(release
     _configure_evidence(root, 'print("{}")\n')
     result = run(py=10, js=1)
     assert result.returncode == 0, result.stdout + result.stderr
-    kept = root / 'var/lib/pi-hub-releases/manifests/aaaaaaaaaa.sha256'
+    entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
+    assert entry['evidence_commit'] == SHA
+    assert re.fullmatch(r'a{40}\.[A-Za-z0-9]{8}\.sha256', entry['manifest']), entry
+    kept = root / 'var/lib/pi-hub-releases/manifests' / entry['manifest']
     lines = kept.read_text().splitlines()
     assert len(lines) == 6, lines
     assert all(re.fullmatch(r'[0-9a-f]{64}  \S+', l) for l in lines), lines
     names = [l.split('  ', 1)[1].rsplit('/', 1)[-1] for l in lines]
-    assert names == ['pi-hub-evidence', 'pi-hub-release-incoming', 'policy.json', 'allowed_signers', 'evidence.json', 'evidence.json.sig'], names
+    assert names == ['pi-hub-evidence', 'release', 'policy.json', 'allowed_signers', 'evidence.json', 'evidence.json.sig'], names
+    assert lines[1].split('  ', 1)[0] == hashlib.sha256((root.parent / 'release').read_bytes()).hexdigest()
+    assert lines[4].split('  ', 1)[1] == 'evidence.json'
+    assert lines[5].split('  ', 1)[1] == 'evidence.json.sig'
     assert not list(kept.parent.glob('*.new')), 'a half-written manifest was left'
 
 
@@ -786,3 +793,46 @@ def test_a_manifest_that_cannot_be_written_is_said_and_never_stops_the_release(r
     result = run(py=10, js=1)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "evidence: couldn't write the trust manifest" in result.stdout, result.stdout
+    entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
+    assert entry['manifest'] is None
+
+
+def test_changed_trust_inputs_are_not_attributed_to_the_verdict(release):
+    root, _, run = release
+    _configure_evidence(root, 'from pathlib import Path\nPath(sys.argv[sys.argv.index("--policy") + 1]).write_text("changed")\nprint("{}")\n')
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "evidence: couldn't write the trust manifest" in result.stdout
+    entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
+    assert entry['manifest'] is None and entry['trust'] == '', entry
+    assert not list((root / 'var/lib/pi-hub-releases/manifests').glob('*'))
+
+
+def test_failed_manifest_publication_removes_partial_file(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n')
+    # Force only manifest publication to fail; the release's other moves still work.
+    runner = root.parent / 'release'
+    script = runner.read_text()
+    target = 'mv -f "$tmp" "\x24{tmp%.new}.sha256"'
+    assert target in script
+    runner.write_text(script.replace(target, 'false', 1))
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "evidence: couldn't write the trust manifest" in result.stdout
+    assert not list((root / 'var/lib/pi-hub-releases/manifests').glob('*'))
+
+
+def test_retried_release_keeps_both_attempt_manifests(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n', staged_rc=1)
+    first = run(py=10, js=1)
+    assert first.returncode != 0
+    _configure_evidence(root, 'print("{}")\n')
+    second = run(py=10, js=1)
+    assert second.returncode == 0, second.stdout + second.stderr
+    entries = [json.loads(line) for line in (root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()]
+    assert len(entries) == 2
+    names = [e['manifest'] for e in entries]
+    assert all(names) and len(set(names)) == 2
+    assert all((root / 'var/lib/pi-hub-releases/manifests' / n).is_file() for n in names)

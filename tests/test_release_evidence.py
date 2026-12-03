@@ -620,3 +620,20 @@ def test_a_manifest_with_an_unreadable_or_missing_file_is_refused(tmp_path):
         ev.manifest([str(tmp_path)])  # a directory is not a file
     with pytest.raises(ev.Reject, match='no files'):
         ev.manifest([])
+
+
+def test_manifest_refuses_special_files_and_ambiguous_paths(tmp_path):
+    import os
+    good = tmp_path / 'good'
+    good.write_bytes(b'good')
+    link = tmp_path / 'link'
+    link.symlink_to(good)
+    fifo = tmp_path / 'fifo'
+    os.mkfifo(fifo)
+    for path in (link, fifo):
+        with pytest.raises(ev.Reject, match='cannot read'):
+            ev.manifest([str(path)])
+    strange = tmp_path / 'line\nbreak'
+    strange.write_bytes(b'x')
+    with pytest.raises(ev.Reject, match='unsafe manifest path'):
+        ev.manifest([str(strange)])

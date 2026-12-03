@@ -9,6 +9,7 @@
                                            exit 0 only if every tracked file in D is byte-identical to the commit's blob
   make     --gitdir G --commit C --policy P --gates F --env E --runner ID --key K --out DIR
                                            write DIR/evidence.json and DIR/evidence.json.sig (ssh-keygen -Y sign)
+  manifest FILE [FILE ...]                 print full SHA-256 hashes of bounded regular files (no symlinks)
   verify   --gitdir G --commit C --evidence E --sig S --signers A --policy P --live-commit L
                                            exit 0 and {"accepted": true} only when every check holds; exit 1 and the reasons otherwise
 
@@ -454,8 +455,10 @@ def manifest(paths):
         raise Reject("no files to list")
     lines = []
     for p in paths:
+        if any(c in p for c in "\r\n\\"):
+            raise Reject("unsafe manifest path")
         try:
-            lines.append(f"{sha256_file(p)}  {p}")
+            lines.append(f"{hashlib.sha256(read_nofollow(p)).hexdigest()}  {p}")
         except OSError as e:
             raise Reject(f"cannot read {p}: {type(e).__name__}")
     return "\n".join(lines) + "\n"
