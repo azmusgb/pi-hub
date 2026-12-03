@@ -78,9 +78,15 @@ verdicts; every discrepancy is investigated before enforcement.
 Four separate things are kept apart in `pi-hub-evidence qualify --log evidence-shadow.jsonl --manifests manifests/` (read-only; it
 enables nothing): the **raw verdict** as recorded, whether the **trust manifest is complete** (named for the commit, present on disk,
 six lines of full SHA-256 hashes, and its policy and signers hashes agree with the recorded `trust`), whether the **observation is
-complete** (40-hex `sha` and `evidence_commit`, `ts`, a recognised verdict), and **qualifies**, true only when all three hold with
-the verdict `accepted`. Anything missing, unreadable or unparseable does not qualify, and a commit counts once toward the summary
-however many attempts it has.
+complete** (40-hex `sha` and `evidence_commit`, an integer `ts` between 2020 and 2100, a recognised verdict), and **qualifies**, true
+only when all three hold with the verdict `accepted`. Anything missing, unreadable or unparseable does not qualify. One manifest file
+backs one observation only (a later line naming the same file does not qualify). A commit counts once toward the summary however many
+attempts it has, and only if every recorded attempt qualifies; a commit with both a qualifying and a non-qualifying attempt is listed
+in `disagreeing_commits` as a discrepancy to investigate.
+
+Known limit: manifest lines 1, 2, 5 and 6 (verifier, runner, evidence.json, evidence.json.sig) are not bound to the verified evidence,
+because the log records no evidence hash. Only lines 3 and 4 (policy, signers) are cross-checked, through `trust`. Closing this needs
+`deploy/pi-hub-release` to record an evidence hash; it is a follow-up, not part of this change.
 
 ## Rollback
 

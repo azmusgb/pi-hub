@@ -466,6 +466,7 @@ def manifest(paths):
 
 
 MANIFEST_LINES = 6  # the runner hashes: verifier, runner, policy, signers, evidence.json, evidence.json.sig
+TS_RANGE = (1577836800, 4102444800)  # 2020-01-01 .. 2100-01-01 UTC, epoch seconds
 MANIFEST_LINE = re.compile(r"[0-9a-f]{64}  [^\r\n]+")
 MANIFEST_NAME = re.compile(r"([0-9a-f]{40})\.[A-Za-z0-9]+\.sha256")
 
@@ -492,7 +493,7 @@ def manifest_problem(name, sha, directory, trust):
     return None
 
 
-def observation(line, directory):
+def observation(line, directory, claimed):
     """One shadow-log line judged on its own. qualifies is true only when every part is positively known."""
     out = {"raw_verdict": None, "manifest_complete": {"ok": False, "reason": "not checked"},
            "observation_complete": {"ok": False, "reason": "not checked"}, "qualifies": False}
@@ -512,8 +513,8 @@ def observation(line, directory):
         why, sha = "sha is not 40 hex", None
     elif not isinstance(rec.get("evidence_commit"), str) or not HEX.fullmatch(rec["evidence_commit"]):
         why = "evidence_commit is not 40 hex"
-    elif isinstance(ts, bool) or not isinstance(ts, int) or ts <= 0:
-        why = "ts is missing or not a positive integer"
+    elif isinstance(ts, bool) or not isinstance(ts, int) or not TS_RANGE[0] <= ts <= TS_RANGE[1]:
+        why = "ts is missing, not an integer, or outside 2020-2100"
     elif out["raw_verdict"] is None:
         why = "verdict is missing or unrecognised"
     out["observation_complete"] = {"ok": why is None, "reason": why or "all required fields present"}
@@ -521,6 +522,11 @@ def observation(line, directory):
         out["manifest_complete"]["reason"] = "no valid sha to match the manifest to"
         return out, None
     problem = manifest_problem(rec.get("manifest"), sha, directory, rec.get("trust"))
+    name = rec.get("manifest")
+    if isinstance(name, str) and name:
+        if name in claimed:  # one attempt, one manifest: a copied log line must not borrow another's proof
+            problem = "manifest shared by another observation"
+        claimed.add(name)
     out["manifest_complete"] = {"ok": problem is None, "reason": problem or "complete and agrees with the recorded trust"}
     out["qualifies"] = out["raw_verdict"] == "accepted" and problem is None and why is None
     return out, sha
@@ -532,19 +538,21 @@ def qualify(log, directory):
         lines = read_nofollow(log, 64 * 1024 * 1024).decode("utf-8").splitlines()
     except (OSError, UnicodeError) as e:
         return {"error": f"cannot read the log: {type(e).__name__}", "observations": [],
-                "summary": {"observations": 0, "qualifying_observations": 0, "distinct_commits": 0, "qualifying_commits": 0}}
-    rows, seen, good = [], set(), set()
+                "summary": {"observations": 0, "qualifying_observations": 0, "distinct_commits": 0, "qualifying_commits": 0, "disagreeing_commits": 0}}
+    rows, verdicts, claimed = [], {}, set()
     for n, line in enumerate(l for l in lines if l.strip()):
-        row, sha = observation(line, directory)
+        row, sha = observation(line, directory, claimed)
         row["line"], row["sha"] = n + 1, sha
         rows.append(row)
         if sha:
-            seen.add(sha)
-            if row["qualifies"]:
-                good.add(sha)
+            verdicts.setdefault(sha, []).append(row["qualifies"])
     return {"observations": rows, "summary": {
         "observations": len(rows), "qualifying_observations": sum(r["qualifies"] for r in rows),
-        "distinct_commits": len(seen), "qualifying_commits": len(good)}}  # a commit counts once however many attempts
+        "distinct_commits": len(verdicts),
+        # a commit counts once however many attempts, and only if every recorded attempt qualifies
+        "qualifying_commits": sum(all(v) for v in verdicts.values()),
+        # both a qualifying and a non-qualifying attempt: a flip-flopping verdict is a discrepancy to investigate
+        "disagreeing_commits": sum(any(v) and not all(v) for v in verdicts.values())}}
 
 
 def main(argv=None):

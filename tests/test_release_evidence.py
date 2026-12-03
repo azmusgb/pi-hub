@@ -723,7 +723,7 @@ def test_a_manifest_that_is_a_symlink_does_not_qualify(tmp_path):
 
 
 @pytest.mark.parametrize("field,value", [("sha", None), ("sha", "abc"), ("evidence_commit", None), ("evidence_commit", "z" * 40),
-                                          ("ts", None), ("ts", "1800000000"), ("ts", True), ("verdict", None), ("verdict", "maybe")])
+                                          ("ts", None), ("ts", "1800000000"), ("ts", True), ("ts", 10**30), ("ts", 1_500_000_000), ("ts", 4_200_000_000), ("verdict", None), ("verdict", "maybe")])
 def test_an_observation_with_a_missing_or_malformed_field_does_not_qualify(tmp_path, field, value):
     rec = _rec()
     rec[field] = value
@@ -750,7 +750,7 @@ def test_a_missing_log_is_an_error_and_qualifies_nothing(tmp_path):
 def test_an_empty_log_has_an_empty_summary(tmp_path):
     out = _shadow(tmp_path, [])
     assert out["observations"] == [] and out["summary"] == {
-        "observations": 0, "qualifying_observations": 0, "distinct_commits": 0, "qualifying_commits": 0}
+        "observations": 0, "qualifying_observations": 0, "distinct_commits": 0, "qualifying_commits": 0, "disagreeing_commits": 0}
 
 
 def test_repeated_attempts_for_one_commit_count_once(tmp_path):
@@ -758,7 +758,7 @@ def test_repeated_attempts_for_one_commit_count_once(tmp_path):
     recs = [_rec(manifest=names[0], verdict="rejected"), _rec(manifest=names[1]), _rec(manifest=names[2], ts=1_800_000_100)]
     recs.append(_rec(sha="d" * 40, manifest=f"{'d' * 40}.Zz1.sha256", verdict="rejected"))
     out = _shadow(tmp_path, recs, {n: _manifest_text() for n in names + [recs[3]["manifest"]]})
-    assert out["summary"] == {"observations": 4, "qualifying_observations": 2, "distinct_commits": 2, "qualifying_commits": 1}
+    assert out["summary"] == {"observations": 4, "qualifying_observations": 2, "distinct_commits": 2, "qualifying_commits": 0, "disagreeing_commits": 1}
 
 
 def test_qualify_cli_prints_json_and_leaves_inputs_alone(tmp_path, capsys):
@@ -771,3 +771,26 @@ def test_qualify_cli_prints_json_and_leaves_inputs_alone(tmp_path, capsys):
     assert ev.main(["qualify", "--log", str(log), "--manifests", str(tmp_path / "m")]) == 0
     assert json.loads(capsys.readouterr().out)["summary"]["qualifying_commits"] == 1
     assert log.read_bytes() == before
+
+
+def test_one_manifest_backs_only_one_observation(tmp_path):
+    rec = _rec()
+    out = _shadow(tmp_path, [rec, rec], {rec["manifest"]: _manifest_text()})
+    first, second = out["observations"]
+    assert first["qualifies"] and not second["qualifies"]
+    assert second["manifest_complete"] == {"ok": False, "reason": "manifest shared by another observation"}
+    assert out["summary"]["qualifying_observations"] == 1
+
+
+@pytest.mark.parametrize("order", [("rejected", "accepted"), ("accepted", "rejected")])
+def test_a_flip_flopping_commit_is_a_discrepancy_not_a_pass(tmp_path, order):
+    recs = [_rec(manifest=f"{SHA}.Try{i}.sha256", verdict=v) for i, v in enumerate(order)]
+    out = _shadow(tmp_path, recs, {r["manifest"]: _manifest_text() for r in recs})
+    assert out["summary"] == {"observations": 2, "qualifying_observations": 1, "distinct_commits": 1,
+                              "qualifying_commits": 0, "disagreeing_commits": 1}
+
+
+def test_a_commit_whose_every_attempt_qualifies_counts(tmp_path):
+    recs = [_rec(manifest=f"{SHA}.Try{i}.sha256") for i in range(2)]
+    out = _shadow(tmp_path, recs, {r["manifest"]: _manifest_text() for r in recs})
+    assert out["summary"]["qualifying_commits"] == 1 and out["summary"]["disagreeing_commits"] == 0
