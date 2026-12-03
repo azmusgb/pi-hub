@@ -227,6 +227,14 @@ export const CASES = {
   }),
 };
 
+// A print whose name wraps the mark's words to three or four lines (the live hub's, 1 Dec), as the one mark on Today.
+// Not a case of its own: on `base` (printing, unless given), whose sentence and badges it keeps.
+export const LONG_MARK = 'RIFT10_PAIR70_CLEAN_X2D_WITH_HBS_plate_3.gcode.3mf: Printing, 98%';
+export const longMark = (base = CASES.printing()) => {
+  const now = nowSec();
+  return { ...base, today: TODAY([lane('printer', 'X2D', 'Bambuddy', true, [{ start: now - 3 * 3600, end: now, until: now + 3600, kind: 'run', title: LONG_MARK }])]) };
+};
+
 // Serves one case's answers to a page (a case's `today` null or `needs` null or `records` null is that route down).
 export async function routeHome(page, c) {
   await page.route('**/api/now', (route) => route.fulfill({

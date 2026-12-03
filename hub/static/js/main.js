@@ -2,6 +2,7 @@ import { mountFreshness, refreshFreshness, renderFreshness } from "./freshness.j
 // The hub's router: one shell, a page module per address, each refreshing itself while it's open.
 import { mountNav, setCurrentArea, updateNavigation } from "./navigation.js";
 import { api, ensure, h, loadOnce, toast } from "./core.js";
+import { holdMark } from "./hold-place.js";
 import * as nowPage from "./now.js";
 import { initCommandPalette } from "./command-palette.js";
 import * as moviesPage from "./movies.js";
@@ -248,22 +249,9 @@ function refocus(root, id) {
   return likely[Math.min(id.nth, likely.length - 1)] || null;
 }
 
+// The earlier mark stands only while the reader hasn't scrolled, touched or keyed since it was taken.
 function holdScroll(page, change, taken = null) {
-  const pageRoot = page.state.root;
-  const root = document.documentElement;
-  root.style.overflowAnchor = "none";
-  try {
-    const now0 = markPage(page);
-    // The earlier mark stands only while the reader hasn't scrolled, touched or keyed since it was taken.
-    const before = taken && !taken.userMoved() ? taken : now0;
-    const control = before.control;
-    change();
-    // A page that redraws the control puts focus back on its new copy; with no focus left inside, the page's top is the mark.
-    const now = document.activeElement;
-    const kept = control && (control.isConnected ? control : pageRoot.contains(now) && now !== pageRoot ? now : null);
-    const moved = kept ? tops(kept) - before.controlTop : tops(pageRoot) - before.page;
-    if (moved && window.scrollY > 0) window.scrollBy({ top: moved, behavior: "instant" });
-  } finally { root.style.overflowAnchor = ""; }
+  holdMark(page.state.root, taken && !taken.userMoved() ? taken : markPage(page), change);
 }
 
 async function refresh() {

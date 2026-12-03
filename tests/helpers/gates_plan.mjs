@@ -11,8 +11,8 @@ export const SCHEMA = 1;
 // One entry per gate. `kind`: "static" gates need no server; "browser" gates get their own preview.py on their own port.
 // `cmd` has {BASE} (the preview's URL) and PY (the python) filled in by commandFor. `live`: the gate's pages reach the
 // live hub through the preview for at least some of what it asserts, so its answer can change with no commit
-// (sweep, structure, tabbar, shell-nav and theme-switch route nothing; decisions and home-say answer only the
-// endpoints they name and let the rest through; wall --stub answers every endpoint the wall reads).
+// (sweep, structure, tabbar and theme-switch route nothing; decisions, home-say and shell-nav answer only the
+// endpoints they name (shell-nav: Home's, from home-fixtures.mjs) and let the rest through; wall --stub answers every endpoint the wall reads).
 // `est`: a rough duration in seconds, the order gates start in when no run has recorded one (longest first).
 // `reusable: false`: cheap or tied to something other than the tree (git diff --check reads the working diff).
 // The two suites run in the environment the Pi's release (deploy/pi-hub-release) gives them, as far as a Mac can: its login umask
