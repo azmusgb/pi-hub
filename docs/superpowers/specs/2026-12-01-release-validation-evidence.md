@@ -75,14 +75,17 @@ After the full Pi validation passes, the runner calls the verifier and prints an
 `evidence: rejected (reasons)`. The release outcome never depends on it. A run of representative releases compares the
 verdicts; every discrepancy is investigated before enforcement.
 
-Four separate things are kept apart in `pi-hub-evidence qualify --log evidence-shadow.jsonl --manifests manifests/` (read-only; it
-enables nothing): the **raw verdict** as recorded, whether the **trust manifest is complete** (named for the commit, present on disk,
-six lines of full SHA-256 hashes, and its policy and signers hashes agree with the recorded `trust`), whether the **observation is
-complete** (40-hex `sha` and `evidence_commit`, an integer `ts` between 2020 and 2100, a recognised verdict), and **qualifies**, true
-only when all three hold with the verdict `accepted`. Anything missing, unreadable or unparseable does not qualify. One manifest file
-backs one observation only (a later line naming the same file does not qualify). A commit counts once toward the summary however many
-attempts it has, and only if every recorded attempt qualifies; a commit with both a qualifying and a non-qualifying attempt is listed
-in `disagreeing_commits` as a discrepancy to investigate.
+`pi-hub-evidence qualify --log evidence-shadow.jsonl --manifests manifests/` is read-only diagnostic tooling: it says which observations
+are internally complete, its results are provisional, and it enables nothing. Manifest completeness is not trusted provenance. It keeps
+four things apart: the **raw verdict** as recorded; whether the **trust manifest is complete** (named for the commit, present on disk,
+six lines of full SHA-256 hashes, its policy and signers hashes agreeing with the recorded `trust`); whether the **observation is
+complete** (40-hex `sha` and `evidence_commit`, an integer `ts` between 2020 and 2100, a recognised verdict); and
+**provisional_candidate**, true only when all three hold with the verdict `accepted`. Anything missing, unreadable or unparseable is
+not a candidate. One manifest file NAME backs one observation (the first line the name is for; a byte-copy under another tag is not
+caught, which is the unbound-hash limit below). A commit is provisional only if every recorded attempt is a candidate, and it counts
+once however many attempts it has; a commit with both a candidate and a non-candidate attempt is listed in `disagreeing_commits`, a
+discrepancy to investigate. Lines with no valid `sha` are counted in `unattributed_observations`, so a corrupted `sha` cannot hide a
+flip-flop. The output carries a `note` saying so.
 
 ### Binding (schema 2)
 

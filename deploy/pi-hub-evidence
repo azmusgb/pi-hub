@@ -11,7 +11,7 @@
                                            write DIR/evidence.json and DIR/evidence.json.sig (ssh-keygen -Y sign)
   manifest FILE [FILE ...]                 print full SHA-256 hashes of bounded regular files (no symlinks)
   qualify  --log L --manifests D [--gitdir G]
-                                           read-only: say which shadow observations would count toward enforcement (never enables it)
+                                           read-only diagnostic: which shadow observations are internally complete (provisional, enables nothing)
   verify   --gitdir G --commit C --evidence E --sig S --signers A --policy P --live-commit L
                                            exit 0 and {"accepted": true} only when every check holds; exit 1 and the reasons otherwise
 
@@ -563,10 +563,10 @@ def binding_problem(rec, raw):
 
 
 def observation(line, directory, claimed, gitdir=None):
-    """One shadow-log line judged on its own. qualifies is true only when every part is positively known."""
+    """One shadow-log line judged on its own. provisional_candidate is true only when every part is positively known."""
     out = {"raw_verdict": None, "manifest_complete": {"ok": False, "reason": "not checked"},
            "observation_complete": {"ok": False, "reason": "not checked"},
-           "binding": {"ok": False, "reason": "not checked"}, "independently_verified": False, "qualifies": False}
+           "binding": {"ok": False, "reason": "not checked"}, "independently_verified": False, "provisional_candidate": False}
     try:
         rec = json.loads(line)
     except ValueError:
@@ -594,7 +594,8 @@ def observation(line, directory, claimed, gitdir=None):
         return out, None, None
     problem, raw = manifest_problem(rec.get("manifest"), sha, directory, rec.get("trust"))
     name = rec.get("manifest")
-    if isinstance(name, str) and name:
+    named = MANIFEST_NAME.fullmatch(name) if isinstance(name, str) else None
+    if named and named.group(1) == sha:  # only a line the file is named for may claim it
         if name in claimed:  # one attempt, one manifest: a copied log line must not borrow another's proof
             problem = "manifest shared by another observation"
         claimed.add(name)
@@ -605,7 +606,7 @@ def observation(line, directory, claimed, gitdir=None):
         out["independently_verified"] = bad is None
     out["binding"] = {"ok": bad is None, "reason": bad or ("complete; evidence and tree re-derived from git" if gitdir else
                                                             "complete and consistent; provisional, not independently verified (no --gitdir)")}
-    out["qualifies"] = out["raw_verdict"] == "accepted" and problem is None and why is None and bad is None
+    out["provisional_candidate"] = out["raw_verdict"] == "accepted" and problem is None and why is None and bad is None
     return out, sha, rec
 
 
@@ -640,33 +641,42 @@ def readiness(good, disagreeing, provisional_commits):
             "trust_tuples": tuples, "meets_minimums": ok, "note": READINESS_NOTE}
 
 
+QUALIFY_NOTE = ("provisional: a schema-2 line is checked against its manifest and its own binding; only --gitdir re-derives the "
+                "evidence and tree from git, and nothing here enables enforcement")
+
+
 def qualify(log, directory, gitdir=None):
-    """Per-observation qualification plus a summary. Read-only; it does not change policy, enforcement or any release."""
-    empty = {"observations": 0, "qualifying_observations": 0, "distinct_commits": 0, "qualifying_commits": 0, "disagreeing_commits": 0}
+    """Per-observation completeness (provisional, diagnostic) plus a summary. Read-only; it does not change policy, enforcement or any release."""
+    empty = {"observations": 0, "provisional_observations": 0, "distinct_commits": 0, "provisional_commits": 0, "disagreeing_commits": 0,
+             "unattributed_observations": 0}
     try:
         lines = read_nofollow(log, 64 * 1024 * 1024).decode("utf-8").splitlines()
     except (OSError, UnicodeError) as e:
-        return {"error": f"cannot read the log: {type(e).__name__}", "observations": [], "summary": empty,
+        return {"error": f"cannot read the log: {type(e).__name__}", "note": QUALIFY_NOTE, "observations": [], "summary": empty,
                 "readiness": readiness([], 0, 0)}
-    rows, verdicts, claimed, good = [], {}, set(), []
+    rows, verdicts, claimed, cands = [], {}, set(), []
     for n, line in enumerate(l for l in lines if l.strip()):
         row, sha, rec = observation(line, directory, claimed, gitdir)
         row["line"], row["sha"] = n + 1, sha
-        if row["qualifies"]:
+        if row["provisional_candidate"]:
             b = rec["binding"]
-            good.append((rec["ts"], (b["verifier_sha256"], b["policy_sha256"], b["signers_sha256"]), row["independently_verified"]))
+            cands.append((sha, (rec["ts"], (b["verifier_sha256"], b["policy_sha256"], b["signers_sha256"]), row["independently_verified"])))
         rows.append(row)
         if sha:
-            verdicts.setdefault(sha, []).append(row["qualifies"])
+            verdicts.setdefault(sha, []).append(row["provisional_candidate"])
+    # a candidate whose commit has a non-candidate attempt is not counted: the commit is the unit, not the line
+    good = [g for sha, g in cands if all(verdicts[sha])]
     summary = {
-        "observations": len(rows), "qualifying_observations": sum(r["qualifies"] for r in rows),
+        "observations": len(rows),
+        "provisional_observations": sum(r["provisional_candidate"] for r in rows if r["sha"] and all(verdicts[r["sha"]])),
+        "unattributed_observations": sum(1 for r in rows if not r["sha"]),  # no valid sha: could hide a flip-flop
         "distinct_commits": len(verdicts),
         # a commit counts once however many attempts, and only if every recorded attempt qualifies
-        "qualifying_commits": sum(all(v) for v in verdicts.values()),
+        "provisional_commits": sum(all(v) for v in verdicts.values()),
         # both a qualifying and a non-qualifying attempt: a flip-flopping verdict is a discrepancy to investigate
         "disagreeing_commits": sum(any(v) and not all(v) for v in verdicts.values())}
-    return {"observations": rows, "summary": summary,
-            "readiness": readiness(good, summary["disagreeing_commits"], summary["qualifying_commits"])}
+    return {"note": QUALIFY_NOTE, "observations": rows, "summary": summary,
+            "readiness": readiness(good, summary["disagreeing_commits"], summary["provisional_commits"])}
 
 
 def main(argv=None):
@@ -686,7 +696,7 @@ def main(argv=None):
     m.add_argument("--clean", action="store_true")
     mf = sub.add_parser("manifest", help="print the full SHA-256 of each file")
     mf.add_argument("files", nargs="*")
-    q = sub.add_parser("qualify", help="which shadow observations would count toward enforcement (read-only)")
+    q = sub.add_parser("qualify", help="diagnostic: which shadow observations are internally complete (read-only, provisional)")
     q.add_argument("--log", required=True); q.add_argument("--manifests", required=True)
     q.add_argument("--gitdir", help="the Pi's bare repo: re-derive the evidence blobs and candidate tree from git instead of trusting the log")
     v = sub.add_parser("verify")

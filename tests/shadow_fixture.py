@@ -2,7 +2,7 @@
 import hashlib
 import json
 
-QUAL = "qualifies"  # the observation row's verdict key; one line to rename when the provisional_candidate branch lands
+QUAL = "provisional_candidate"  # the observation row's verdict key
 SHA = "a" * 40
 EVC = "b" * 40
 TREE = "c" * 40

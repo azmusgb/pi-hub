@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-import shadow_fixture as fx
-from shadow_fixture import QUAL, SHA, manifest_text, record
-from test_release_evidence import ev, sh
+from tests import shadow_fixture as fx
+from tests.shadow_fixture import QUAL, SHA, manifest_text, record
+from tests.test_release_evidence import ev, sh
 
 DAY = 86400
 
