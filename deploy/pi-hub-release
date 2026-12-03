@@ -388,6 +388,9 @@ for f in "${SUPPORT[@]}"; do
 done
 recover() {
   result=$?
+  # Restoring the old release is not interruptible: a further TERM, HUP or INT would run the earlier `exit 143` trap and
+  # stop the restore half-way, leaving the new files under the old link.
+  trap '' TERM HUP INT
   trap - EXIT ERR
   if [ "$result" != 0 ]; then
     say "release failed; restoring application and supporting files"
