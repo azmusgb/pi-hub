@@ -1,6 +1,6 @@
 {
   "id": "pi-hub-release-validation",
-  "version": 3,
+  "version": 4,
   "repo": "azmusgb/pi-hub",
   "enforce": false,
   "max_age_s": 259200,
@@ -30,7 +30,9 @@
     "tests/test_movies_mirror.py",
     "tests/test_pi_lock.py",
     "tests/test_stage3.py",
-    "tests/test_release.py"
+    "tests/test_release.py",
+    "tests/test_release_recovery.py",
+    "tests/test_release_shadow.py"
   ],
   "runtime_packages": [
     "fastapi",

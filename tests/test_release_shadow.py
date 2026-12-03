@@ -1,0 +1,146 @@
+"""Shadow mode and the attempt manifest (docs/superpowers/specs/2026-12-01-release-validation-evidence.md): what the runner says
+about the off-Pi evidence verdict, and the trust-file hashes it keeps. The fake Pi is in helpers_release.py."""
+import hashlib
+import json
+import re
+
+import pytest
+
+import helpers_release as fake_pi
+from helpers_release import SHA, _configure_evidence
+
+release_template, release = fake_pi.release_template, fake_pi.release  # the fake Pi's fixtures
+
+
+def test_shadow_evidence_says_when_it_is_not_configured(release):
+    root, _, run = release
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'pi-hub: evidence: not configured' in result.stdout, result.stdout
+
+
+@pytest.mark.parametrize('body, verdict', [
+    ('import sys\nprint(\'{"accepted": false, "reasons": ["signature does not verify"]}\')\nsys.exit(1)\n', 'rejected'),
+    ('import sys\nprint("boom", file=sys.stderr)\nsys.exit(2)\n', 'rejected'),
+    ('print(\'{"accepted": true, "runner": "mac-test", "reasons": []}\')\n', 'accepted'),
+])
+def test_shadow_evidence_never_changes_the_release(release, body, verdict):
+    root, _, run = release
+    _configure_evidence(root, body)
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f'pi-hub: evidence: {verdict} (shadow; the full validation ran)' in result.stdout, result.stdout
+    lines = (root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()
+    assert json.loads(lines[-1])['verdict'] == verdict
+    assert json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())[0]['status'] == 'live'
+
+
+def test_a_failed_release_never_reaches_the_evidence_step(release):
+    root, _, run = release
+    _configure_evidence(root, 'pass\n')
+    result = run('js', py=10, js=1)
+    assert result.returncode != 0
+    assert 'evidence:' not in result.stdout
+
+
+def test_the_shadow_log_records_the_trust_files_it_judged_with(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n')
+    run(py=10, js=1)
+    entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
+    assert len(entry['trust'].split()) == 2 and all(len(h) == 16 for h in entry['trust'].split()), entry
+
+
+def test_the_timing_line_is_also_kept_on_the_pi(release):
+    root, _, run = release
+    result = run(py=10, js=1, pytest_takes=1.2)  # under load the stubbed Python tests cross a second boundary
+    assert result.returncode == 0, result.stdout + result.stderr
+    kept = (root / 'var/lib/pi-hub-releases/last-release-timing.txt').read_text().strip()
+    assert kept.startswith('aaaaaaaaaa unpack ') and 'python tests 10s' in kept and kept.endswith('s'), kept
+
+
+def test_the_release_keeps_full_hashes_of_the_trust_files_it_judged_with(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n')
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
+    assert entry['evidence_commit'] == SHA
+    assert re.fullmatch(r'a{40}\.[A-Za-z0-9]{8}\.sha256', entry['manifest']), entry
+    kept = root / 'var/lib/pi-hub-releases/manifests' / entry['manifest']
+    lines = kept.read_text().splitlines()
+    assert len(lines) == 6, lines
+    assert all(re.fullmatch(r'[0-9a-f]{64}  \S+', l) for l in lines), lines
+    names = [l.split('  ', 1)[1].rsplit('/', 1)[-1] for l in lines]
+    assert names == ['pi-hub-evidence', 'release', 'policy.json', 'allowed_signers', 'evidence.json', 'evidence.json.sig'], names
+    assert lines[1].split('  ', 1)[0] == hashlib.sha256((root.parent / 'release').read_bytes()).hexdigest()
+    assert lines[4].split('  ', 1)[1] == 'evidence.json'
+    assert lines[5].split('  ', 1)[1] == 'evidence.json.sig'
+    assert not list(kept.parent.glob('*.new.*')), 'a half-written manifest was left'
+
+
+def test_a_manifest_that_cannot_be_written_is_said_and_never_stops_the_release(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n')
+    (root / 'var/lib/pi-hub-releases/manifests').parent.mkdir(parents=True, exist_ok=True)
+    (root / 'var/lib/pi-hub-releases/manifests').write_text('in the way')  # mkdir -p fails on a file
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "evidence: couldn't write the trust manifest" in result.stdout, result.stdout
+    entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
+    assert entry['manifest'] is None
+
+
+def test_changed_trust_inputs_are_not_attributed_to_the_verdict(release):
+    root, _, run = release
+    _configure_evidence(root, 'from pathlib import Path\nPath(sys.argv[sys.argv.index("--policy") + 1]).write_text("changed")\nprint("{}")\n')
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "evidence: couldn't write the trust manifest" in result.stdout
+    entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
+    assert entry['manifest'] is None and entry['trust'] == '', entry
+    assert not list((root / 'var/lib/pi-hub-releases/manifests').glob('*'))
+
+
+def test_failed_manifest_publication_removes_partial_file(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n')
+    # Force only manifest publication to fail; the release's other moves still work.
+    runner = root.parent / 'release'
+    script = runner.read_text()
+    target = 'mv -T "$tmp" "$folder/$name"'
+    assert target in script
+    runner.write_text(script.replace(target, 'false', 1))
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "evidence: couldn't write the trust manifest" in result.stdout
+    assert not list((root / 'var/lib/pi-hub-releases/manifests').glob('*'))
+
+
+def test_retried_release_keeps_both_attempt_manifests(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n', staged_rc=1)
+    first = run(py=10, js=1)
+    assert first.returncode != 0
+    _configure_evidence(root, 'print("{}")\n')
+    second = run(py=10, js=1)
+    assert second.returncode == 0, second.stdout + second.stderr
+    entries = [json.loads(line) for line in (root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()]
+    assert len(entries) == 2
+    names = [e['manifest'] for e in entries]
+    assert all(names) and len(set(names)) == 2
+    assert all((root / 'var/lib/pi-hub-releases/manifests' / n).is_file() for n in names)
+
+
+def test_missing_signature_does_not_create_a_manifest_of_an_empty_placeholder(release):
+    root, _, run = release
+    _configure_evidence(root, 'import sys\nsys.exit(1)\n')
+    runner = root.parent / 'release'
+    script = runner.read_text()
+    target = 'git --git-dir="$REPO" cat-file blob "$ev_commit:evidence.json.sig"'
+    assert target in script
+    runner.write_text(script.replace(target, 'false', 1))
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
+    assert entry['verdict'] == 'rejected' and entry['manifest'] is None, entry
