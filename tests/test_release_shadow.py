@@ -173,3 +173,13 @@ def test_missing_signature_does_not_create_a_manifest_of_an_empty_placeholder(re
     assert result.returncode == 0, result.stdout + result.stderr
     entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
     assert entry['verdict'] == 'rejected' and entry['manifest'] is None, entry
+
+
+def test_shadow_locals_read_on_every_path_are_initialised(release):
+    """Under `set -u` on the Pi's bash 5, a bare `local x` is unset, so expanding it on the not-captured path aborts the release.
+    The Mac's bash 3.2 treats it as empty and would not notice, so check the declaration itself."""
+    root, _, _ = release
+    script = (root.parent / 'release').read_text()
+    declaration = next(line for line in script.splitlines() if 'local dir out live' in line)
+    for name in ('trust', 'manifest_name', 'tmp', 'folder'):
+        assert f'{name}=""' in declaration, (name, declaration)

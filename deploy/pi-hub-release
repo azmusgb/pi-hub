@@ -230,7 +230,7 @@ T_STEP=$(now)
 # from the verifier and policy installed by install.sh, never from the pushed tree. One JSON line per release is kept for comparison.
 shadow_evidence() {
   local V=/usr/local/lib/pi-hub/pi-hub-evidence P=/etc/pi-hub/validation/policy.json S=/etc/pi-hub/validation/allowed_signers
-  local dir out live verdict ev_ref="refs/evidence/$SHA" ev_commit runner before after trust="" manifest_name="" tmp="" folder
+  local dir out live verdict ev_ref="refs/evidence/$SHA" ev_commit runner before after trust="" manifest_name="" tmp="" folder=""
   if [ ! -x "$V" ] || [ ! -f "$P" ] || [ ! -f "$S" ]; then say "evidence: not configured (verifier, policy or runner keys missing); the full validation ran"; return 0; fi
   # Pin the evidence ref once: two reads through a moving ref could describe different signed artifacts.
   if ! ev_commit=$(git --git-dir="$REPO" rev-parse --verify "$ev_ref^{commit}" 2>/dev/null) ||
