@@ -640,8 +640,12 @@ def test_the_javascript_tests_run_before_the_python_tests_on_a_good_release(rele
 # what the off-Pi evidence verdict would have been. It never changes the release.
 def _configure_evidence(root, verifier_body, staged_rc=0, staged_say='3 staged files match the commit (0 extra)'):
     v = root / 'usr/local/lib/pi-hub/pi-hub-evidence'
-    v.write_text(f'#!/usr/bin/env python3\nimport sys\nif sys.argv[1] == "verify-staged":\n    print({staged_say!r}); sys.exit({staged_rc})\n' + verifier_body)
+    real = ROOT / 'deploy/pi-hub-evidence'  # the manifest subcommand is the real one: it only hashes files
+    v.write_text('#!/usr/bin/env python3\nimport subprocess, sys\n'
+                 f'if sys.argv[1] == "manifest": sys.exit(subprocess.call([sys.executable, {str(real)!r}] + sys.argv[1:]))\n'
+                 f'if sys.argv[1] == "verify-staged":\n    print({staged_say!r}); sys.exit({staged_rc})\n' + verifier_body)
     v.chmod(0o755)
+    (v.parent / 'pi-hub-release-incoming').write_text('#!/bin/bash\n')  # the installed runner, which the manifest lists
     (root / 'etc/pi-hub/validation').mkdir(parents=True, exist_ok=True)
     (root / 'etc/pi-hub/validation/policy.json').write_text('{}')
     (root / 'etc/pi-hub/validation/allowed_signers').write_text('')
@@ -758,3 +762,27 @@ def test_the_timing_line_is_also_kept_on_the_pi(release):
     assert result.returncode == 0, result.stdout + result.stderr
     kept = (root / 'var/lib/pi-hub-releases/last-release-timing.txt').read_text().strip()
     assert kept.startswith('aaaaaaaaaa unpack ') and 'python tests 10s' in kept and kept.endswith('s'), kept
+
+
+def test_the_release_keeps_full_hashes_of_the_trust_files_it_judged_with(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n')
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    kept = root / 'var/lib/pi-hub-releases/manifests/aaaaaaaaaa.sha256'
+    lines = kept.read_text().splitlines()
+    assert len(lines) == 6, lines
+    assert all(re.fullmatch(r'[0-9a-f]{64}  \S+', l) for l in lines), lines
+    names = [l.split('  ', 1)[1].rsplit('/', 1)[-1] for l in lines]
+    assert names == ['pi-hub-evidence', 'pi-hub-release-incoming', 'policy.json', 'allowed_signers', 'evidence.json', 'evidence.json.sig'], names
+    assert not list(kept.parent.glob('*.new')), 'a half-written manifest was left'
+
+
+def test_a_manifest_that_cannot_be_written_is_said_and_never_stops_the_release(release):
+    root, _, run = release
+    _configure_evidence(root, 'print("{}")\n')
+    (root / 'var/lib/pi-hub-releases/manifests').parent.mkdir(parents=True, exist_ok=True)
+    (root / 'var/lib/pi-hub-releases/manifests').write_text('in the way')  # mkdir -p fails on a file
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "evidence: couldn't write the trust manifest" in result.stdout, result.stdout

@@ -247,6 +247,12 @@ os.makedirs(os.path.dirname(path), exist_ok=True)
 with open(path, "a") as f:
     f.write(json.dumps({"sha": sha, "verdict": verdict, "detail": out[:600], "trust": trust.strip(), "ts": int(time.time())}) + "\n")
 PY
+  # The full hashes of everything this verdict rested on, kept per release (the log line above holds only short ones).
+  mkdir -p "$(dirname "$LOG")/manifests" 2>/dev/null &&
+    python3 "$V" manifest "$V" /usr/local/lib/pi-hub/pi-hub-release-incoming "$P" "$S" "$dir/evidence.json" "$dir/evidence.json.sig" \
+      > "$(dirname "$LOG")/manifests/$SHORT.sha256.new" 2>/dev/null &&
+    mv -f "$(dirname "$LOG")/manifests/$SHORT.sha256.new" "$(dirname "$LOG")/manifests/$SHORT.sha256" ||
+    say "evidence: couldn't write the trust manifest"
   rm -rf "$dir"
   return 0
 }

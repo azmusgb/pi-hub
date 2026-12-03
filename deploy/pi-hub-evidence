@@ -447,6 +447,20 @@ def verify(args, now=None, installed=None):
     return {"accepted": not reasons, "runner": signer, "reasons": reasons}
 
 
+def manifest(paths):
+    """One '<full sha256>  <path>' line per file, in the order given. A file that cannot be read stops it: a manifest
+    that silently left out a trust file would read as complete."""
+    if not paths:
+        raise Reject("no files to list")
+    lines = []
+    for p in paths:
+        try:
+            lines.append(f"{sha256_file(p)}  {p}")
+        except OSError as e:
+            raise Reject(f"cannot read {p}: {type(e).__name__}")
+    return "\n".join(lines) + "\n"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -462,6 +476,8 @@ def main(argv=None):
     for a in ("gitdir", "commit", "policy", "gates", "env", "runner", "key", "out", "started", "finished"):
         m.add_argument("--" + a, required=True)
     m.add_argument("--clean", action="store_true")
+    mf = sub.add_parser("manifest", help="print the full SHA-256 of each file")
+    mf.add_argument("files", nargs="*")
     v = sub.add_parser("verify")
     for a in ("gitdir", "commit", "evidence", "sig", "signers", "policy", "live-commit"):
         v.add_argument("--" + a, required=True)
@@ -481,6 +497,9 @@ def main(argv=None):
             ok, why = verify_staged(args.gitdir, args.commit, args.dir, allowed)
             print(why)
             return 0 if ok else 1
+        if args.cmd == "manifest":
+            sys.stdout.write(manifest(args.files))
+            return 0
         if args.cmd == "gates":
             print(json.dumps(gates_record(args), sort_keys=True))
             return 0
