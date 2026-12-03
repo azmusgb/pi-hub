@@ -230,24 +230,54 @@ T_STEP=$(now)
 # from the verifier and policy installed by install.sh, never from the pushed tree. One JSON line per release is kept for comparison.
 shadow_evidence() {
   local V=/usr/local/lib/pi-hub/pi-hub-evidence P=/etc/pi-hub/validation/policy.json S=/etc/pi-hub/validation/allowed_signers
-  local dir out live verdict ev_ref="refs/evidence/$SHA"
+  local dir out live verdict ev_ref="refs/evidence/$SHA" ev_commit runner before after trust="" manifest_name="" tmp="" folder
   if [ ! -x "$V" ] || [ ! -f "$P" ] || [ ! -f "$S" ]; then say "evidence: not configured (verifier, policy or runner keys missing); the full validation ran"; return 0; fi
-  if ! git --git-dir="$REPO" cat-file -e "$ev_ref:evidence.json" 2>/dev/null; then say "evidence: none pushed for $SHORT; the full validation ran"; return 0; fi
+  # Pin the evidence ref once: two reads through a moving ref could describe different signed artifacts.
+  if ! ev_commit=$(git --git-dir="$REPO" rev-parse --verify "$ev_ref^{commit}" 2>/dev/null) ||
+     ! git --git-dir="$REPO" cat-file -e "$ev_commit:evidence.json" 2>/dev/null; then
+    say "evidence: none pushed for $SHORT; the full validation ran"; return 0
+  fi
   dir=$(mktemp -d) || return 0
   live=$(git --git-dir="$REPO" rev-parse --verify -q "$(basename "$(readlink -f "$CUR" 2>/dev/null)")^{commit}" 2>/dev/null || echo unknown)
-  git --git-dir="$REPO" cat-file blob "$ev_ref:evidence.json" > "$dir/evidence.json" 2>/dev/null || true
-  git --git-dir="$REPO" cat-file blob "$ev_ref:evidence.json.sig" > "$dir/evidence.json.sig" 2>/dev/null || true
+  git --git-dir="$REPO" cat-file blob "$ev_commit:evidence.json" > "$dir/evidence.json" 2>/dev/null || rm -f "$dir/evidence.json"
+  git --git-dir="$REPO" cat-file blob "$ev_commit:evidence.json.sig" > "$dir/evidence.json.sig" 2>/dev/null || rm -f "$dir/evidence.json.sig"
+  # Hash the actual invoked runner, not an assumed incoming path. Relative evidence names refer to the pinned Git object.
+  # Capture before and after verification; a changed/unreadable input must not receive a purported complete manifest.
+  runner=$(readlink -f "$0" 2>/dev/null) || runner=""
+  before=""
+  if [ -n "$runner" ]; then
+    before=$(cd "$dir" && timeout 60 python3 "$V" manifest "$V" "$runner" "$P" "$S" evidence.json evidence.json.sig 2>/dev/null) || before=""
+  fi
   out=$(timeout 60 python3 "$V" verify --gitdir "$REPO" --commit "$SHA" --evidence "$dir/evidence.json" --sig "$dir/evidence.json.sig" \
         --signers "$S" --policy "$P" --live-commit "$live" 2>&1) && verdict=accepted || verdict=rejected
   say "evidence: $verdict (shadow; the full validation ran) $out"
-  python3 - "$(dirname "$LOG")/evidence-shadow.jsonl" "$SHA" "$verdict" "$out" "$(sha256sum "$P" "$S" 2>/dev/null | cut -c1-16 | tr '\n' ' ')" <<'PY' 2>/dev/null || true
+  after=""
+  if [ -n "$before" ]; then
+    after=$(cd "$dir" && timeout 60 python3 "$V" manifest "$V" "$runner" "$P" "$S" evidence.json evidence.json.sig 2>/dev/null) || after=""
+  fi
+  if [ -n "$before" ] && [ "$before" = "$after" ]; then
+    # Unique, full-commit attempt identity; the shadow record below points at this exact observation.
+    folder="$(dirname "$LOG")/manifests"
+    trust=$(printf '%s\n' "$before" | awk 'NR==3 || NR==4 {printf "%s ", substr($1,1,16)}') || trust=""
+    if mkdir -p "$folder" 2>/dev/null && tmp=$(mktemp "$folder/$SHA.new.XXXXXXXX" 2>/dev/null); then
+      local name="$SHA.${tmp##*.}.sha256"
+      if printf '%s\n' "$before" > "$tmp" && mv -T "$tmp" "$folder/$name"; then
+        manifest_name="$name"
+      else
+        rm -f "$tmp" || true
+      fi
+    fi
+  fi
+  if [ -z "$manifest_name" ]; then say "evidence: couldn't write the trust manifest (inputs unavailable, changed or write failed)"; fi
+  python3 - "$(dirname "$LOG")/evidence-shadow.jsonl" "$SHA" "$verdict" "$out" "$trust" "$ev_commit" "$manifest_name" <<'PY' 2>/dev/null || true
 import json, os, sys, time
-path, sha, verdict, out, trust = sys.argv[1:]
+path, sha, verdict, out, trust, evidence_commit, manifest_name = sys.argv[1:]
 os.makedirs(os.path.dirname(path), exist_ok=True)
 with open(path, "a") as f:
-    f.write(json.dumps({"sha": sha, "verdict": verdict, "detail": out[:600], "trust": trust.strip(), "ts": int(time.time())}) + "\n")
+    f.write(json.dumps({"sha": sha, "verdict": verdict, "detail": out[:600], "trust": trust.strip(),
+                        "evidence_commit": evidence_commit, "manifest": manifest_name or None, "ts": int(time.time())}) + "\n")
 PY
-  rm -rf "$dir"
+  rm -rf "$dir" || true
   return 0
 }
 

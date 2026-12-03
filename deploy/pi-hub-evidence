@@ -9,6 +9,7 @@
                                            exit 0 only if every tracked file in D is byte-identical to the commit's blob
   make     --gitdir G --commit C --policy P --gates F --env E --runner ID --key K --out DIR
                                            write DIR/evidence.json and DIR/evidence.json.sig (ssh-keygen -Y sign)
+  manifest FILE [FILE ...]                 print full SHA-256 hashes of bounded regular files (no symlinks)
   verify   --gitdir G --commit C --evidence E --sig S --signers A --policy P --live-commit L
                                            exit 0 and {"accepted": true} only when every check holds; exit 1 and the reasons otherwise
 
@@ -447,6 +448,22 @@ def verify(args, now=None, installed=None):
     return {"accepted": not reasons, "runner": signer, "reasons": reasons}
 
 
+def manifest(paths):
+    """One '<full sha256>  <path>' line per file, in the order given. A file that cannot be read stops it: a manifest
+    that silently left out a trust file would read as complete."""
+    if not paths:
+        raise Reject("no files to list")
+    lines = []
+    for p in paths:
+        if any(c in p for c in "\r\n\\"):
+            raise Reject("unsafe manifest path")
+        try:
+            lines.append(f"{hashlib.sha256(read_nofollow(p)).hexdigest()}  {p}")
+        except OSError as e:
+            raise Reject(f"cannot read {p}: {type(e).__name__}")
+    return "\n".join(lines) + "\n"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -462,6 +479,8 @@ def main(argv=None):
     for a in ("gitdir", "commit", "policy", "gates", "env", "runner", "key", "out", "started", "finished"):
         m.add_argument("--" + a, required=True)
     m.add_argument("--clean", action="store_true")
+    mf = sub.add_parser("manifest", help="print the full SHA-256 of each file")
+    mf.add_argument("files", nargs="*")
     v = sub.add_parser("verify")
     for a in ("gitdir", "commit", "evidence", "sig", "signers", "policy", "live-commit"):
         v.add_argument("--" + a, required=True)
@@ -481,6 +500,9 @@ def main(argv=None):
             ok, why = verify_staged(args.gitdir, args.commit, args.dir, allowed)
             print(why)
             return 0 if ok else 1
+        if args.cmd == "manifest":
+            sys.stdout.write(manifest(args.files))
+            return 0
         if args.cmd == "gates":
             print(json.dumps(gates_record(args), sort_keys=True))
             return 0

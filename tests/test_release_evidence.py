@@ -1,6 +1,7 @@
 """Release validation evidence (docs/superpowers/specs/2026-12-01-release-validation-evidence.md): the verifier accepts
 exactly one thing, and every other state (absent, forged, stale, partial, for another tree) is a rejection."""
 import copy
+import hashlib
 import importlib.machinery
 import importlib.util
 import json
@@ -599,3 +600,40 @@ def test_junit_reports_a_module_skipped_whole(tmp_path):
     assert ev.junit_skipped_modules(str(xml)) == ["tests/test_release_isolation.py"]
     assert ev.junit_files(str(xml), "pytest") == ["tests/test_stage3.py"]
     assert ev.junit_skipped_modules(str(tmp_path / "absent.xml")) == []
+
+
+def test_the_manifest_lists_full_hashes_in_the_order_given(tmp_path):
+    a, b = tmp_path / 'a', tmp_path / 'b'
+    a.write_bytes(b'one')
+    b.write_bytes(b'')
+    out = ev.manifest([str(b), str(a)]).splitlines()
+    assert out == [f'{hashlib.sha256(b"").hexdigest()}  {b}', f'{hashlib.sha256(b"one").hexdigest()}  {a}']
+    assert all(len(l.split('  ')[0]) == 64 for l in out)
+
+
+def test_a_manifest_with_an_unreadable_or_missing_file_is_refused(tmp_path):
+    good = tmp_path / 'good'
+    good.write_text('x')
+    with pytest.raises(ev.Reject, match='cannot read'):
+        ev.manifest([str(good), str(tmp_path / 'absent')])
+    with pytest.raises(ev.Reject, match='cannot read'):
+        ev.manifest([str(tmp_path)])  # a directory is not a file
+    with pytest.raises(ev.Reject, match='no files'):
+        ev.manifest([])
+
+
+def test_manifest_refuses_special_files_and_ambiguous_paths(tmp_path):
+    import os
+    good = tmp_path / 'good'
+    good.write_bytes(b'good')
+    link = tmp_path / 'link'
+    link.symlink_to(good)
+    fifo = tmp_path / 'fifo'
+    os.mkfifo(fifo)
+    for path in (link, fifo):
+        with pytest.raises(ev.Reject, match='cannot read'):
+            ev.manifest([str(path)])
+    strange = tmp_path / 'line\nbreak'
+    strange.write_bytes(b'x')
+    with pytest.raises(ev.Reject, match='unsafe manifest path'):
+        ev.manifest([str(strange)])
