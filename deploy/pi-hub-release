@@ -258,10 +258,11 @@ shadow_evidence() {
   if [ -n "$before" ] && [ "$before" = "$after" ]; then
     # Unique, full-commit attempt identity; the shadow record below points at this exact observation.
     folder="$(dirname "$LOG")/manifests"
-    trust=$(printf '%s\n' "$before" | awk 'NR==3 || NR==4 {printf "%s ", substr($1,1,16)}')
-    if mkdir -p "$folder" 2>/dev/null && tmp=$(mktemp "$folder/$SHA.XXXXXXXX.new" 2>/dev/null); then
-      if printf '%s\n' "$before" > "$tmp" && mv -f "$tmp" "${tmp%.new}.sha256"; then
-        manifest_name=$(basename "${tmp%.new}.sha256")
+    trust=$(printf '%s\n' "$before" | awk 'NR==3 || NR==4 {printf "%s ", substr($1,1,16)}') || trust=""
+    if mkdir -p "$folder" 2>/dev/null && tmp=$(mktemp "$folder/$SHA.new.XXXXXXXX" 2>/dev/null); then
+      local name="$SHA.${tmp##*.}.sha256"
+      if printf '%s\n' "$before" > "$tmp" && mv -T "$tmp" "$folder/$name"; then
+        manifest_name="$name"
       else
         rm -f "$tmp" || true
       fi
@@ -276,7 +277,7 @@ with open(path, "a") as f:
     f.write(json.dumps({"sha": sha, "verdict": verdict, "detail": out[:600], "trust": trust.strip(),
                         "evidence_commit": evidence_commit, "manifest": manifest_name or None, "ts": int(time.time())}) + "\n")
 PY
-  rm -rf "$dir"
+  rm -rf "$dir" || true
   return 0
 }
 
@@ -417,6 +418,9 @@ for f in "${SUPPORT[@]}"; do
 done
 recover() {
   result=$?
+  # Restoring the old release is not interruptible: a further TERM, HUP or INT would run the earlier `exit 143` trap and
+  # stop the restore half-way, leaving the new files under the old link.
+  trap '' TERM HUP INT
   trap - EXIT ERR
   if [ "$result" != 0 ]; then
     say "release failed; restoring application and supporting files"

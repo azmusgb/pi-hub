@@ -135,6 +135,16 @@ systemctl)
   fi
   if [ "$*" = "restart pi-hub pi-hub-helper x2d-camera-failover" ] && [ "$FAIL" = switch ] && [ ! -e "$CALLS.failed" ]; then
     : > "$CALLS.failed"; exit 1
+  fi
+  # The release is told to stop while the new app starts, and again while it restores the old one.
+  if [ "$*" = "restart pi-hub pi-hub-helper x2d-camera-failover" ] && [ "$FAIL" = term-twice ]; then
+    kill -TERM "$RUNNER_PID"
+  fi
+  if [ "$*" = daemon-reload ] && [ "$FAIL" = term-in-recovery ] && [ ! -e "$CALLS.failed" ]; then
+    : > "$CALLS.failed"; kill -TERM "$RUNNER_PID"; exit 1
+  fi
+  if [ "$*" = daemon-reload ] && [ "$FAIL" = term-in-recovery ] && [ -e "$CALLS.failed" ]; then
+    kill -HUP "$RUNNER_PID"
   fi ;;
 curl)
   for last; do :; done
@@ -782,7 +792,7 @@ def test_the_release_keeps_full_hashes_of_the_trust_files_it_judged_with(release
     assert lines[1].split('  ', 1)[0] == hashlib.sha256((root.parent / 'release').read_bytes()).hexdigest()
     assert lines[4].split('  ', 1)[1] == 'evidence.json'
     assert lines[5].split('  ', 1)[1] == 'evidence.json.sig'
-    assert not list(kept.parent.glob('*.new')), 'a half-written manifest was left'
+    assert not list(kept.parent.glob('*.new.*')), 'a half-written manifest was left'
 
 
 def test_a_manifest_that_cannot_be_written_is_said_and_never_stops_the_release(release):
@@ -814,7 +824,7 @@ def test_failed_manifest_publication_removes_partial_file(release):
     # Force only manifest publication to fail; the release's other moves still work.
     runner = root.parent / 'release'
     script = runner.read_text()
-    target = 'mv -f "$tmp" "\x24{tmp%.new}.sha256"'
+    target = 'mv -T "$tmp" "$folder/$name"'
     assert target in script
     runner.write_text(script.replace(target, 'false', 1))
     result = run(py=10, js=1)
@@ -836,3 +846,42 @@ def test_retried_release_keeps_both_attempt_manifests(release):
     names = [e['manifest'] for e in entries]
     assert all(names) and len(set(names)) == 2
     assert all((root / 'var/lib/pi-hub-releases/manifests' / n).is_file() for n in names)
+
+def _restored(root, helper):
+    assert (root / 'opt/pi-hub/current').resolve().name == 'previous'
+    assert helper.read_text() == 'old helper'
+    assert (root / 'usr/local/bin/pi-status.py').read_text() == 'old status'
+    assert (root / 'etc/systemd/system/pi-hub.service').read_text() == 'old unit'
+    assert not list((root / 'opt/pi-hub/current').parent.glob('current.new')), 'a half-made switch link was left'
+
+
+def test_a_stop_while_the_new_app_starts_rolls_back_to_the_running_release(release):
+    root, helper, run = release
+    result = run('term-twice')
+    assert result.returncode == 143, (result.returncode, result.stdout, result.stderr)
+    _restored(root, helper)
+    assert json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())[0]['status'] == 'rolled-back'
+
+
+def test_a_second_stop_during_recovery_does_not_cut_the_recovery_short(release):
+    root, helper, run = release
+    result = run('term-in-recovery')
+    assert result.returncode != 0, result.stdout + result.stderr
+    _restored(root, helper)
+    calls = (root.parent / 'calls').read_text().splitlines()
+    assert calls.count('restart pi-status pi-hub pi-hub-helper x2d-camera-failover') == 1, calls
+    assert json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())[0]['status'] == 'rolled-back'
+
+
+def test_missing_signature_does_not_create_a_manifest_of_an_empty_placeholder(release):
+    root, _, run = release
+    _configure_evidence(root, 'import sys\nsys.exit(1)\n')
+    runner = root.parent / 'release'
+    script = runner.read_text()
+    target = 'git --git-dir="$REPO" cat-file blob "$ev_commit:evidence.json.sig"'
+    assert target in script
+    runner.write_text(script.replace(target, 'false', 1))
+    result = run(py=10, js=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    entry = json.loads((root / 'var/lib/pi-hub-releases/evidence-shadow.jsonl').read_text().splitlines()[-1])
+    assert entry['verdict'] == 'rejected' and entry['manifest'] is None, entry
