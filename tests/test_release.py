@@ -134,6 +134,16 @@ systemctl)
   fi
   if [ "$*" = "restart pi-hub pi-hub-helper x2d-camera-failover" ] && [ "$FAIL" = switch ] && [ ! -e "$CALLS.failed" ]; then
     : > "$CALLS.failed"; exit 1
+  fi
+  # The release is told to stop while the new app starts, and again while it restores the old one.
+  if [ "$*" = "restart pi-hub pi-hub-helper x2d-camera-failover" ] && [ "$FAIL" = term-twice ]; then
+    kill -TERM "$RUNNER_PID"
+  fi
+  if [ "$*" = daemon-reload ] && [ "$FAIL" = term-in-recovery ] && [ ! -e "$CALLS.failed" ]; then
+    : > "$CALLS.failed"; kill -TERM "$RUNNER_PID"; exit 1
+  fi
+  if [ "$*" = daemon-reload ] && [ "$FAIL" = term-in-recovery ] && [ -e "$CALLS.failed" ]; then
+    kill -HUP "$RUNNER_PID"
   fi ;;
 curl)
   for last; do :; done
@@ -758,3 +768,29 @@ def test_the_timing_line_is_also_kept_on_the_pi(release):
     assert result.returncode == 0, result.stdout + result.stderr
     kept = (root / 'var/lib/pi-hub-releases/last-release-timing.txt').read_text().strip()
     assert kept.startswith('aaaaaaaaaa unpack ') and 'python tests 10s' in kept and kept.endswith('s'), kept
+
+
+def _restored(root, helper):
+    assert (root / 'opt/pi-hub/current').resolve().name == 'previous'
+    assert helper.read_text() == 'old helper'
+    assert (root / 'usr/local/bin/pi-status.py').read_text() == 'old status'
+    assert (root / 'etc/systemd/system/pi-hub.service').read_text() == 'old unit'
+    assert not list((root / 'opt/pi-hub/current').parent.glob('current.new')), 'a half-made switch link was left'
+
+
+def test_a_stop_while_the_new_app_starts_rolls_back_to_the_running_release(release):
+    root, helper, run = release
+    result = run('term-twice')
+    assert result.returncode == 143, (result.returncode, result.stdout, result.stderr)
+    _restored(root, helper)
+    assert json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())[0]['status'] == 'rolled-back'
+
+
+def test_a_second_stop_during_recovery_does_not_cut_the_recovery_short(release):
+    root, helper, run = release
+    result = run('term-in-recovery')
+    assert result.returncode != 0, result.stdout + result.stderr
+    _restored(root, helper)
+    calls = (root.parent / 'calls').read_text().splitlines()
+    assert calls.count('restart pi-status pi-hub pi-hub-helper x2d-camera-failover') == 1, calls
+    assert json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())[0]['status'] == 'rolled-back'
