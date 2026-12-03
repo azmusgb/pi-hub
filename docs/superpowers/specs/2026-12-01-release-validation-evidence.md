@@ -75,6 +75,13 @@ After the full Pi validation passes, the runner calls the verifier and prints an
 `evidence: rejected (reasons)`. The release outcome never depends on it. A run of representative releases compares the
 verdicts; every discrepancy is investigated before enforcement.
 
+Four separate things are kept apart in `pi-hub-evidence qualify --log evidence-shadow.jsonl --manifests manifests/` (read-only; it
+enables nothing): the **raw verdict** as recorded, whether the **trust manifest is complete** (named for the commit, present on disk,
+six lines of full SHA-256 hashes, and its policy and signers hashes agree with the recorded `trust`), whether the **observation is
+complete** (40-hex `sha` and `evidence_commit`, `ts`, a recognised verdict), and **qualifies**, true only when all three hold with
+the verdict `accepted`. Anything missing, unreadable or unparseable does not qualify, and a commit counts once toward the summary
+however many attempts it has.
+
 ## Rollback
 
 Enforcement is one switch, `enforce` in `/etc/pi-hub/validation/policy.json`, default false. Setting it false, or deleting the

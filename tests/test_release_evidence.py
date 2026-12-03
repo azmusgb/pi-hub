@@ -637,3 +637,137 @@ def test_manifest_refuses_special_files_and_ambiguous_paths(tmp_path):
     strange.write_bytes(b'x')
     with pytest.raises(ev.Reject, match='unsafe manifest path'):
         ev.manifest([str(strange)])
+
+
+# --- shadow qualification (ENG-03): the raw verdict is not the same as "counts toward enforcement" ---
+SHA = "a" * 40
+EVC = "b" * 40
+
+
+def _manifest_text():
+    return "".join(f"{c * 64}  /f{i}\n" for i, c in enumerate("123456"))
+
+
+def _shadow(tmp_path, records, manifests=None):
+    """Write a log and the named manifest files; returns qualify()'s result. Records are dicts or raw strings."""
+    mdir = tmp_path / "manifests"
+    mdir.mkdir(exist_ok=True)
+    for name, text in (manifests or {}).items():
+        (mdir / name).write_text(text)
+    log = tmp_path / "evidence-shadow.jsonl"
+    log.write_text("".join((r if isinstance(r, str) else json.dumps(r)) + "\n" for r in records))
+    return ev.qualify(str(log), str(mdir))
+
+
+def _rec(**kw):
+    trust = " ".join(l[:16] for l in _manifest_text().splitlines()[2:4])
+    r = {"sha": SHA, "verdict": "accepted", "detail": "", "trust": trust, "evidence_commit": EVC,
+         "manifest": f"{SHA}.AbCd1234.sha256", "ts": 1_800_000_000}
+    r.update(kw)
+    return r
+
+
+def _one(tmp_path, rec, manifests="default"):
+    files = manifests if manifests != "default" else ({rec["manifest"]: _manifest_text()} if rec.get("manifest") else {})
+    return _shadow(tmp_path, [rec], files)["observations"][0]
+
+
+def test_accepted_with_a_complete_manifest_qualifies(tmp_path):
+    o = _one(tmp_path, _rec())
+    assert o["raw_verdict"] == "accepted" and o["manifest_complete"]["ok"] and o["observation_complete"]["ok"] and o["qualifies"]
+
+
+def test_rejected_with_a_complete_manifest_does_not_qualify(tmp_path):
+    o = _one(tmp_path, _rec(verdict="rejected"))
+    assert o["raw_verdict"] == "rejected" and o["manifest_complete"]["ok"] and not o["qualifies"]
+
+
+def test_accepted_with_no_manifest_recorded_does_not_qualify(tmp_path):
+    o = _one(tmp_path, _rec(manifest=None, trust=""))
+    assert o["raw_verdict"] == "accepted" and not o["manifest_complete"]["ok"] and not o["qualifies"]
+    assert not _one(tmp_path, _rec(manifest=""))["qualifies"]
+
+
+def test_accepted_with_the_manifest_file_absent_does_not_qualify(tmp_path):
+    o = _one(tmp_path, _rec(), manifests={})
+    assert "absent" in o["manifest_complete"]["reason"] and not o["qualifies"]
+
+
+def test_a_truncated_or_short_hash_manifest_does_not_qualify(tmp_path):
+    name = _rec()["manifest"]
+    full = _manifest_text()
+    for bad in (full[:-1], full[:-70], "\n".join(full.splitlines()[:4]) + "\n", full.replace("3" * 64, "3" * 63, 1), "", full + full):
+        o = _one(tmp_path, _rec(), manifests={name: bad})
+        assert not o["manifest_complete"]["ok"] and not o["qualifies"], bad
+
+
+def test_trust_prefix_that_disagrees_with_the_manifest_does_not_qualify(tmp_path):
+    o = _one(tmp_path, _rec(trust="0" * 16 + " " + "4" * 16))
+    assert "trust" in o["manifest_complete"]["reason"] and not o["qualifies"]
+    assert not _one(tmp_path, _rec(trust=""))["qualifies"]
+
+
+def test_a_manifest_named_for_another_commit_does_not_qualify(tmp_path):
+    other = f"{'c' * 40}.AbCd1234.sha256"
+    o = _one(tmp_path, _rec(manifest=other), manifests={other: _manifest_text()})
+    assert not o["qualifies"]
+
+
+def test_a_manifest_that_is_a_symlink_does_not_qualify(tmp_path):
+    rec = _rec()
+    real = tmp_path / "real"
+    real.write_text(_manifest_text())
+    (tmp_path / "manifests").mkdir()
+    (tmp_path / "manifests" / rec["manifest"]).symlink_to(real)
+    assert not _shadow(tmp_path, [rec])["observations"][0]["qualifies"]
+
+
+@pytest.mark.parametrize("field,value", [("sha", None), ("sha", "abc"), ("evidence_commit", None), ("evidence_commit", "z" * 40),
+                                          ("ts", None), ("ts", "1800000000"), ("ts", True), ("verdict", None), ("verdict", "maybe")])
+def test_an_observation_with_a_missing_or_malformed_field_does_not_qualify(tmp_path, field, value):
+    rec = _rec()
+    rec[field] = value
+    o = _one(tmp_path, rec, manifests={rec["manifest"]: _manifest_text()})
+    assert not o["observation_complete"]["ok"] and not o["qualifies"]
+    rec = _rec()
+    del rec[field]
+    assert not _one(tmp_path, rec, manifests={rec["manifest"]: _manifest_text()})["qualifies"]
+
+
+def test_an_unparseable_log_line_is_kept_and_does_not_qualify(tmp_path):
+    out = _shadow(tmp_path, ["{not json", "[1]", _rec()], {_rec()["manifest"]: _manifest_text()})
+    assert [o["qualifies"] for o in out["observations"]] == [False, False, True]
+    assert out["observations"][0]["raw_verdict"] is None
+    assert out["summary"]["observations"] == 3 and out["summary"]["qualifying_observations"] == 1
+
+
+def test_a_missing_log_is_an_error_and_qualifies_nothing(tmp_path):
+    out = ev.qualify(str(tmp_path / "absent.jsonl"), str(tmp_path))
+    assert "error" in out and out["observations"] == [] and out["summary"]["qualifying_commits"] == 0
+    assert ev.main(["qualify", "--log", str(tmp_path / "absent.jsonl"), "--manifests", str(tmp_path)]) == 1
+
+
+def test_an_empty_log_has_an_empty_summary(tmp_path):
+    out = _shadow(tmp_path, [])
+    assert out["observations"] == [] and out["summary"] == {
+        "observations": 0, "qualifying_observations": 0, "distinct_commits": 0, "qualifying_commits": 0}
+
+
+def test_repeated_attempts_for_one_commit_count_once(tmp_path):
+    names = [f"{SHA}.Try{i}.sha256" for i in range(3)]
+    recs = [_rec(manifest=names[0], verdict="rejected"), _rec(manifest=names[1]), _rec(manifest=names[2], ts=1_800_000_100)]
+    recs.append(_rec(sha="d" * 40, manifest=f"{'d' * 40}.Zz1.sha256", verdict="rejected"))
+    out = _shadow(tmp_path, recs, {n: _manifest_text() for n in names + [recs[3]["manifest"]]})
+    assert out["summary"] == {"observations": 4, "qualifying_observations": 2, "distinct_commits": 2, "qualifying_commits": 1}
+
+
+def test_qualify_cli_prints_json_and_leaves_inputs_alone(tmp_path, capsys):
+    rec = _rec()
+    log = tmp_path / "log.jsonl"
+    log.write_text(json.dumps(rec) + "\n")
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m" / rec["manifest"]).write_text(_manifest_text())
+    before = log.read_bytes()
+    assert ev.main(["qualify", "--log", str(log), "--manifests", str(tmp_path / "m")]) == 0
+    assert json.loads(capsys.readouterr().out)["summary"]["qualifying_commits"] == 1
+    assert log.read_bytes() == before
