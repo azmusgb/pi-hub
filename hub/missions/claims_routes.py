@@ -42,7 +42,7 @@ def _down(e, **more):
 def _read(fn, **unknown):
     try:
         return JSONResponse(fn(db.conn()), headers=NO_CACHE)
-    except sqlite3.Error as e:
+    except (sqlite3.Error, ValueError) as e:  # ValueError: a stored JSON column that doesn't parse
         return _down(e, **unknown)
 
 
@@ -61,7 +61,7 @@ async def _write(request, fn, *args):
         store.ready()
         with db.transaction() as c:
             status, answer = fn(c, *args, body, log.clock())
-    except sqlite3.Error as e:
+    except (sqlite3.Error, ValueError) as e:  # ValueError: a stored body that doesn't parse (the retry check)
         print(f"missions: the claims ledger can't be written: {e}", file=sys.stderr, flush=True)
         return JSONResponse({"error": "unavailable", "detail": "Not recorded: the claims ledger can't be written.",
                              "mode": claims.MODE}, status_code=503, headers={"Cache-Control": "no-store"})

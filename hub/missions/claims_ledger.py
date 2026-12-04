@@ -47,7 +47,7 @@ def _prior(c, event_id, payload_hash):
     row = c.execute("SELECT body FROM mission_events WHERE event_id = ?", (event_id,)).fetchone()
     if row is None:
         return None, None
-    logged = json.loads(row["body"])
+    logged = json.loads(row["body"])  # a corrupt body is a ValueError: the route answers 503, never a guess
     return ("replay", logged) if logged.get("payload_hash") == payload_hash else ("conflict", None)
 
 

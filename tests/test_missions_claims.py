@@ -448,3 +448,24 @@ def test_a_lease_with_only_a_future_report_is_unknown_not_active():
                               1_764_093_600 - 30) == "active"  # a few seconds of skew is normal
 
 
+def corrupt(sql, *args):
+    db.conn().execute(sql, args)
+
+
+def test_a_corrupt_stored_checkpoint_reads_as_unknown_not_a_500():
+    cid = claim().json()["claim"]["id"]
+    mutate(cid, "checkpoint", **point())
+    corrupt("UPDATE mission_claims SET checkpoint = '{not json'")
+    r, o = listing(), ownership()
+    assert (r.status_code, r.json()["claims"]) == (503, "unknown")
+    assert (o.status_code, o.json()["owner"]) == (503, "unknown")
+
+
+def test_a_corrupt_logged_body_on_an_idempotent_retry_is_503_not_a_500():
+    body = {"repo": REPO, "atoms": ["branch:feat/x"], "execution": SESSION, "idempotency_key": "retry-key-0002"}
+    assert client.post("/api/missions/claims", headers=HEAD, json=body).status_code == 200
+    corrupt("UPDATE mission_events SET body = '{not json' WHERE type = 'claim.granted'")
+    r = client.post("/api/missions/claims", headers=HEAD, json=body)
+    assert r.status_code == 503 and r.json()["error"] == "unavailable"
+
+
