@@ -55,6 +55,11 @@ export const DEFAULTS = { ...SETTINGS, turn: 0 };
 export const model = () => ({ settings: { ...SETTINGS }, defaults: { ...DEFAULTS }, controls: CONTROLS, applying: false });
 export const ready90 = { ...ready, rotate: 90, size: [640, 480], engine: 'picamera2' };
 export const tick = () => new Promise((r) => setTimeout(r, 0));
+// Wait for what a test is about to assert, not for a count of timer turns: a busy loop needs more of them, a quiet one fewer.
+export async function until(cond, what = 'the page to settle', turns = 500) {
+  for (let i = 0; i < turns; i++) { if (cond()) return; await tick(); }
+  throw new Error(`gave up waiting for ${what}`);
+}
 
 export function change(el, value) {
   if (el.type === 'checkbox') el.checked = value; else el.value = String(value);
