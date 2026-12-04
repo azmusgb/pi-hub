@@ -1,0 +1,52 @@
+name: ci
+
+# The repo's two existing suites on hosted runners, the same commands tests/gates.sh runs (A43 T1). No deploy, no secrets,
+# no signing: this workflow can only read the repository. Browser gates (tests/browser) are not here yet.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Only a superseded pull-request run is cancelled: a push to main must finish, or that commit has no result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The Pi runs Python 3.13.5.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      # The Pi's package versions (includes pytest and pytest-xdist), so a pass is a pass against what the Pi runs.
+      - run: python -m pip install -r deploy/validation/pi-runtime.txt
+      # The Pi's release runs the tests at umask 0002 and in en-GB (see PI_TEST_ENV in tests/helpers/gates_plan.mjs).
+      - run: |
+          umask 0002
+          export LANG=en_GB.UTF-8 LC_ALL=en_GB.UTF-8
+          HUB_NO_SAMPLER=1 python -m pytest -q -p no:cacheprovider -n 4 --dist loadfile tests
+
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The repo pins no Node version (no .nvmrc, no engines); 26.13.1 is what its release validation was run with.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.13.1"
+      - run: |
+          umask 0002
+          export LANG=en_GB.UTF-8 LC_ALL=en_GB.UTF-8
+          node --test tests/*.mjs
