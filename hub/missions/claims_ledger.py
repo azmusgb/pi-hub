@@ -339,4 +339,3 @@ def ownership(c, now, repo, kind, name):
     return {**base, "owner": record["execution"], "initiative": record["mission"], "basis": "claim",
             "claim": record["id"], "claim_state": shaped_claim["lease"], "last_report": shaped_claim["last_report"],
             "reachability": shaped_claim["reachability"], "contested": [r["id"] for r in live if r is not record]}
-
