@@ -77,7 +77,7 @@ def shaped(c, state, claim, now, executions=None):
     """One claim as the API shows it: stored facts, the derived lease state, and the holder's session."""
     ex = (executions or {}).get(claim["execution"]) if executions is not None else _execution(c, claim["execution"])
     lease = claims.lease_state(claim, ex, now)
-    at, basis = claims.last_report(claim, ex)
+    at, basis = claims.last_report(claim, ex, now)
     return {"id": claim["id"], "repo": claim["repo"], "execution": claim["execution"], "mission": claim["mission"],
             "atoms": [{"atom": a, "fence": r["fence"]} for a, r in sorted(_atoms_of(state, claim["id"]).items())],
             "status": claim["status"], "lease": lease, "version": claim["version"],

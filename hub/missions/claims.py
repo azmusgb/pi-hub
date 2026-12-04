@@ -106,9 +106,13 @@ def next_fence(rows, repo, atom):
     return 1 + max((r["fence"] for r in rows if r["repo"] == repo and r["atom"] == atom), default=0)
 
 
-def last_report(claim, execution):
+SKEW = 60  # seconds a source's clock may run ahead of the hub's before its report stops counting
+
+
+def last_report(claim, execution, now):
     """(seconds or None, source) of the claim holder's latest sign of life: the later of the claim's own last_seen_at
-    (grant, checkpoint) and its execution's last report (§3.4). A time that can't be read is not a report."""
+    (grant, checkpoint: the hub's clock) and its execution's last report (§3.4). A time that can't be read is not a
+    report, and neither is one dated more than SKEW ahead of `now`: a source's own clock can't hold a lease open."""
     times = []
     own = parse_at(claim.get("last_seen_at"))
     if own:
@@ -116,7 +120,7 @@ def last_report(claim, execution):
     if execution:
         for col in ("logged_at", "tool_at"):
             t = parse_at(execution.get(col))
-            if t:
+            if t and t.timestamp() <= now + SKEW:
                 times.append((t.timestamp(), "execution"))
     return max(times) if times else (None, None)
 
@@ -131,11 +135,11 @@ def lease_state(claim, execution, now):
         return "taken_over"
     if execution and execution.get("state") == "ended":
         return "expired"
-    at, _ = last_report(claim, execution)
+    at, _ = last_report(claim, execution, now)
     if at is None:
         return "unknown"
     age = now - at
-    if age < 0 or age < TUNABLES["quiet_after"]:
+    if age < TUNABLES["quiet_after"]:
         return "active"
     if execution and execution.get("state") == "turn_finished" and age < TUNABLES["waiting_hold"]:
         return "waiting"

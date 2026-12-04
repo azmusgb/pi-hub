@@ -429,3 +429,22 @@ def test_every_answer_says_advisory_and_none_claims_enforcement():
     assert all(a["mode"] == "advisory" for a in answers)
     assert not any(a.get("enforced") for a in answers)
     assert "not a security boundary" in answers[0]["note"]
+
+
+# ---- QA fixes: clock skew, corrupt stored rows, boolean versions ----
+
+def test_a_future_dated_session_report_cannot_keep_a_lease_active():
+    post("claude", [session("session.attached", 10 * 86400, cwd_name="pi-hub")])  # `at` ten days ahead of the hub
+    claim()
+    clock[0] += 40 * 60
+    body = listing().json()["claims"][0]
+    assert body["lease"] == "stale" and body["last_report_basis"] == "claim"
+
+
+def test_a_lease_with_only_a_future_report_is_unknown_not_active():
+    ahead = {"logged_at": "2099-01-01T00:00:00+00:00", "tool_at": None, "state": "working"}
+    assert claims.lease_state({"status": "held", "last_seen_at": None}, ahead, 1_764_093_600) == "unknown"
+    assert claims.lease_state({"status": "held", "last_seen_at": "2025-11-25T18:00:30+00:00"}, None,
+                              1_764_093_600 - 30) == "active"  # a few seconds of skew is normal
+
+
