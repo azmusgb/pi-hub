@@ -174,12 +174,18 @@ def grant(c, body, now):
                  reported=bool(event["conflicts"]))
 
 
+def _version(v):
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 1
+
+
 def _held(state, claim_id, body):
     """(claim row, None) or (None, a refusal): the claim exists and is the version the caller saw."""
     row = state["rows"]["mission_claims"].get((claims.OPS, claim_id))
     if row is None:
         return None, refuse(404, "no_such_claim", "There is no such claim.")
     seen = body.get("if_version")
+    if seen is not None and not _version(seen):
+        return None, refuse(400, "bad_field", "if_version is the claim's version, a whole number of 1 or more.")
     if seen is not None and seen != row["version"]:
         return None, refuse(409, "version_conflict", "The claim changed since you read it.", version=row["version"])
     if row["status"] != claims.LIVE:

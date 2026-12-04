@@ -469,3 +469,9 @@ def test_a_corrupt_logged_body_on_an_idempotent_retry_is_503_not_a_500():
     assert r.status_code == 503 and r.json()["error"] == "unavailable"
 
 
+@pytest.mark.parametrize("version", [True, False, "1", 1.0, 0, -1])
+def test_if_version_is_a_positive_integer_not_a_boolean(version):
+    cid = claim().json()["claim"]["id"]
+    r = mutate(cid, "release", if_version=version)
+    assert r.status_code == 400 and r.json()["error"] == "bad_field"
+    assert listing().json()["claims"][0]["status"] == "held"
