@@ -10,6 +10,7 @@ tables (JSON columns as text), so live rows and replayed rows compare as they ar
 (IN_PLACE) and nothing else, and rebuild keeps those columns from the live row (plan decision 4)."""
 import json
 
+from . import claims
 from .contract import parse_at
 
 # table -> its key columns
@@ -21,6 +22,8 @@ KEYS = {
     "mission_evidence": ("initiative", "id"),
     "mission_executions": ("initiative", "id"),
     "mission_task_states": ("initiative", "task"),
+    "mission_claims": ("initiative", "id"),  # A43: claims and their atoms, all in the system initiative `ops`
+    "mission_claim_atoms": ("initiative", "claim", "atom"),
 }
 IN_PLACE = ("tool_state", "tool", "tool_label", "tool_at")  # execution columns only unlogged tool events write
 TOOL = frozenset({"tool.running", "tool.finished"})
@@ -108,6 +111,8 @@ def apply(state, event):
         return _revision(state, event)
     if etype in MIRRORED:
         return []
+    if etype in claims.EVENTS:
+        return claims.apply(state, event)
     if etype in REVISION_STATUS or etype == "initiative.status":
         return _owner(state, event)
     changes = []

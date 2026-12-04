@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 
 from . import movie_night, room_camera, room_looks, room_snapshots, bambuddy, lab_start, freshness, gate, actions, ask, auth, db, digest, events, filament, needs, paperless, printer_control, records, reminders, homecontrol, laundry, now, outside, plex, printing, recorder, sources, system, wifi, lab, lab_hold, lab_guard, quick, quick_layers, quick_monitor, quick_start, quick_worker, uploads, display_pairing, display_routes, devices, assistant_api, releases, notify_routes, decisions, systems, today, hms_ack, things
-from .missions import log as mission_log, routes as mission_routes
+from .missions import claims_routes, log as mission_log, routes as mission_routes
 
 STATIC = Path(__file__).parent / "static"
 LISTS = {"shopping": "Shopping", "todo": "To do", "notes": "Notes", "requests": "Movie requests"}
@@ -34,6 +34,7 @@ app.include_router(display_routes.router)
 app.include_router(assistant_api.router)
 app.include_router(notify_routes.router)
 app.include_router(decisions.router)
+app.include_router(claims_routes.router)  # before the missions router: /claims is not an initiative
 app.include_router(mission_routes.router)
 sampler = sources.Sampler()
 
@@ -62,6 +63,8 @@ def _keyed_source(request: Request):
     path = request.url.path
     if path.startswith(mission_routes.EVENTS):
         return mission_routes.key_refusal(request, path[len(mission_routes.EVENTS):]) or True
+    if path.startswith(claims_routes.PREFIX):  # A43 claims: the claude source's own key, never the page check alone
+        return claims_routes.write_key_refusal(request) or True
     if "x-hub-deploy-key" not in request.headers and "x-hub-mac-key" not in request.headers:
         return None
     if path.startswith("/api/notify/"):
