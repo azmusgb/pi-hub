@@ -375,3 +375,57 @@ def test_a_failed_write_is_503_and_nothing_is_recorded(monkeypatch):
         r = claim()
     assert r.status_code == 503 and r.json()["error"] == "unavailable"
     assert ownership().json()["owner"] == "unknown" and not [e for e in logged() if e["type"] == "claim.granted"]
+
+
+# ---- concurrency, restart, fencing, wording ----
+
+def test_concurrent_acquisition_serializes_every_claimant_is_recorded_with_a_distinct_fence():
+    from concurrent.futures import ThreadPoolExecutor
+    import os
+
+    def one(i):
+        c = TestClient(hubapp.app)  # each thread has its own connection: BEGIN IMMEDIATE is the only serializer
+        return c.post("/api/missions/claims", headers=HEAD, json={
+            "repo": REPO, "atoms": ["target:pi-hub"], "execution": f"sess-{i}", "idempotency_key": idem()}).json()
+
+    assert os.environ["HUB_DB"]
+    with ThreadPoolExecutor(6) as pool:
+        got = list(pool.map(one, range(6)))
+    assert sorted(g["claim"]["atoms"][0]["fence"] for g in got) == [1, 2, 3, 4, 5, 6]
+    assert sorted(len(g["conflicts"]) for g in got) == [0, 1, 2, 3, 4, 5]  # each sees only the ones before it
+    assert len(ownership("target", "pi-hub").json()["contested"]) == 5
+    assert cli.rebuild("ops", True) == 0
+
+
+def test_a_restart_loses_no_claim_and_a_wiped_projection_rebuilds_from_the_log():
+    cid = claim(("branch:feat/x", "pr:9")).json()["claim"]["id"]
+    mutate(cid, "checkpoint", **point())
+    live = tables()
+    store._ready.clear()  # a new process: schema check runs again, connections are new
+    db._local.__dict__.clear()
+    assert ownership().json()["owner"] == SESSION and tables() == live
+    for t in ("mission_claims", "mission_claim_atoms"):
+        db.conn().execute(f"DELETE FROM {t}")
+    assert ownership().json()["owner"] == "unknown"  # the projection is gone: said, not guessed
+    assert cli.rebuild("ops", False) == 0
+    assert tables() == live and listing().json()["claims"][0]["checkpoint"]["head_sha"] == SHA
+
+
+def test_a_stale_holders_late_write_is_rejected_by_its_fence_and_the_new_holder_keeps_the_lease():
+    old = claim().json()["claim"]
+    new = mutate(old["id"], "takeover", execution=OTHER, reason="idle").json()["claim"]
+    assert new["atoms"][0]["fence"] == old["atoms"][0]["fence"] + 1
+    clock[0] += 5
+    late = mutate(old["id"], "checkpoint", **point(step="late"))
+    assert late.status_code == 409 and late.json()["error"] == "superseded"
+    held = [c for c in listing().json()["claims"] if c["id"] == new["id"]][0]
+    assert held["checkpoint"] is None and held["status"] == "held" and held["last_report"] == new["last_report"]
+
+
+def test_every_answer_says_advisory_and_none_claims_enforcement():
+    cid = claim().json()["claim"]["id"]
+    answers = [listing().json(), ownership().json(), mutate(cid, "checkpoint", **point()).json(),
+               client.get("/api/missions/claims/conflicts", params={"repo": REPO, "atoms": "pr:1"}, headers=HEAD).json()]
+    assert all(a["mode"] == "advisory" for a in answers)
+    assert not any(a.get("enforced") for a in answers)
+    assert "not a security boundary" in answers[0]["note"]

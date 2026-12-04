@@ -126,9 +126,17 @@ def _claim_id(now):
     return f"clm_{int(now * 1000):011x}{secrets.token_hex(5)}"
 
 
-def _replayed(c, state, logged, now, op):
-    claim = state["rows"]["mission_claims"][(claims.OPS, logged["claim"])]
-    return 200, {"ok": True, "replayed": True, "op": op, "mode": claims.MODE, "claim": shaped(c, state, claim, now)}
+def _unknown_claim():
+    """The projection has no row for a claim that was just written or replayed: unknown, never an empty success."""
+    return refuse(503, "unavailable", "The claim can't be read back. Treat it as unknown.")
+
+
+def _done(c, state, claim_id, now, replayed=False, **more):
+    """The 200 for a transition: the claim as the ledger now shows it (a 503 `unavailable` if it can't be read back)."""
+    claim = state["rows"]["mission_claims"].get((claims.OPS, claim_id))
+    if claim is None:
+        return _unknown_claim()
+    return 200, {"ok": True, "replayed": replayed, "mode": claims.MODE, "claim": shaped(c, state, claim, now), **more}
 
 
 def _gate(c, op, scope, body):
@@ -157,14 +165,13 @@ def grant(c, body, now):
     if early:
         return early
     if kind == "replay":
-        return _replayed(c, state, logged, now, "claim")
+        return _done(c, state, logged["claim"], now, replayed=True)
     mission = body.get("mission")
     event = {**_grant_body(state, body, _claim_id(now), repo, atoms, mission), "payload_hash": digest,
              "conflicts": conflicts_for(state, repo, atoms, body["execution"])}
     _append(c, state, now, "claim.granted", event["claim"], event, eid)
-    claim = state["rows"]["mission_claims"][(claims.OPS, event["claim"])]
-    return 200, {"ok": True, "replayed": False, "mode": claims.MODE, "enforced": False, "claim": shaped(c, state, claim,
-                 now), "conflicts": event["conflicts"], "reported": bool(event["conflicts"])}
+    return _done(c, state, event["claim"], now, enforced=False, conflicts=event["conflicts"],
+                 reported=bool(event["conflicts"]))
 
 
 def _held(state, claim_id, body):
@@ -182,19 +189,21 @@ def _held(state, claim_id, body):
 
 
 def _checked(c, claim_id, op, body, now):
-    """Common front of release, checkpoint and take-over: (early, state, row, event id, hash, replayed body)."""
+    """Common front of release, checkpoint and take-over: (early response or None, state, held row, event id, hash).
+    The row is set exactly when the early response is None."""
     early, eid, digest, kind, logged = _gate(c, op, claim_id, body)
     state = store.load_state(c, claims.OPS)
     if early:
-        return early, state, None, eid, digest, None
+        return early, state, None, eid, digest
     if kind == "replay":
-        return _replayed(c, state, {"claim": logged.get("claim", claim_id)}, now, op), state, None, eid, digest, True
+        return (_done(c, state, (logged or {}).get("claim", claim_id), now, replayed=True), state, None, eid,
+                digest)
     row, refused = _held(state, claim_id, body)
-    return refused, state, row, eid, digest, None
+    return refused or (None if row else _unknown_claim()), state, row, eid, digest
 
 
 def release(c, claim_id, body, now):
-    early, state, row, eid, digest, _ = _checked(c, claim_id, "release", body, now)
+    early, state, _, eid, digest = _checked(c, claim_id, "release", body, now)
     if early:
         return early
     reason = body.get("reason")
@@ -202,21 +211,19 @@ def release(c, claim_id, body, now):
         return refuse(400, "bad_field", "reason is up to 200 characters.")
     _append(c, state, now, "claim.released", claim_id, {"claim": claim_id, "reason": reason, "payload_hash": digest},
             eid)
-    return 200, {"ok": True, "replayed": False, "mode": claims.MODE, "claim": shaped(c, state, state["rows"][
-        "mission_claims"][(claims.OPS, claim_id)], now)}
+    return _done(c, state, claim_id, now)
 
 
 def checkpoint(c, claim_id, body, now):
     point, why = claims.pending_checkpoint(body)
     if point is None:
         return refuse(400, "bad_field", why)
-    early, state, row, eid, digest, _ = _checked(c, claim_id, "checkpoint", body, now)
+    early, state, _, eid, digest = _checked(c, claim_id, "checkpoint", body, now)
     if early:
         return early
     _append(c, state, now, "checkpoint.saved", claim_id, {"claim": claim_id, "checkpoint": point,
                                                           "payload_hash": digest}, eid)
-    return 200, {"ok": True, "replayed": False, "mode": claims.MODE, "claim": shaped(c, state, state["rows"][
-        "mission_claims"][(claims.OPS, claim_id)], now)}
+    return _done(c, state, claim_id, now)
 
 
 def takeover(c, claim_id, body, now):
@@ -230,9 +237,9 @@ def takeover(c, claim_id, body, now):
     head = body.get("seen_head")
     if head is not None and not (isinstance(head, str) and claims.SHA.fullmatch(head)):
         return refuse(400, "bad_field", "seen_head is a git SHA.")
-    early, state, row, eid, digest, _ = _checked(c, claim_id, "takeover", body, now)
-    if early:
-        return early
+    early, state, row, eid, digest = _checked(c, claim_id, "takeover", body, now)
+    if early or row is None:
+        return early or _unknown_claim()
     if row["execution"] == taker:
         return refuse(400, "bad_field", "The holder can't take over its own claim.")
     old = shaped(c, state, row, now)
@@ -243,11 +250,9 @@ def takeover(c, claim_id, body, now):
              "verified_heads": None, "unverified": True, "reason": reason.strip(),
              "tunables": dict(claims.TUNABLES), "payload_hash": digest}
     _append(c, state, now, "claim.taken_over", event["claim"], event, eid)
-    new = shaped(c, state, state["rows"]["mission_claims"][(claims.OPS, event["claim"])], now)
     warning = None if old["lease"] in ("stale", "expired") else f"The holder was {old['lease']}, not stale."
-    return 200, {"ok": True, "replayed": False, "mode": claims.MODE, "enforced": False, "claim": new,
-                 "taken_from": claim_id, "unverified": True, "warning": warning,
-                 "last_checkpoint": old["checkpoint"]}
+    return _done(c, state, event["claim"], now, enforced=False, taken_from=claim_id, unverified=True,
+                 warning=warning, last_checkpoint=old["checkpoint"])
 
 
 # ---- reads ----
@@ -275,7 +280,8 @@ def listing(c, now, repo=None, atom=None, lease=None):
         out = [s for s in out if s["lease"] == lease]
     return {"mode": claims.MODE, "enforced": False, "as_of": _iso(now), "claims": out, "sessions": sessions(c, now),
             "tunables": dict(claims.TUNABLES), "sources": sources_read(),
-            "note": "Only attached sessions are shown. Advisory: nothing here allows or blocks anything."}
+            "note": "Only attached sessions are shown. Advisory: a coordination record, not a security boundary; nothing "
+            "here allows or blocks anything."}
 
 
 def sources_read():
@@ -300,8 +306,8 @@ def conflicts_read(c, now, repo, atoms):
     found = conflicts_for(state, repo, atoms, None)
     execs = _executions(c, {f["execution"] for f in found})
     for f in found:
-        claim = state["rows"]["mission_claims"][(claims.OPS, f["claim"])]
-        f["lease"] = claims.lease_state(claim, execs.get(f["execution"]), now)
+        claim = state["rows"]["mission_claims"].get((claims.OPS, f["claim"]))
+        f["lease"] = claims.lease_state(claim, execs.get(f["execution"]), now) if claim else "unknown"
     return {"mode": claims.MODE, "enforced": False, "as_of": _iso(now), "repo": repo, "atoms": atoms,
             "conflicts": found, "complete": False, "sources": sources_read()}
 
@@ -319,9 +325,12 @@ def ownership(c, now, repo, kind, name):
     if atom is None:
         return None
     state = store.load_state(c, claims.OPS)
-    ids = {k[1] for k, r in state["rows"]["mission_claim_atoms"].items() if k[2] == atom and r["repo"] == repo}
-    rows = sorted((state["rows"]["mission_claims"][(claims.OPS, i)] for i in ids), key=lambda r: r["seq"])
     base = {"mode": claims.MODE, "enforced": False, "as_of": _iso(now), "repo": repo, "kind": kind, "name": name}
+    ids = {k[1] for k, r in state["rows"]["mission_claim_atoms"].items() if k[2] == atom and r["repo"] == repo}
+    found = [state["rows"]["mission_claims"].get((claims.OPS, i)) for i in ids]
+    if any(r is None for r in found):  # an atom row with no claim row: the ledger is inconsistent, not "unowned"
+        return {**base, "owner": "unknown", "basis": "inconsistent", "claim": None, "contested": []}
+    rows = sorted((r for r in found if r), key=lambda r: r["seq"])
     if not rows:
         return {**base, "owner": "unknown", "basis": "none", "claim": None, "contested": []}
     live = [r for r in rows if r["status"] == claims.LIVE]
