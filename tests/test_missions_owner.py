@@ -407,7 +407,13 @@ def test_no_stream_route_and_no_thread_per_viewer():
     assert {(r.path, tuple(sorted(r.methods))) for r in ours} == {
         ("/api/missions/events/{source}", ("POST",)), ("/api/missions", ("GET",)),
         ("/api/missions/{initiative}", ("GET",)), ("/api/missions/{initiative}/changes", ("GET",)),
-        ("/api/missions/{initiative}/owner", ("POST",))}
+        ("/api/missions/{initiative}/owner", ("POST",)),
+        # A43 C1 (advisory claims): plain JSON routes, none a stream
+        ("/api/missions/claims", ("POST",)), ("/api/missions/claims", ("GET",)),
+        ("/api/missions/claims/conflicts", ("GET",)), ("/api/missions/ownership", ("GET",)),
+        ("/api/missions/claims/{claim_id}/release", ("POST",)),
+        ("/api/missions/claims/{claim_id}/checkpoint", ("POST",)),
+        ("/api/missions/claims/{claim_id}/takeover", ("POST",))}
     assert not [r for r in ours if "stream" in r.path.lower() or "sse" in r.path.lower()]
     for r in ours:
         assert getattr(r.response_class, "value", r.response_class).__name__ not in ("StreamingResponse", "EventSourceResponse"), r.path

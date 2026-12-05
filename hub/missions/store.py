@@ -43,6 +43,16 @@ CREATE TABLE IF NOT EXISTS mission_task_states (
   initiative TEXT NOT NULL, task TEXT NOT NULL, state TEXT, at TEXT, source TEXT, execution TEXT, summary TEXT,
   seq INTEGER, PRIMARY KEY (initiative, task)
 );
+CREATE TABLE IF NOT EXISTS mission_claims (
+  initiative TEXT NOT NULL, id TEXT NOT NULL, repo TEXT NOT NULL, execution TEXT NOT NULL, mission TEXT,
+  status TEXT NOT NULL, version INTEGER NOT NULL, granted_at TEXT, last_seen_at TEXT, ended_at TEXT, reason TEXT,
+  taken_over_by TEXT, checkpoint TEXT, seq INTEGER, PRIMARY KEY (initiative, id)
+);
+CREATE TABLE IF NOT EXISTS mission_claim_atoms (
+  initiative TEXT NOT NULL, claim TEXT NOT NULL, atom TEXT NOT NULL, repo TEXT NOT NULL, fence INTEGER NOT NULL,
+  PRIMARY KEY (initiative, claim, atom)
+);
+CREATE INDEX IF NOT EXISTS mission_claim_atoms_atom ON mission_claim_atoms(repo, atom);
 """
 EVENT_COLUMNS = ("seq", "event_id", "at", "received_at", "source", "initiative", "entity", "type", "body", "late",
                  "behind")
