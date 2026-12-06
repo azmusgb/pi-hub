@@ -1,11 +1,11 @@
 // A37 step 4 browser check (amendments A37 criteria 2 and 3, A40): Home says its reading, then Needs you, Today and what is fine.
-// At 390 x 844, 1024 x 1366 and 1440 x 900, light and dark, across Home's states (printing with an ask, idle with an
+// At 320–2560 CSS px, light and dark, across Home's states (printing with an ask, idle with an
 // ask and collapsed heads-up, calm, Local AI unread, open decisions, unreadable Needs you, nothing dated yet today, a
 // source down, the weather said in the sentence and listed in All systems):
 //  - the h1 is .ui-say and holds "Home:" in .ui-vh for assistive tech; no purpose line is drawn;
 //  - no printer plate, faceplate or button for a running print is drawn on Home (A40 D1, A39 D1);
 //  - First screen (A40 acceptance): at 390 x 844 the sentence (with the printer line) and the first ask, with no other block
-//    above them; at 1024 x 1366 and 1440 x 900 the same, and Today beside Needs you;
+//    above them; at 1024 x 1366 and 1440 x 900 the same, with Today below Needs you at all widths;
 //  - All systems is one disclosure of rows (name, lamp chip) with no figure, and the fine line is one sentence;
 //  - rail/tab-bar badges count asks per area and System never badges unread alerts;
 //  - nothing overflows sideways and axe finds nothing serious or critical in header.top or .home-dash.
@@ -23,7 +23,7 @@ import { CASES, TODAY, WEATHER, routeHome } from './home-fixtures.mjs';
 
 const problems = [];
 const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {});
-for (const [width, height] of [[390, 844], [1024, 1366], [1440, 900]]) {
+for (const [width, height] of [[320, 844], [390, 844], [820, 1024], [1366, 900], [2560, 1440]]) {
   for (const colorScheme of ['light', 'dark']) {
     for (const [name, build] of Object.entries(CASES)) {
       const c = build();
@@ -74,6 +74,7 @@ for (const [width, height] of [[390, 844], [1024, 1366], [1440, 900]]) {
           ask: document.querySelectorAll('.home-dash [data-ask-assistant]').length,
           firstAsk: box(document.querySelector('.hd-needs__list > .ui-needs .ui-need')),
           askLink: box(document.querySelector('.hd-needs__list > .ui-needs .ui-need a.ui-need__link')),
+          leadKeys: [...document.querySelectorAll('.hd-need--lead')].map((r) => r.dataset.key),
           askAction: box(document.querySelector('.hd-needs__list > .ui-needs .ui-need .ui-need__action')),
           note: document.querySelector('.hd-printer-note.ui-notice--warn')?.textContent || null,
           summary: document.querySelector('.hd-heads-up > summary')?.textContent || null,
@@ -130,8 +131,11 @@ for (const [width, height] of [[390, 844], [1024, 1366], [1440, 900]]) {
       if (c.askShown && (!seen.firstAsk || seen.firstAsk.bottom > height)) bad(`first ask ends at ${Math.round(seen.firstAsk?.bottom || 0)}px, below ${height}px`);
       if (c.askShown && width === 390 && seen.askLink.h < 44) bad(`phone first ask link height ${Math.round(seen.askLink?.h || 0)}px < 44px`);
       if (c.askShown && seen.needsBox.top < seen.h1.bottom) bad('Needs you starts above the sentence');
-      if (width === 390 && !seen.needsHidden && seen.dayBox.top < seen.needsBox.bottom - 1) bad('on a phone Today is beside Needs you, not after it');
-      if (width >= 1024 && !seen.needsHidden && Math.abs(seen.dayBox.top - seen.needsBox.top) > 1) bad(`on a wide screen Today (top ${Math.round(seen.dayBox.top)}) is not beside Needs you (top ${Math.round(seen.needsBox.top)})`);
+      if (!seen.needsHidden && seen.dayBox.top < seen.needsBox.bottom - 1) bad('A44: Today must follow all of Needs you');
+      if (!seen.needsHidden && Math.abs(seen.dayBox.w - seen.needsBox.w) > 1) bad('A44: Today and Needs you must both span the section column');
+
+      const lead = c.askShown ? [c.needs.items.find((item) => item.kind === 'ask').id] : [];
+      if (String(lead) !== String(seen.leadKeys)) bad(`A44: lead ${seen.leadKeys}, wanted ${lead}`);
 
       const axe = await new AxeBuilder({ page }).include('header.top').include('.home-dash').analyze();
       for (const v of axe.violations.filter((v) => ['serious', 'critical'].includes(v.impact))) {
