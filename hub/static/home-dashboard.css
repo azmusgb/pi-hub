@@ -154,9 +154,9 @@
 .hd-ruler__hours .is-last { transform: translateX(-100%); }
 
 /* Everything else: one line for what is fine, and the list of every system behind "All systems". */
-.hd-rest { display: grid; gap: var(--ui-s-4); min-width: 0; padding-top: var(--ui-s-4); border-top: 1px solid var(--ui-line); }
+.hd-rest { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-s-4); min-width: 0; padding-top: var(--ui-s-4); border-top: 1px solid var(--ui-line); }
 .hd-rest__line { max-width: 46rem; color: var(--ui-muted); text-wrap: pretty; }
-.hd-sys { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0 var(--ui-s-5); padding: 0; list-style: none; }
+.hd-sys { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 0 var(--ui-s-5); padding: 0; list-style: none; }
 .hd-sys li { border-bottom: 1px solid var(--ui-line); }
 .hd-sys__row {
   display: grid;
