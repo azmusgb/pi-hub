@@ -1,10 +1,34 @@
-// What Home says about its asks (A40 D2): their order, the title in a person's words, and which mark of the day an ask
+// What Home says about its asks (A40 D2, A44): their order, lead, title, and which mark of the day an ask
 // lights. Split from home-dashboard.js; the kit draws the rows (control-room.js renderProblems).
+import { isStale } from "./lab-refresh.js";
 
 // Bad first, then the kit's "attention", then the rest; stable within a tone (A8 D2).
 export function needsOrder(probs = []) {
   const rank = (p) => (p.tone === "bad" ? 0 : p.kitTone === "attention" || p.kind === "record" ? 1 : 2);
   return probs.map((p, i) => [p, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([p]) => p);
+}
+
+// A44: add emphasis only, never a second row or a new action. The record that owns a condition must be current;
+// other asks come from this read of Needs you, which names the sources it couldn't check.
+export function markLeadAsk(asks, rows, records, unread) {
+  const byId = new Map((records || []).map((r) => [r.id, r]));
+  const notRead = new Set(Array.isArray(unread) ? unread : []);
+  const current = (r) => r?.state && !r.stale && r.severity !== "unknown" && !["unknown", "unavailable", "stale"].includes(r.state);
+  const eligible = (p) => {
+    if (notRead.has(p.source)) return false;
+    const id = p.recordId || p.record;
+    if (id) return !id.startsWith("source:") && current(byId.get(id));
+    if (p.source !== "Print lab") return true;
+    const lab = byId.get("mac_lab");
+    // The lab index is mirrored on the Pi; an older or undated report may stay visible but is not a current lead.
+    return !isStale(p.as_of) && (!lab || (current(lab) && lab.state !== "mac_silent"));
+  };
+  for (const p of asks || []) {
+    const row = rows.get(p.id);
+    if (!eligible(p) || !row?.querySelector("a[href], button")) continue;
+    row.classList.add("hd-need--lead");
+    break;
+  }
 }
 
 const LANE_OF = { pi: "pi", workshop_display: "workshop_display", printer: "printer" };

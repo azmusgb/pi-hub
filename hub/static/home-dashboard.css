@@ -1,4 +1,4 @@
-/* Home (amendment A40; home-dashboard.js): the head says one sentence, then Needs you as plain rows beside Today as one
+/* Home (A40/A44; home-dashboard.js): the head says one sentence, then Needs you, then full-width Today as one
    ruler of what the hub can date, then what is fine folded into a line. Kit tokens only (plan decision 9), Archivo only,
    sentence case, hairlines and no panels. A10 D4: Home flows by its own width (container queries) and grows with the
    fluid root, with no window switch and no zoom.
@@ -19,19 +19,12 @@
 .hd :is(.hd-rest__line, .hd-sys__name) { font-size: var(--ui-fs-4); }
 .hd [hidden] { display: none; }
 .hd-printer-note { grid-column: 1 / -1; }
-.hd--calm .hd-day { grid-column: 1 / -1; }
 /* No layout shift (A41 D3): the head's height is the sentence's, which the data decides, and the page sits under it. Until the
    first read is drawn the page and the footer are not painted (the head holds the loading cue: the kit's two skeleton lines,
    aria-busy), so nothing visible moves when the sentence lands; a part that appears is not a shift. */
 .ui-shell-main:has(.hd:not([data-loaded])) { visibility: hidden; }
 .hd-loading { margin: var(--ui-s-2) 0 0; font-size: var(--ui-fs-3); color: var(--ui-muted); }  /* the head's "Loading Home…", gone when the page is shown */
 .ui-shell-stage:has(.hd:not([data-loaded])) .foot { visibility: hidden; }
-/* Needs you about 22 rem and Today the rest, side by side (A40 D5); on a narrow screen Today follows the asks. */
-@container home (min-width: 46rem) {
-  .hd { grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: var(--ui-s-6) var(--ui-s-7); }
-  .hd-rest { grid-column: 1 / -1; }
-}
-
 /* The head's sentence (the kit's ui-say, written by ApplianceSay): the first sentence stays the one large element; the
    second is the quieter line under it, in the readout face at body weight. */
 #page-title[data-page="now"] .ui-say__s + .ui-say__s {
@@ -72,6 +65,9 @@
 .hd-needs .ui-need[data-tone="bad"]::before { background: var(--ui-bad); }
 .hd-needs .ui-need[data-kind="heads_up"]::before { background: var(--ui-muted); }
 .hd-needs .ui-need__link { padding: var(--ui-s-4) var(--ui-s-3); margin-inline: calc(var(--ui-s-3) * -1); }  /* the text keeps the edge; the tint reaches past it */
+/* A44: emphasis on the existing row, without changing its height, reading order, or controls. */
+.hd-needs .hd-need--lead { background: var(--ui-surface); }
+.hd-needs .hd-need--lead a .ui-need__action { text-decoration: underline; }
 .hd-needs .ui-need__title { font-size: var(--ui-fs-4); }
 .hd-needs :is(.ui-need__detail, .ui-need__meta, .ui-need__action) { font-size: var(--ui-fs-3); }
 .hd-needs :is(.ui-need__details, .ui-need__note) { margin: 0 0 var(--ui-s-4); }
@@ -158,9 +154,9 @@
 .hd-ruler__hours .is-last { transform: translateX(-100%); }
 
 /* Everything else: one line for what is fine, and the list of every system behind "All systems". */
-.hd-rest { display: grid; gap: var(--ui-s-4); min-width: 0; padding-top: var(--ui-s-4); border-top: 1px solid var(--ui-line); }
+.hd-rest { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-s-4); min-width: 0; padding-top: var(--ui-s-4); border-top: 1px solid var(--ui-line); }
 .hd-rest__line { max-width: 46rem; color: var(--ui-muted); text-wrap: pretty; }
-.hd-sys { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0 var(--ui-s-5); padding: 0; list-style: none; }
+.hd-sys { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 0 var(--ui-s-5); padding: 0; list-style: none; }
 .hd-sys li { border-bottom: 1px solid var(--ui-line); }
 .hd-sys__row {
   display: grid;

@@ -24,6 +24,16 @@ const STATES = (process.env.HOME_FINISH_STATES || 'printing,calm,stale_source,bu
 const SIZES = [[390, 844], [820, 1180], [1366, 900]];
 const problems = [], kitOwned = new Set();
 
+// A44 gives Today the entire column. The old names fit in its two reserved lines at 1024px, so
+// use longer sample text there to exercise growth, anchoring, release and rotation without changing
+// the ruler's width or the assertions. Leave the short marks and the narrower fixtures untouched.
+function wrapAtTabletWidth(fixture, width) {
+  if (width !== 1024) return fixture;
+  const run = fixture.today.lanes.find((lane) => lane.id === 'printer').marks.find((mark) => mark.kind === 'run');
+  run.title = 'Rift wall tile calibration: 10-inch offset pair, revised wall and rounded edges, horizontal bridge test, warm terracotta PLA, alternating hex relief, three samples, side-by-side fit check, underside alignment guides, reworked corners and check dimensions before the next batch: Printing, 98%';
+  return fixture;
+}
+
 // Runs in the page: what the standard measures.
 async function measure() {
   const px = (v) => parseFloat(v);
@@ -229,7 +239,7 @@ for (const [name, build] of [['long_mark', FIXTURES.long_mark], ['busy_long', CA
         window.__shifts = [];
         new PerformanceObserver((list) => { for (const e of list.getEntries()) if (!e.hadRecentInput) window.__shifts.push({ value: e.value, nodes: e.sources.map((s) => `${(s.node?.className || s.node?.nodeName || '').toString().slice(0, 30)} ${Math.round(s.previousRect.y)}>${Math.round(s.currentRect.y)}`) }); }).observe({ type: 'layout-shift', buffered: true });
       });
-      await routeHome(page, build());
+      await routeHome(page, wrapAtTabletWidth(build(), width));
       await page.goto(`${BASE}/`, { waitUntil: 'load' });
       try { await page.waitForSelector('.hd[data-loaded] .hd-ruler__hit', { timeout: 20000 }); } catch { bad('no mark to point at'); await ctx.close(); continue; }
       await page.waitForTimeout(1500);  // past the Now sweep
@@ -272,7 +282,7 @@ for (const [name, build, width, height] of [['long_mark', FIXTURES.long_mark, 10
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: 'light', serviceWorkers: 'block' });
   const page = await ctx.newPage();
   const bad = (m) => problems.push(`Shift+Tab out of Today (${name} ${width}x${height}): ${m}`);
-  await routeHome(page, build());
+  await routeHome(page, wrapAtTabletWidth(build(), width));
   await page.goto(`${BASE}/`, { waitUntil: 'load' });
   try { await page.waitForSelector('.hd[data-loaded] .hd-ruler__hit', { timeout: 20000 }); } catch { bad('no mark to focus'); await ctx.close(); continue; }
   await page.waitForTimeout(1500);
@@ -310,7 +320,7 @@ for (const width of [320, 390, 1024]) {
     const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: 'light', serviceWorkers: 'block' });
     const page = await ctx.newPage();
     const bad = (m) => problems.push(`leaving Today after a long name (busy_long ${width}x${height}, ${how}): ${m}`);
-    await routeHome(page, CASES.busy_long());
+    await routeHome(page, wrapAtTabletWidth(CASES.busy_long(), width));
     await page.goto(`${BASE}/`, { waitUntil: 'load' });
     try { await page.waitForSelector('.hd[data-loaded] .hd-ruler__hit', { timeout: 20000 }); } catch { bad('no mark'); await ctx.close(); continue; }
     await page.waitForTimeout(1500);
@@ -382,7 +392,7 @@ for (const width of [320, 390, 1024]) {
   const ctx = await browser.newContext({ viewport: { width: 1024, height: 1366 }, hasTouch: true, colorScheme: 'light', serviceWorkers: 'block' });
   const page = await ctx.newPage();
   const bad = (m) => problems.push(`turned tablet (long_mark 1024x1366 to 1366x1024): ${m}`);
-  await routeHome(page, longMark());
+  await routeHome(page, wrapAtTabletWidth(longMark(), 1024));
   await page.goto(`${BASE}/`, { waitUntil: 'load' });
   try {
     await page.waitForSelector('.hd[data-loaded] .hd-ruler__hit', { timeout: 20000 });

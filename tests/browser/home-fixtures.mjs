@@ -18,7 +18,7 @@ export const idlePrinter = () => ({
 
 export const ASK = {
   id: 'pi:lab:hex:E-028', source: 'Print lab', tone: 'warn', kind: 'ask',
-  title: 'E-028: Fix the plan', detail: 'Missing wall thickness.',
+  title: 'E-028: Fix the plan', detail: 'Missing wall thickness.', as_of: new Date().toISOString(),
   more: 'outer_wall_mm: required (95.5 / 45 min per test)',
   link: '/lab?p=hex&e=E-028', action: { key: 'fix_plan', link: '/lab?p=hex&e=E-028' },
 };
