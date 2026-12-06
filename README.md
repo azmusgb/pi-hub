@@ -6,6 +6,7 @@ The app uses FastAPI, SQLite and browser JavaScript modules, with no frontend bu
 
 ## Documentation
 
+- [Current decisions and amendment register](docs/platform-amendments.md)
 - [Platform baseline: design and sequence](docs/superpowers/specs/2026-11-01-platform-product-architecture-design.md)
 - [Deployment, verification and rollback](docs/operations.md)
 - [Household interface changes](docs/ux-update.md)
