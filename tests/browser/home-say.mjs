@@ -146,6 +146,21 @@ for (const [width, height] of [[320, 844], [390, 844], [820, 1024], [1366, 900],
     }
   }
 }
+// A44 at the narrow end of the width sweep, with A14's Larger text and the original disclosures open.
+for (const colorScheme of ['light', 'dark']) {
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 844 }, colorScheme, reducedMotion: 'reduce', serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await routeHome(page, CASES.idle_ask());
+  await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => document.head.append(
+    Object.assign(document.createElement('style'), { textContent: 'html{font-size:calc(clamp(100%, 0.9423rem + 0.2564vw, 125%) * 1.3) !important}' }))));
+  await page.goto(`${BASE}/`, { waitUntil: 'load' });
+  await page.locator('.hd-need--lead').waitFor();
+  await page.locator('.hd-heads-up > summary').press('Enter');
+  await page.locator('.hd-rest__all > summary').press('Enter');
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  if (overflow > 0) problems.push(`320, larger text, ${colorScheme}: open Home disclosures overflow by ${overflow}px`);
+  await ctx.close();
+}
 // A failed refresh after a good load (the hub stops answering): Home keeps what it drew, and no lamp keeps its live look.
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', serviceWorkers: 'block' });
