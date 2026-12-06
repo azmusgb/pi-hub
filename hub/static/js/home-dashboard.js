@@ -1,4 +1,4 @@
-// Home (amendment A40): the page's head says one sentence (home-reading.js), then Needs you as plain rows, beside Today as
+// Home (amendment A40): the page's head says one sentence (home-reading.js), then Needs you, then Today (A44) as
 // one ruler of what the hub can date (home-day.js), then everything else folded into a line (home-rest.js). The wall
 // (/wall) keeps its own board in now.js. Plan 2026-11-05-a8-home-dashboard (A8, A10 D4: Home flows by its own width).
 import { h } from "./core.js";
@@ -9,7 +9,7 @@ import { decisionsState, drawDecisions } from "./home-decisions.js";
 import { RECORDS } from "./home-reading.js";
 import { dayRuler, downWords, drawRuler, markWhen, nextEvent, noDay, sweepOnce } from "./home-day.js";
 import { holdPlace } from "./hold-place.js";
-import { needMark, needTitle, needsOrder } from "./home-needs.js";
+import { markLeadAsk, needMark, needTitle, needsOrder } from "./home-needs.js";
 import { coveredIds, drawRest, systemRows, unreported } from "./home-rest.js";
 import { mergeProblems, renderProblems } from "./control-room.js";
 import { tint } from "./home-motion.js";
@@ -74,7 +74,7 @@ function revealPage(hd) {
   Promise.race([ready, new Promise((r) => setTimeout(r, FONT_WAIT_MS))]).then(show, show);
 }
 
-// Whether Needs you has anything to say: the section is drawn then and only then, and a calm Home gives Today its width.
+// Whether Needs you has anything to say: a calm Home goes straight to Today.
 function showNeeds(hd) {
   const empty = !hd.needs.children.length && hd.decisions.hidden;
   hd.needsSection.hidden = empty;
@@ -87,18 +87,32 @@ function light(hd, target) {
   if (target) hd.marks[target.lane]?.[target.index]?.classList?.add("is-lit");
 }
 
-// What has focus inside Home, as its position among Home's focusable things, so a refresh that redraws the page can
-// put it back (a keyboard user is not dropped to the top every 15 s).
+// An ask or other row may disappear above the focused control. Restore asks by row ID and control, and the
+// ruler by mark label, rather than pushing focus to an unrelated action at the old page-wide index.
 const FOCUSABLE = "a[href], button, summary, textarea, [tabindex='0']";
 function focusSpot(hd) {
   const el = document.activeElement;
-  if (!el || !hd.root.contains(el)) return -1;
-  return [...hd.root.querySelectorAll(FOCUSABLE)].indexOf(el);
+  if (!el || !hd.root.contains(el)) return null;
+  const row = el.closest(".ui-need[data-key]");
+  if (row) {
+    return { row: row.dataset.key, control: [...row.querySelectorAll(FOCUSABLE)].indexOf(el) };
+  }
+  if (el.matches(".hd-ruler__hit")) return { mark: el.getAttribute("aria-label") };
+  return { index: [...hd.root.querySelectorAll(FOCUSABLE)].indexOf(el) };
 }
 function refocus(hd, spot) {
-  if (spot < 0 || hd.root.contains(document.activeElement)) return;
-  const all = [...hd.root.querySelectorAll(FOCUSABLE)];
-  all[Math.min(spot, all.length - 1)]?.focus?.({ preventScroll: true });
+  if (!spot || hd.root.contains(document.activeElement)) return;
+  let target;
+  if (spot.row !== undefined) {
+    const row = [...hd.needs.querySelectorAll(".ui-need[data-key]")].find((li) => li.dataset.key === spot.row);
+    target = row?.querySelectorAll(FOCUSABLE)[spot.control] ?? (hd.needsSection.hidden ? hd.dayHeading : hd.needsHeading);
+  } else if (spot.mark !== undefined) {
+    target = [...hd.plot.querySelectorAll(".hd-ruler__hit")].find((hit) => hit.getAttribute("aria-label") === spot.mark) ?? hd.dayHeading;
+  } else if (spot.index >= 0) {
+    const all = [...hd.root.querySelectorAll(FOCUSABLE)];
+    target = all[Math.min(spot.index, all.length - 1)];
+  }
+  target?.focus({ preventScroll: true });
 }
 
 // A mark's words sit above the ruler, and the ruler is under the reader's pointer or focus (A41 D3). drawRuler scrolls the
@@ -232,6 +246,7 @@ export function dashboardUnread(state, onReload) {
   sayHome({ page: "home", label: "Home", asks: null });
   showDecisions(hd, null, hd.reload);
   hd.root.dataset.read = "failed";
+  hd.needs.querySelector(".hd-need--lead")?.classList.remove("hd-need--lead");
   // The empty list was a calm claim about the last read; it can't be one about now. Asks and heads-up rows stay as drawn.
   if (!hd.hasAsks && !hd.needs.querySelector(".hd-needs__down") && hd.decisions.hidden) hd.needs.prepend(h("p", { class: "hd-needs__down" }, EARLIER_NEEDS));
   showNeeds(hd);
@@ -294,6 +309,7 @@ export function renderDashboard(state, src, onReload) {
   const headsNow = hd.needs.querySelector(".hd-heads-up > summary");
   if (headsBefore && headsNow && headsBefore !== headsNow.textContent) tint(headsNow);  // what the Heads up line says changed (A41 D2)
   const lis = new Map([...hd.needs.querySelectorAll(".ui-need")].map((el) => [el.dataset?.key, el]));
+  markLeadAsk(asks, lis, src.records, src.needs?.unread);
   (probs || []).forEach((p) => {
     const li = lis.get(p.id), target = hd.day ? needMark(p, hd.day) : null;
     if (!li || !target) return;

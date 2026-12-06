@@ -14,7 +14,8 @@ const HOME_JS = readdirSync(new URL("../hub/static/js/", import.meta.url)).filte
 test("D1: Home's distances are the kit's steps: no hand-built multiple of the unit, and the sections are --ui-s-6 apart", () => {
   assert.doesNotMatch(CSS, /--ui-space/, "a value between two steps is snapped to a step, never built from the unit");
   assert.match(rule(".hd"), /gap: var\(--ui-s-6\)/, "section gap");
-  assert.match(CSS, /@container home \(min-width: 46rem\) \{\s*\.hd \{[^}]*gap: var\(--ui-s-6\) var\(--ui-s-7\)/, "the wide layout keeps the section gap");
+  assert.match(rule(".hd"), /grid-template-columns: minmax\(0, 1fr\)/, "A44: one section column");
+  assert.doesNotMatch(CSS, /@container[^{}]*\{\s*\.hd\s*\{[^}]*grid-template-columns/, "A44: no second section column at larger widths");
   assert.match(rule(".hd-needs__list"), /gap: var\(--ui-s-4\)/, "rows");
   assert.match(rule(".hd-needs .ui-need__link"), /padding: var\(--ui-s-4\) var\(--ui-s-3\); margin-inline: calc\(var\(--ui-s-3\) \* -1\)/, "a row is --ui-s-4 above and below its text; the inset is cancelled, so the text keeps the edge and the tint reaches past it");
   assert.match(CSS, /\.hd-rest \{[^}]*border-top: 1px solid var\(--ui-line\)/, "hairlines are 1 px in --ui-line");
