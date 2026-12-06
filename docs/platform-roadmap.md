@@ -4,7 +4,8 @@ Date: 2026-11-28 · Status: **read and confirmed by the owner on 28 Nov 2026**. 
 
 This page says where the platform is going and how it got its current shape, in one place. It decides nothing. The
 [baseline](superpowers/specs/2026-11-01-platform-product-architecture-design.md) and its merged amendments govern, and
-where this page differs from them, they win. Change the direction with an amendment, then update this page.
+where this page differs from them, they win. Start with the [current decision and amendment register](platform-amendments.md)
+when provisions overlap. Change the direction with an amendment, then update this page.
 
 It carries no build status, because status goes stale in a day. For that, read:
 
@@ -38,8 +39,9 @@ What stays fixed while everything else moves:
   the truth (D1, D7).
 - **Unknown is its own state.** A stale or failed read is never shown as empty, idle or done (A7, A34 and A35
   anti-goals, A37).
-- **A tap decides; it does not run.** An answer to a decision records the answer and nothing else (A33, A35 D2).
-  Printer, restart and host actions keep their own confirmations (A12, A30 D3).
+- **A normal decision answer records, not executes.** A33 and A35 preserve that distinction. A43 specifies a separate
+  scoped merge instruction, with its own owner approvals and activation gates. Printer, restart and host actions
+  keep their own confirmations (A12, A30 D3).
 
 ## The evolution
 
@@ -129,8 +131,8 @@ Owner decisions that set the direction past what is merged. None is a gate for w
 
 1. **Steps 18 to 21 (A25).** Confirm, change or drop them after the step 17 walk. A34 and A35 have since moved much of
    "things" and "History" toward the ledger; the steps may need rewriting more than confirming.
-2. **A tap that authorizes.** A35 keeps authorization off in v1 (D2); the owner answered D11 on 24 Nov: GitHub enforcement not now,
-   revisit at M4. Whether a tap ever runs something is the largest open change to how the owner works.
+2. **Scoped merge authorization (A43).** A43 reopens A35 D11 and records the approved direction. Activation and the
+   explicitly reserved owner choices still follow A43 §10; a merged spec or advisory claim does not activate enforcement.
 3. **Where the platform lives.** Pi Hub's repository is the baseline's administrative home "until a `home-platform`
    repository exists" (section 13 leaves whether and when to the Report).
 4. **The forge (D9).** Section 12 leaves GitHub or Forgejo to be decided separately, outside the sequence.
