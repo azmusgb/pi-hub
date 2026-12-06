@@ -226,6 +226,12 @@
 .wx-bolt { stroke: #f2c45c; stroke-width: 1.8; }
 .wx-line { stroke: #aab3ba; }
 .wx-alert p { margin: 0.3rem 0 0; }
+.wx-alert summary {
+  min-block-size: var(--ui-target);
+  align-content: center;
+  cursor: pointer;
+  text-decoration: underline;
+}
 /* Weather (A7): the sky's icon beside now, in the faceplate's aside. */
 .ui-faceplate__aside > .wx { width: clamp(4.5rem, 14vw, 7rem); height: clamp(4.5rem, 14vw, 7rem); }
 .wx-h-time { color: var(--ui-muted); font-size: 0.82rem; }

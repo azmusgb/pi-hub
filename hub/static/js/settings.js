@@ -141,7 +141,9 @@ function chooseGroup(state, id) {
 }
 
 export function mount(state) {
-  state.group = groupFromHash() || GROUPS[0][0];
+  const linkedGroup = groupFromHash();
+  state.group = linkedGroup || GROUPS[0][0];
+  state.revealTown = linkedGroup === "outside";
   // A step's link, or a link from another page, changes the address: show the group it names. An unknown name changes
   // nothing.
   state.onHash = () => {
@@ -317,4 +319,18 @@ const byTitle = Object.fromEntries(parts.map((c) => [c.querySelector("h2")?.text
     } }, "Sign out on this device"),
   );
   showGroup(state);
+  if (state.revealTown) {
+    state.revealTown = false;
+    if (state.group === "outside") {
+      // Wait for the shell to finish holding the old scroll position after the first load.
+      requestAnimationFrame(() => {
+        const town = state.body.querySelector("#place-name");
+        if (!town?.isConnected || state.group !== "outside") return;
+        const title = town.closest(".setting").querySelector("h2");
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+        town.scrollIntoView({ block: "center" });
+      });
+    }
+  }
 }
