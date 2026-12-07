@@ -37,6 +37,7 @@ export const GATES = [
   { name: "tabbar", est: 30, kind: "browser", group: "browser", live: true, file: "tabbar.mjs", cmd: "node tests/browser/tabbar.mjs {BASE}" },
   { name: "theme-switch", est: 45, kind: "browser", group: "browser", live: true, file: "theme-switch.mjs", cmd: "node tests/browser/theme-switch.mjs {BASE}" },
   { name: "weather-touch", est: 10, kind: "browser", group: "browser", live: false, file: "weather-touch.mjs", cmd: "node tests/browser/weather-touch.mjs {BASE}" },
+  { name: "home-refresh", est: 60, kind: "browser", group: "browser", live: true, file: "home-refresh.mjs", cmd: "node tests/browser/home-refresh.mjs {BASE}" },
 ];
 
 // What the Pi's release runs, and so what off-Pi release evidence must cover (docs/superpowers/specs/2026-12-01-release-validation-evidence.md).
