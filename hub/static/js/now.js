@@ -10,7 +10,7 @@ import { problemsBadge } from "./control-room.js";
 import { dashboardUnread, leaveDashboard, mountDashboard, renderDashboard } from "./home-dashboard.js";
 import { jobTitle, telemetryAge, telemetryLabel, tempText } from "./printer-reading.js";
 import { PRINTER_ACTIONS, kioskBadge, printerBusy, runPrinterAction } from "./printer-actions.js";
-import { clockParts, deskLab, nextHours, printing, shopLight, upcoming, wallFitSteps, wallLayout, wallNeeds,
+import { clockParts, deskLab, nextHours, printing, shopLight, upcoming, wallAskOrder, wallFitSteps, wallLayout, wallNeeds,
   WALL_VIEWS, DEFAULT_CUSTOM_CONFIG, HERO_OPTIONS, SIDE_OPTIONS, getWallView, getWallCustomConfig, resolveWallPanes } from "./wall.js";
 
 export { jobTitle, telemetryAge, telemetryLabel, tempText };
@@ -802,6 +802,8 @@ function renderWallHeader(state, out) {
 // `max` is 5 unless the screen is too tight for five (fitWall).
 function renderWallNeeds(state, needs, max = 5) {
   const m = wallNeeds(needs, max);
+  // /api/needs counts asks only; wall overflow counts all omitted rows, including Heads up.
+  const more = state.desk ? m.more : Math.max(0, (needs?.items?.length ?? 0) - max);
   state.wallNeedsMax = max;
   state.wallNeeds.dataset.tone = m.tone;
   state.wallNeeds.replaceChildren(...[
@@ -809,7 +811,7 @@ function renderWallNeeds(state, needs, max = 5) {
       h("h2", { id: "wall-needs-title" }, "Needs you"),
       h("span", { class: "wall-needs-status" }, m.status)),
     // Full list in, the kit trims it to `max` and adds the "more" link; "Checking…" and "Couldn't check" show no list at all.
-    m.clear || m.items.length ? needsList(needs.items, { max, dense: true, more: m.more && needs.items.length > max ? { href: "/", label: `${m.more} more on Home` } : null }) : null,
+    m.clear || m.items.length ? needsList(needs.items, { max, dense: true, more: more && needs.items.length > max ? { href: "/", label: `${more} more on Home` } : null }) : null,
     m.note ? h("p", { class: "meta" }, m.note) : null].filter(Boolean));
 }
 
@@ -1208,19 +1210,22 @@ export function failed(state) {
 
 // The wall: Needs you is fetched with the rest (it decides the first tile), then each tile is drawn in place.
 async function loadWall(state, d, out, home, cam, displayAccessories, controlsTitle) {
-  const needs = await settle(api("/api/needs"), 4000, null);
+  const panes = resolveWallPanes(wallView(), wallCustomConfig());
+  const showNeeds = panes.side.includes("needs");
+  const [needs, recs] = await Promise.all([
+    settle(api("/api/needs"), 4000, null),
+    !state.desk && showNeeds ? settle(api("/api/records"), 4000, null) : null,
+  ]);
   if (needs) setNeeds(needs);
-  state.wallNeedsData = needs;
+  const here = new URL(location.href);
+  state.wallNeedsData = !state.desk && showNeeds ? wallAskOrder(needs, Array.isArray(recs?.records) ? recs.records : null, (i) =>
+    ApplianceNeeds.safeLink(i.link || i.action?.link, { resolve: resolveLink, here })) : needs;
   state.summary.hidden = true;
   renderWallHeader(state, out);
 
-  const viewId = wallView();
-  const customConfig = wallCustomConfig();
-  const panes = resolveWallPanes(viewId, customConfig);
-
-  if (panes.side.includes("needs")) {
+  if (showNeeds) {
     state.wallNeeds.style.display = "";
-    renderWallNeeds(state, needs);
+    renderWallNeeds(state, state.wallNeedsData);
   } else {
     state.wallNeeds.style.display = "none";
   }

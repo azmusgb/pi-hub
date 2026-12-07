@@ -1,5 +1,6 @@
 // The wall display's words and numbers (wall fits any screen, 26 Oct): data in, plain models out, so the page and the
 // tests agree. No DOM here; now.js draws them.
+import { currentAskCheck } from "./home-needs.js";
 import { couldntCheck } from "./wording.js";
 
 const TONES = ["bad", "attention", "warn"];
@@ -30,6 +31,17 @@ export function wallNeeds(needs, max = 5) {
   const shown = items.slice(0, max);
   return { tone, status: `${count} ${count === 1 ? "thing" : "things"}`, items: shown, more: Math.max(0, count - shown.length),
     clear: false, note: unread };
+}
+
+// A46: keep each group's feed order. Missing classification or an unusable action is not a current ask.
+export function wallAskOrder(needs, records, hasAction) {
+  if (!Array.isArray(needs?.items)) return needs;
+  const current = currentAskCheck(records, needs.unread);
+  const first = [], rest = [];
+  for (const item of needs.items) {
+    (item?.kind === "ask" && current(item) && hasAction(item) ? first : rest).push(item);
+  }
+  return { ...needs, items: [...first, ...rest] };
 }
 
 // What steps aside, in order, while the one-screen wall is too tight for Needs you (the owner's choice, 21 Nov): the
