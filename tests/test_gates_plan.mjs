@@ -87,6 +87,20 @@ test("--all ignores reuse and skips; otherwise the plan carries the reason", () 
   assert.equal(by["diff-check"].action, "run");
 });
 
+test("the standard matrix runs Weather touch on its own fixture-only preview", () => {
+  const gates = presentGates((p) => fs.existsSync(new URL(`../${p}`, import.meta.url)));
+  const g = gates.find((g) => g.name === "weather-touch");
+  assert.ok(g, "the registered Weather script exists");
+  assert.equal(g.kind, "browser");
+  assert.equal(g.live, false);
+  assert.equal(g.cmd, "node tests/browser/weather-touch.mjs {BASE}");
+  assert.ok(Number.isInteger(portFor(g.name, 8951, gates)));
+  for (const all of [false, true]) {
+    const plan = makePlan({ gates, all, prev: null, ...here, files: ["hub/static/js/settings.js"] });
+    assert.equal(plan.find((p) => p.gate === g).action, "run");
+  }
+});
+
 test("GATES_ONLY runs the named gates and shows the rest as not selected", () => {
   const gates = presentGates(() => true);
   const plan = makePlan({ gates, all: false, only: ["theme-switch", "literals"], prev: prevFor(), tree: "T1", dirty: false, files: [] });
