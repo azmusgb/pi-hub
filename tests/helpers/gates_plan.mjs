@@ -48,6 +48,7 @@ export const GATES = [
   { name: "refresh-keep", est: 20, kind: "browser", group: "browser", live: true, file: "refresh-keep.mjs", cmd: "node tests/browser/refresh-keep.mjs {BASE}" },
   { name: "quick-sign-in", est: 5, kind: "browser", group: "browser", live: false, file: "quick-sign-in.mjs", cmd: "node tests/browser/quick-sign-in.mjs {BASE}" },
   { name: "quick-upload", est: 5, kind: "browser", group: "browser", live: false, file: "quick-upload.mjs", cmd: "node tests/browser/quick-upload.mjs {BASE}" },
+  { name: "quick3d", est: 15, kind: "static", group: "browser", live: false, file: "quick3d.mjs", cmd: "node tests/browser/quick3d.mjs" },
   { name: "system-strip-cue", est: 5, kind: "browser", group: "browser", live: false, file: "system-strip-cue.mjs", cmd: "node tests/browser/system-strip-cue.mjs {BASE}" },
   { name: "shell-update", est: 5, kind: "static", group: "browser", live: false, file: "shell-update.mjs", cmd: "node tests/browser/shell-update.mjs 8949" },
 ];
@@ -57,7 +58,6 @@ export const GATES = [
 export const MANUAL = [
   { file: "live-local.mjs", reason: "drives pages against a real, throwaway Local AI stack with an owner token (HUB, TOKEN): a gate has neither" },
   { file: "assistant.mjs", reason: "needs two fixture previews at once (fixtures/assistant and fixtures/assistant-asleep); a gate starts one. By hand on 7 Dec: All 48 views pass" },
-  { file: "quick3d.mjs", reason: "fails today (7 Dec, origin/main 3d962e5d): 'FAIL  the stage shows a focus ring  (none)'. Register it when that passes" },
 ];
 
 // What the Pi's release runs, and so what off-Pi release evidence must cover (docs/superpowers/specs/2026-12-01-release-validation-evidence.md).
