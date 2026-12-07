@@ -1,4 +1,5 @@
 """The morning digest: one phone message with what happened overnight and what needs doing."""
+import sys
 import time
 
 from . import auth, bambuddy, db, events, filament, now, outside, sources
@@ -89,13 +90,31 @@ def due(last_sent, now_ts=None):
     return (t.tm_hour, t.tm_min) >= (hh, mm) and last_sent != today and t.tm_hour < hh + 3
 
 
+RETRY = 300  # seconds between tries when the digest didn't go out; due() ends them three hours after its time
+_retry_at = 0
+
+
+def tick(now_ts=None):
+    """Sends the digest when it is due. Only a message that went out makes it today's: one that didn't is tried
+    again every RETRY seconds while it is still due. Returns what the send said, or None when nothing was tried."""
+    global _retry_at
+    now_ts = now_ts or time.time()
+    if now_ts < _retry_at or not due(auth.get("digest_last"), now_ts):
+        return None
+    result = send()
+    if result == "Sent.":
+        auth.put("digest_last", time.strftime("%Y-%m-%d", time.localtime(now_ts)))
+    else:
+        _retry_at = now_ts + RETRY
+        print(f"digest: not sent ({result}); trying again in {RETRY // 60} minutes", file=sys.stderr)
+    return result
+
+
 def run(every=60):
     time.sleep(30)
     while True:
         try:
-            if due(auth.get("digest_last")):
-                send()
-                auth.put("digest_last", time.strftime("%Y-%m-%d"))
+            tick()
         except Exception:
             pass
         time.sleep(every)

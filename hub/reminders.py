@@ -1,10 +1,12 @@
 """Reminders on to-do items: a phone message when one falls due, and again on its next day or week if it repeats."""
+import sys
 import time
 
 from . import db, events
 
 STEP = {"daily": 86400, "weekly": 7 * 86400}
 LATEST = 4102444800  # 1 Jan 2100: a reminder is a time this century, never a number that happens to parse
+_unsent = {}  # item id -> why its message last didn't go out, so the journal says it once and not every minute
 
 
 def ready():
@@ -12,15 +14,20 @@ def ready():
 
 
 def tick(now=None):
-    """Sends what's due. A repeating reminder moves to its next time and reopens; a one-off is marked as reminded."""
+    """Sends what's due. A repeating reminder moves to its next time and reopens; a one-off is marked as reminded.
+    Only a message that went out counts: held back or not sent, it stays due and the next tick tries again."""
     ready()
     now = int(now or time.time())
     sent = []
     for r in db.rows("SELECT * FROM items WHERE due IS NOT NULL AND due <= ? AND done = 0 AND (reminded IS NULL OR reminded < due)", now):
         result = events.push("Reminder", r["text"], "alarm_clock")
         sent.append((r["id"], result))
-        if result == "Held back for quiet hours.":
-            continue  # try again on the next tick after quiet hours end
+        if result != "Sent.":  # held back for quiet hours, no topic, or ntfy didn't take it: try again on the next tick
+            if result != "Held back for quiet hours." and _unsent.get(r["id"]) != result:
+                _unsent[r["id"]] = result
+                print(f"reminders: reminder {r['id']} not sent ({result}); it stays due", file=sys.stderr)
+            continue
+        _unsent.pop(r["id"], None)
         if r["repeat"] in STEP:
             step = STEP[r["repeat"]]
             nxt = r["due"] + ((now - r["due"]) // step + 1) * step  # the first of its times after now, however late
