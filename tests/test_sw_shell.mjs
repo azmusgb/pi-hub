@@ -37,3 +37,40 @@ test("every path the worker installs is a file under hub/static: cache.addAll fa
   });
   assert.deepEqual(missing, [], "listed in sw.js but not served: the new worker would never install");
 });
+
+// One GET through the fetch handler: what the page got back, and what the worker saved.
+async function fetched(answer, path = "/static/js/now.js") {
+  const { listeners, put } = worker({ fetch: async () => { if (answer instanceof Error) throw answer; return answer; } });
+  const request = { method: "GET", url: `https://hub.example${path}` };
+  let reply = null;
+  listeners.fetch({ request, respondWith: (p) => { reply = p; } });
+  const got = reply && await reply;
+  await new Promise((r) => setImmediate(r));  // the save is not awaited by the reply
+  return { got, put, handled: reply !== null };
+}
+const response = (status) => { const r = { status, ok: status >= 200 && status < 300, clone: () => ({ ...r, copy: true }) }; return r; };
+
+test("the worker saves a good answer and hands it to the page", async () => {
+  const good = response(200);
+  const { got, put } = await fetched(good);
+  assert.equal(got, good);
+  assert.equal(put.length, 1);
+  assert.equal(put[0].request.url, "https://hub.example/static/js/now.js");
+  assert.equal(put[0].response.copy, true, "a copy is saved: the page reads the original");
+});
+
+test("an answer that is not ok is handed to the page but never saved over the good file (PT-12)", async () => {
+  for (const status of [502, 503, 500, 404]) {
+    const bad = response(status);
+    const { got, put } = await fetched(bad);
+    assert.equal(got, bad, `${status} still reaches the page`);
+    assert.deepEqual(put, [], `a ${status} (the hub restarting during a deploy) replaced the saved file`);
+  }
+});
+
+test("with no network the saved file answers, and live data is never the worker's", async () => {
+  const { got, put } = await fetched(new Error("offline"));
+  assert.deepEqual(got, { cached: "https://hub.example/static/js/now.js" });
+  assert.deepEqual(put, []);
+  assert.equal((await fetched(response(200), "/api/now")).handled, false, "/api/ is left to the network");
+});
