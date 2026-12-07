@@ -10,11 +10,11 @@ export function needsOrder(probs = []) {
 
 // A44: add emphasis only, never a second row or a new action. The record that owns a condition must be current;
 // other asks come from this read of Needs you, which names the sources it couldn't check.
-export function markLeadAsk(asks, rows, records, unread) {
+export function currentAskCheck(records, unread) {
   const byId = new Map((records || []).map((r) => [r.id, r]));
   const notRead = new Set(Array.isArray(unread) ? unread : []);
   const current = (r) => r?.state && !r.stale && r.severity !== "unknown" && !["unknown", "unavailable", "stale"].includes(r.state);
-  const eligible = (p) => {
+  return (p) => {
     if (notRead.has(p.source)) return false;
     const id = p.recordId || p.record;
     if (id) return !id.startsWith("source:") && current(byId.get(id));
@@ -23,6 +23,10 @@ export function markLeadAsk(asks, rows, records, unread) {
     // The lab index is mirrored on the Pi; an older or undated report may stay visible but is not a current lead.
     return !isStale(p.as_of) && (!lab || (current(lab) && lab.state !== "mac_silent"));
   };
+}
+
+export function markLeadAsk(asks, rows, records, unread) {
+  const eligible = currentAskCheck(records, unread);
   for (const p of asks || []) {
     const row = rows.get(p.id);
     if (!eligible(p) || !row?.querySelector("a[href], button")) continue;

@@ -222,6 +222,72 @@ if (STUB) {  // The wall shows five and links "N more on Home": Home (amendment 
   if (missing.length) problems.push(`home: Needs you lists ${titles.length} items and lacks ${missing.length} of the wall's ${NEEDS.items.length} (${missing.join(', ')})`);
   await ctx.close();
 }
+if (STUB) {  // A46: real feed count (asks only), classification, safe action and viewport before cap.
+  const heads = Array.from({ length: 5 }, (_, i) => ({
+    id: `a46-note-${i}`, source: 'Pi Hub', kind: 'heads_up', tone: 'attention', title: `Fixture heads up ${i}`, detail: 'Informational status.', link: '/workshop',
+  }));
+  const makeAsk = (id, title, record) => ({
+    id, source: 'Pi Hub', kind: 'ask', tone: 'warn', title, record, detail: 'Review pending item.', link: '/network', action: { key: 'open_network', link: '/network' },
+  });
+  const first = makeAsk('a46-first', 'Fixture actionable ask', 'internet');
+  const second = makeAsk('a46-second', 'Second actionable ask', 'adguard');
+  const stale = makeAsk('a46-stale', 'Stale ask', 'pi');
+  const unknown = makeAsk('a46-unknown', 'Unknown ask', 'hub');
+  const records = [
+    { id: 'internet', state: 'down' }, { id: 'adguard', state: 'not_answering' },
+    { id: 'pi', state: 'hot', stale: true }, { id: 'hub', state: 'unknown' },
+  ];
+  const scenarios = [
+    // 1180 x 820 is a one-screen size too tight for five rows: the tile is fitted to four (the owner's order, 21 Nov),
+    // so the ask must lead before the fit as well as before the cap, and the link counts what the fit left out.
+    { name: 'tablet', width: 1180, height: 820, items: [...heads, first], expected: [first, ...heads], overflow: true, shown: 4 },
+    { name: 'TV', width: 1920, height: 1080, items: [...heads, first], expected: [first, ...heads], overflow: true, shown: 5 },
+    { name: 'stable groups', width: 1920, height: 1080, items: [stale, ...heads, first, unknown, second], expected: [first, second, stale, ...heads, unknown] },
+    { name: 'no current asks', width: 1920, height: 1080, items: [...heads, stale, unknown], expected: [...heads, stale, unknown] },
+    { name: 'desk', width: 1180, height: 820, items: [...heads, first], expected: [...heads, first], desk: true },
+    { name: 'custom opt-out', width: 1180, height: 820, items: [first], custom: true },
+  ];
+  for (const v of scenarios) {
+    const ctx = await browser.newContext({ viewport: { width: v.width, height: v.height }, serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    await page.clock.setFixedTime(new Date('2026-10-26T12:48:00'));
+    if (v.custom) await page.addInitScript(() => {
+      localStorage.setItem('pi_wall_view', 'custom');
+      localStorage.setItem('pi_wall_custom', JSON.stringify({ hero: 'printer', side: ['extra', 'controls'] }));
+    });
+    await page.route('**/*', (r) => new URL(r.request().url()).origin !== new URL(BASE).origin || r.request().method() !== 'GET' ? r.abort() : r.continue());
+    const snapshot = { count: v.items.filter((i) => i.kind === 'ask').length, heads_up_count: heads.length, unread: [], items: v.items };
+    await stub(page, 'idle', snapshot, false);
+    await page.route('**/api/records', (r) => r.fulfill({ json: { records } }));
+    await page.goto(`${BASE}/wall${v.desk ? '?layout=desk' : ''}`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.wall-board[data-printing]');
+    const tile = page.locator('.wall-needs');
+    if (v.custom) {
+      if (await tile.isVisible()) problems.push('A46 custom opt-out: Needs you is visible');
+    } else {
+      const actual = await tile.locator('.ui-need__title').allTextContents();
+      const expected = v.expected.slice(0, v.shown ?? 5).map((item) => item.title);
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) problems.push(`A46 ${v.name}: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`);
+      if (v.overflow) {
+        const lead = tile.locator('.ui-need a').first();
+        const action = (await lead.locator('.ui-need__action').allTextContents())[0];
+        const href = await lead.getAttribute('href');
+        const visible = await lead.evaluate((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; });
+        if (!visible || action !== 'Open Network' || new URL(href || '/', BASE).pathname !== '/network') problems.push(`A46 ${v.name}: the lead link/action is missing, changed or out of view`);
+        const label = `${v.items.length - v.shown} more on Home`;
+        const more = tile.getByRole('link', { name: label, exact: true });
+        if (!(await more.isVisible())) problems.push(`A46 ${v.name}: incorrect overflow (want "${label}")`);
+        else {
+          await more.focus();
+          if (!(await more.evaluate((e) => document.activeElement === e))) problems.push(`A46 ${v.name}: overflow takes no focus`);
+          await page.keyboard.press('Enter');
+          if (new URL(page.url()).pathname !== '/') problems.push(`A46 ${v.name}: overflow keyboard link does not reach Home`);
+        }
+      }
+    }
+    await ctx.close();
+  }
+}
 await browser.close();
-console.log(problems.length ? problems.join('\n') : `All ${runs.length} wall views pass.`);
+console.log(problems.length ? problems.join('\n') : `All ${runs.length} wall views pass.${STUB ? " A46: 6 additional fixture scenarios pass." : ""}`);
 process.exit(problems.length ? 1 : 0);
