@@ -16,15 +16,18 @@ def ready():
 
 def tick(now=None):
     """Sends what's due. A repeating reminder moves to its next time and reopens; a one-off is marked as reminded.
-    Only a message that went out counts: held back or not sent, it stays due and the next tick tries again."""
+    One held back for quiet hours, or one ntfy didn't take, stays due and the next tick tries again. With no
+    alert topic set up there is nothing to retry, so it is handled as sent: it must not stay due for good."""
     ready()
     now = int(now or time.time())
     sent = []
     for r in db.rows("SELECT * FROM items WHERE due IS NOT NULL AND due <= ? AND done = 0 AND (reminded IS NULL OR reminded < due)", now):
         result = events.push("Reminder", r["text"], "alarm_clock")
         sent.append((r["id"], result))
-        if result != "Sent.":  # held back for quiet hours, no topic, or ntfy didn't take it: try again on the next tick
-            if result != "Held back for quiet hours." and _unsent.get(r["id"]) != result:
+        if result == "Held back for quiet hours.":
+            continue  # try again on the next tick after quiet hours end
+        if result == "The phone message didn't go out.":  # ntfy didn't take it: still due, so the next tick tries again
+            if _unsent.get(r["id"]) != result:
                 _unsent[r["id"]] = result
                 print(f"reminders: reminder {r['id']} not sent ({result}); it stays due", file=sys.stderr)
             continue

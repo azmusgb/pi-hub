@@ -1,5 +1,7 @@
-"""PT-03: a phone message that didn't go out is not stored as sent. Only "Sent." marks a reminder as reminded or the
-morning digest as today's; anything else is tried again and logged."""
+"""PT-03: a phone message that ntfy didn't take is not stored as sent: the reminder stays due and the digest is tried
+again, and the journal says so. "No alert topic is set up." is different: that is how the hub is set up, not a send
+that failed, so it is handled once as it always was. Otherwise every reminder would stay due for good and all fire
+together the day a topic is saved, and the digest would be rebuilt every five minutes for three hours each morning."""
 import os
 import tempfile
 import time
@@ -10,7 +12,8 @@ import pytest  # noqa: E402
 
 from hub import auth, db, digest, events, reminders  # noqa: E402
 
-FAILURES = ["The phone message didn't go out.", "No alert topic is set up."]
+FAILURES = ["The phone message didn't go out."]
+NO_TOPIC = "No alert topic is set up."
 
 
 @pytest.fixture(autouse=True)
@@ -80,3 +83,29 @@ def test_a_digest_that_went_out_is_sent_once(monkeypatch):
     assert digest.tick(at(8)) == "Sent."
     assert digest.tick(at(8, 1)) is None
     assert auth.get("digest_last") == "2026-10-20" and len(calls) == 1
+
+
+def test_with_no_alert_topic_a_reminder_is_handled_once_and_does_not_pile_up(monkeypatch):
+    calls = []
+    monkeypatch.setattr(events, "push", lambda *a, **k: calls.append(a) or NO_TOPIC)
+    one, daily = add("Call the vet", 1000), add("Bins out", 1000, "daily")
+    reminders.tick(now=2000)
+    reminders.tick(now=2060)
+    assert db.one("SELECT reminded FROM items WHERE id = ?", one)["reminded"] == 2000
+    assert db.one("SELECT due FROM items WHERE id = ?", daily)["due"] == 1000 + 86400
+    assert len(calls) == 2, "each tried once, not every minute"
+    monkeypatch.setattr(events, "push", lambda *a, **k: calls.append(a) or "Sent.")  # a topic is saved later
+    reminders.tick(now=2120)
+    assert len(calls) == 2, "the old reminders don't all fire together"
+
+
+def test_with_no_alert_topic_the_digest_is_built_once_a_day(monkeypatch):
+    built = []
+    monkeypatch.setattr(digest, "build", lambda: built.append(1) or ("Good morning", "Clear."))
+    monkeypatch.setattr(events, "push", lambda *a, **k: NO_TOPIC)
+    auth.put("digest", {"on": True, "at": "08:00"})
+    assert digest.tick(at(8)) == NO_TOPIC
+    for minute in (1, 6, 30):
+        assert digest.tick(at(8, minute)) is None
+    assert digest.tick(at(10, 30)) is None
+    assert len(built) == 1 and auth.get("digest_last") == "2026-10-20"

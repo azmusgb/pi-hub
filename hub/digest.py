@@ -110,18 +110,19 @@ _retry_at = 0
 
 
 def tick(now_ts=None):
-    """Sends the digest when it is due. Only a message that went out makes it today's: one that didn't is tried
-    again every RETRY seconds while it is still due. Returns what the send said, or None when nothing was tried."""
+    """Sends the digest when it is due. One ntfy didn't take is tried again every RETRY seconds while it is still
+    due; anything else (sent, or no alert topic set up, which no retry can fix) makes it today's. Returns what the
+    send said, or None when nothing was tried."""
     global _retry_at
     now_ts = now_ts or time.time()
     if now_ts < _retry_at or not due(auth.get("digest_last"), now_ts):
         return None
     result = send()
-    if result == "Sent.":
-        auth.put("digest_last", time.strftime("%Y-%m-%d", time.localtime(now_ts)))
-    else:
+    if result == "The phone message didn't go out.":
         _retry_at = now_ts + RETRY
         print(f"digest: not sent ({result}); trying again in {RETRY // 60} minutes", file=sys.stderr)
+    else:
+        auth.put("digest_last", time.strftime("%Y-%m-%d", time.localtime(now_ts)))
     return result
 
 
