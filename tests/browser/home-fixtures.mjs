@@ -43,12 +43,14 @@ export const BASE_RECORDS = (printerState = 'idle') => [
 const pausedPrinter = () => ({ ...printingPrinter(), state: 'paused', actions: ['resume', 'stop'] });
 const stalePrinter = () => ({ ...printingPrinter(), stale: true, as_of: nowSec() - 720, telemetry: tel('stale', 720) });
 
-// The day /api/today answers with: the print from 6 PM on, solid to Now and dashed past it, and two releases. `lanes` swaps in
-// others (an empty day, a lane that couldn't be read).
+// The ruler needs a synthetic day, not the hour the runner happens to be in. Just after midnight, the previous
+// prints and releases otherwise all clamp to the first pixel, so a short mark can hide under a long one.
+const TODAY_START = Date.UTC(2026, 11, 6) / 1000;
+const TODAY_NOW = TODAY_START + 21 * 3600;
+// The print starts at 18:00 UTC, is solid to Now and dashed past it; `lanes` can replace the default marks.
 export const TODAY = (lanes = null) => {
-  const d = new Date(); d.setHours(0, 0, 0, 0);
-  const start = Math.floor(d.getTime() / 1000), now = nowSec();
-  return { day: d.toISOString().slice(0, 10), start, end: start + 86400, now, counts: { finished: 0, failed: 0, power: 0, updates: 2 },
+  const start = TODAY_START, now = TODAY_NOW;
+  return { day: '2026-12-06', start, end: start + 86400, now, counts: { finished: 0, failed: 0, power: 0, updates: 2 },
     lanes: lanes || [
       { id: 'printer', label: 'X2D', source: 'Bambuddy', available: true, marks: [{ start: now - 3 * 3600, end: now, until: now + 5 * 3600, kind: 'run', title: 'Rift10_pair70: Printing, 45%' }] },
       { id: 'workshop_display', label: 'Workshop display', source: "The hub's history", available: true, marks: [] },
@@ -160,7 +162,7 @@ export const CASES = {
   }),
   // A busy day and long content (A41 D4): many prints and releases on the ruler, a long ask, a long lane name, a record with no line.
   busy_long: () => {
-    const now = nowSec(), marks = [], dep = [];
+    const now = TODAY_NOW, marks = [], dep = [];
     for (let i = 0; i < 6; i++) marks.push({ start: now - (20 - i * 3) * 3600, end: now - (18 - i * 3) * 3600, kind: i % 3 === 2 ? 'bad' : 'ok', title: `Print number ${i + 1}: Finished` });
     marks.push({ start: now - 1800, end: now, until: now + 5 * 3600, kind: 'run', title: 'Rift10_pair70_with_a_very_long_file_name_that_keeps_going.gcode.3mf: Printing, 45%' });
     for (let i = 0; i < 14; i++) dep.push({ at: now - (i + 1) * 1500, kind: 'deployed', title: `Release ${i + 1}` });
@@ -199,7 +201,7 @@ export const CASES = {
     printer: printingPrinter(),
     records: BASE_RECORDS('printing'),
     needs: { count: 1, heads_up_count: 2, unread: [], items: [ASK, ...HEADS_UP] },
-    today: TODAY([lane('printer', 'X2D', 'Bambuddy', false), lane('updates', 'Updates', 'Pi Hub', true, [{ at: nowSec() - 3600, kind: 'deployed', title: 'Pi Hub updated' }])]),
+    today: TODAY([lane('printer', 'X2D', 'Bambuddy', false), lane('updates', 'Updates', 'Pi Hub', true, [{ at: TODAY_NOW - 3600, kind: 'deployed', title: 'Pi Hub updated' }])]),
     want: [/^One thing needs you\.$/, /^The X2D is 45% through its print, done about /],
     day: /^X2D: Bambuddy isn't answering\.$/,
     askShown: true,
@@ -231,7 +233,7 @@ export const CASES = {
 // Not a case of its own: on `base` (printing, unless given), whose sentence and badges it keeps.
 export const LONG_MARK = 'RIFT10_PAIR70_CLEAN_X2D_WITH_HBS_plate_3.gcode.3mf: Printing, 98%';
 export const longMark = (base = CASES.printing()) => {
-  const now = nowSec();
+  const now = TODAY_NOW;
   return { ...base, today: TODAY([lane('printer', 'X2D', 'Bambuddy', true, [{ start: now - 3 * 3600, end: now, until: now + 3600, kind: 'run', title: LONG_MARK }])]) };
 };
 

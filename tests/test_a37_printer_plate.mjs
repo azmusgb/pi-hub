@@ -106,7 +106,10 @@ test('not printing: the card\'s own line is kept under the nameplate, and the jo
   } finally { dom.uninstall(); }
 });
 
-test('the page: load() says the reading in the head, and a failed status keeps the last reading in the past tense', async () => {
+test('the page: load() says the reading in the head, and a failed status keeps the last reading in the past tense', async t => {
+  // The read must be earlier *today* for the kit to say when it happened. A wall clock just after midnight drops the time.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 6, 12).getTime() });
+  let leave;
   const dom = install({ fetch: { '/api/workshop': { printer: printing(), prints: [], prints_available: true, week: { finished: 0, hours: 0 }, spools: [], queue: [], ams_trays: [], lab: null, filament_month: {} } } });
   try {
     kits();
@@ -120,6 +123,7 @@ test('the page: load() says the reading in the head, and a failed status keeps t
     parts.pageHead(h1, null, { label: 'Printer', says: true, key: 'workshop' });
     const state = { root: dom.root() };
     ws.mount(state);
+    leave = () => ws.leave(state);
     assert.equal(h1.getAttribute('aria-busy'), 'true', 'loading until the first answer');
     await ws.load(state);
     const said = () => h1.querySelectorAll('.ui-say__s').map(text);
@@ -132,8 +136,7 @@ test('the page: load() says the reading in the head, and a failed status keeps t
     const plate = state.root.querySelector('.ui-faceplate');
     assert.equal(text(plate.querySelector('.ui-chip')), 'No answer');
     assert.equal(plate.querySelector('.ui-readout'), null, 'no dash standing in for a number');
-    ws.leave(state);
-  } finally { delete globalThis.ApplianceSay; delete globalThis.ApplianceNeeds; dom.uninstall(); }
+  } finally { leave?.(); delete globalThis.ApplianceSay; delete globalThis.ApplianceNeeds; dom.uninstall(); }
 });
 
 test('the page: a status that never answered says the printer isn\'t answering, not a skeleton forever', async () => {
