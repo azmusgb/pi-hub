@@ -2110,7 +2110,7 @@ export function workshopSources(printer, cam) {
 function say(reading) {
   const kit = globalThis.ApplianceSay;
   if (!kit) return;  // an old cached shell without say.js: the router left the plain title
-  sayHead(kit.compose({ page: "printer", reading }, { now: Date.now(), ago: globalThis.ApplianceNeeds?.ago }), "workshop");
+  sayHead(kit.compose({ page: "printer", reading: { ...reading, headline: "progress-first" } }, { now: Date.now(), ago: globalThis.ApplianceNeeds?.ago }), "workshop");
 }
 
 export async function load(state) {
