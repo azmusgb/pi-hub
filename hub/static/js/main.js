@@ -332,7 +332,13 @@ async function show(path, { focus = false } = {}) {
   // Every area's pages carry their strip instead of a breadcrumb: the strip already says where you are. Only a page
   // with no strip that was opened from Home (the Assistant) gets the way back.
   const strip = pageStrip(path);
-  if (strip) { view.prepend(strip); revealCurrent(strip); }
+  if (strip) {
+    if (strip.classList.contains("system-strip")) {
+      view.prepend(h("p", { class: "system-scroll-hint" }, "Scroll for more System pages."));
+    }
+    view.prepend(strip);
+    revealCurrent(strip);
+  }
   const parents = !strip && context.get("from") === "home" && page.key !== "now" ? [["/", "Home"]] : [];
   if (parents.length) view.prepend(h("nav", { class: "page-trail", "aria-label": "Breadcrumb" },
     ...parents.map(([href, label]) => h("a", { href, "data-link": true }, label)),
