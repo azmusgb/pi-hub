@@ -58,8 +58,11 @@ export function printerNote(card, nowTs) {
 export function conditionTitle(p, records) {
   const said = saidTitle(p, records);
   if (said) return said;
-  if (p?.source === "Pi Hub" && typeof p.detail === "string" && p.detail.trim()) return p.detail.split(". ")[0].trim();
   const title = typeof p?.title === "string" ? p.title.trim() : "";
+  // HMS detail describes the alert named by its row ("It stops the print."); it cannot stand alone.
+  // Keep that detail with its title, and let homeReading skip the title it already shows in the ask.
+  if (p?.source === "Pi Hub" && p.record === "hms") return title;
+  if (p?.source === "Pi Hub" && typeof p.detail === "string" && p.detail.trim()) return p.detail.split(". ")[0].trim();
   const m = p?.kind === "record" ? /^([^:]+): (\S.*)$/.exec(title) : null;
   return m ? `${m[1]} ${m[2].charAt(0).toLowerCase()}${m[2].slice(1)}` : title;
 }
