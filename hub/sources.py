@@ -24,23 +24,62 @@ CAMERA = os.environ.get("HUB_CAMERA_URL", "http://127.0.0.1:8091")
 PRINTER_IP = os.environ.get("HUB_PRINTER_IP", "10.0.0.38")
 
 _cache = {}
+_kept = {}  # key -> (read at, value): the last good answer of a source read with `keep`, for when a read fails
+_stale = set()  # the keys whose answer just now is that kept one
 _lock = threading.Lock()
 
 
-def cached(key, ttl, fn):
+def retry_after(ttl):
+    """How long a failed read stands before the source is asked again: a tenth of its ttl, between 10 s and
+    2 minutes, and never longer than the ttl itself."""
+    return min(ttl, max(10, min(120, ttl // 10)))
+
+
+def cached(key, ttl, fn, keep=0):
+    """fn()'s answer, held for ttl seconds. A read that failed (it raised, or answered None) is None and stands
+    only for retry_after(ttl), so the answer returns soon after the source does. With `keep`, a read that raised
+    gives the last good answer instead while that one is under `keep` seconds old, and stale(key) says so; only
+    for a source whose old answer is still worth showing, never for a state something acts on."""
     now = time.time()
     with _lock:
         hit = _cache.get(key)
         if hit and now - hit[0] < ttl:
             return hit[1]
+    raised = False
     try:
         value = fn()
     except Exception:
-        value = None
+        value, raised = None, True
     freshness.record(key, ttl, value)
+    now = time.time()
     with _lock:
-        _cache[key] = (time.time(), value)
+        failed = value is None
+        _stale.discard(key)
+        if raised:
+            old = _kept.get(key)
+            if keep and old and now - old[0] < keep:
+                value = old[1]
+                _stale.add(key)
+        elif keep and value is not None:
+            _kept[key] = (now, value)
+        else:
+            _kept.pop(key, None)  # it answered None (a calendar that was removed): the old answer is gone too
+        _cache[key] = (now - ttl + retry_after(ttl) if failed else now, value)
     return value
+
+
+def stale(key):
+    """True while cached(key, ..., keep=...) is giving its last good answer because the latest read failed."""
+    with _lock:
+        return key in _stale
+
+
+def forget(key):
+    """Drop what is cached and kept for a key, so the next read is a new one and an old answer can't come back."""
+    with _lock:
+        _cache.pop(key, None)
+        _kept.pop(key, None)
+        _stale.discard(key)
 
 
 def recheck_within(key, ttl, seconds):

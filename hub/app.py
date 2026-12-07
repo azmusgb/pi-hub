@@ -1379,7 +1379,7 @@ async def api_shortcut_ask(request: Request):
 
 @app.get("/api/outside")
 def api_outside():
-    return fresh({"weather": outside.weather(), "calendar": outside.calendar(),
+    return fresh({"weather": outside.weather(), "calendar": outside.calendar(), "calendar_stale": outside.calendar_stale(),
                   "place_set": bool(auth.get("place")), "calendar_set": bool(auth.get("calendar_url"))})
 
 
@@ -1574,7 +1574,7 @@ def _save_setting(what, b, request, role, device):
                 msg = "Calendar removed."
             else:
                 auth.put("calendar_url", outside.check_calendar(str(b.get("url", ""))))
-                sources._cache.pop("calendar", None)
+                sources.forget("calendar")  # the kept list too: the old address's events must not come back
                 msg = "Calendar connected. Today's items show on Now and the wall display."
         else:
             raise HTTPException(404, "Unknown setting")

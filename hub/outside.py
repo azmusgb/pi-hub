@@ -199,8 +199,15 @@ def _calendar():
     return sorted(out, key=lambda e: (e["start"], not e["all_day"]))[:8]
 
 
+CALENDAR_KEEP = 6 * 3600  # a failed read shows the last good list this long, marked stale, rather than no events
+
+
 def calendar():
-    return sources.cached("calendar", 900, _calendar)
+    return sources.cached("calendar", 900, _calendar, keep=CALENDAR_KEEP)
+
+
+def calendar_stale():
+    return sources.stale("calendar")
 
 
 def check_calendar(url):
