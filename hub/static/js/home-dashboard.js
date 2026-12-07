@@ -7,7 +7,7 @@ import { couldntCheck } from "./wording.js";
 import { composeHome, conditionTitle, homePrinterCard, homeReading, printerNote, saidWeather, sayHome, weatherClause } from "./home-reading.js";
 import { decisionsState, drawDecisions } from "./home-decisions.js";
 import { RECORDS } from "./home-reading.js";
-import { dayRuler, downWords, drawRuler, markWhen, nextEvent, noDay, sweepOnce } from "./home-day.js";
+import { calendarNote, dayRuler, downWords, drawRuler, markWhen, nextEvent, noDay, sweepOnce } from "./home-day.js";
 import { holdPlace } from "./hold-place.js";
 import { markLeadAsk, needMark, needTitle, needsOrder } from "./home-needs.js";
 import { coveredIds, drawRest, systemRows, unreported } from "./home-rest.js";
@@ -196,8 +196,9 @@ function drawToday(hd, today, outside) {
   hd.detail.hidden = !model?.lanes.length;  // nothing to point at, and no mark's words under a ruler that isn't there
   if (!model) hd.detail.textContent = PROMPT;
   const next = nextEvent(outside?.calendar);
-  hd.next.textContent = next ? `Next: ${next}` : "";
-  hd.next.hidden = !next;
+  const note = outside?.calendar_stale ? calendarNote(outside) : "";
+  hd.next.textContent = [note, next ? `Next: ${next}` : ""].filter(Boolean).join(" · ");
+  hd.next.hidden = !hd.next.textContent;
   if (hd.lit) light(hd, hd.lit);
 }
 
