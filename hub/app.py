@@ -188,6 +188,8 @@ def api_systems():
 def api_records(since: int = 0):
     body = records_body()
     body["events"] = records.recent_events(since=since, limit=40)
+    if body["events"] is None:  # the history couldn't be read: null and a marker, never an empty list
+        body["events_unread"] = True
     return fresh(body)
 
 

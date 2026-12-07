@@ -11,7 +11,10 @@ def build(hours=16):
     since = int(time.time()) - hours * 3600
     s = sources.pi_status()
     lines = []
+    unread = []  # what couldn't be read this morning: named at the end, never passed over as nothing to report
     w = outside.weather()
+    if w is None and auth.get("place"):
+        unread.append("the weather")
     if w:
         today = w["days"][0]
         u = w.get("units", "F")
@@ -23,7 +26,12 @@ def build(hours=16):
             lines.append(f"Frost advisory: Freezing tonight (down to {w.get('tonight_low', 32)}°).")
         for a in (w.get("alerts") or [])[:2]:
             lines.append(f"Weather warning: {a['event']}.")
-    overnight = [p for p in bambuddy.prints(bambuddy.FETCH) or [] if (p["ended"] or 0) >= since]
+        if w.get("alerts_unread"):
+            unread.append("weather warnings")
+    prints = bambuddy.prints(bambuddy.FETCH)
+    if prints is None:
+        unread.append("the print log")
+    overnight = [p for p in prints or [] if (p["ended"] or 0) >= since]
     if overnight:
         count = lambda status: sum(1 for p in overnight if p["status"] == status)  # noqa: E731
         lines.append(f"Prints overnight: {count('completed')} finished"
@@ -36,7 +44,8 @@ def build(hours=16):
         events.ready()
         wan_issues = db.one("SELECT COUNT(*) AS n FROM events WHERE kind IN ('wan_loss', 'wan_down') AND ts >= ?", since)["n"]
     except Exception:
-        wan_issues = 0
+        wan_issues = None
+        unread.append("the internet log")
     if wan_issues:
         lines.append(f"Internet overnight: Encountered {wan_issues} packet loss or outage event{'s' if wan_issues > 1 else ''}.")
     drops = db.one("SELECT COUNT(*) AS n FROM drive_events WHERE kind = 'dropped' AND ts >= ?", since)["n"]
@@ -58,7 +67,10 @@ def build(hours=16):
     lines += [f"Needs a look: {i['what']}. {i['say']}" for i in issues[:3]]
     if s and s.get("updates"):
         lines.append(f"{s['updates']} updates are waiting on the Pi.")
-    cal = outside.calendar() or []
+    cal = outside.calendar()
+    if cal is None and auth.get("calendar_url"):
+        unread.append("the calendar")
+    cal = cal or []
     today_end = time.mktime(time.localtime()[:3] + (23, 59, 59, 0, 0, -1))
     todays = [e for e in cal if e["start"] <= today_end]
     if todays:
@@ -70,7 +82,9 @@ def build(hours=16):
     shopping = db.one("SELECT COUNT(*) AS n FROM items WHERE list = 'shopping' AND done = 0")["n"]
     if shopping:
         lines.append(f"{shopping} thing{'s' if shopping > 1 else ''} on the shopping list.")
-    if not issues and not drops:
+    if unread:
+        lines.append("Couldn't read this morning: " + ", ".join(unread) + ".")
+    elif not issues and not drops:
         lines.append("Everything else is running.")
     return "Good morning", "\n".join(lines)
 
