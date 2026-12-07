@@ -4,6 +4,7 @@ never touches the printer (P6); no page yet (P4). Owner only.
 
 Files live under QUICK_DIR on the SD card: models/, slices/, scratch/<job>/ for a running slice, tmp/ for uploads in
 flight. Everything written is counted against one quota; the OS keeps a free-space reserve the quota never uses."""
+import asyncio
 import hashlib
 import json
 import math
@@ -550,7 +551,7 @@ async def upload_chunk(uid: str, offset: int, request: Request):
     if have < u["size"]:
         return {"id": uid, "offset": have, "size": u["size"], "done": False}
     try:
-        job = _finish(u, part)
+        job = await asyncio.to_thread(_finish, u, part)  # hashing up to 50 MiB must not hold the loop
     except QuickError as e:
         part.unlink(missing_ok=True)
         db.run("DELETE FROM quick_uploads WHERE id = ?", uid)
