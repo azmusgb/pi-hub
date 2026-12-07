@@ -1,6 +1,7 @@
 """Reminders on to-do items: a phone message when one falls due, and again on its next day or week if it repeats."""
 import sys
 import time
+import traceback
 
 from . import db, events
 
@@ -51,6 +52,6 @@ def run(every=60):
     while True:
         try:
             tick()
-        except Exception:
-            pass
+        except Exception:  # the loop goes on; the journal says what went wrong
+            traceback.print_exc(file=sys.stderr)
         time.sleep(every)

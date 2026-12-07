@@ -1,6 +1,7 @@
 """The morning digest: one phone message with what happened overnight and what needs doing."""
 import sys
 import time
+import traceback
 
 from . import auth, bambuddy, db, events, filament, now, outside, sources
 
@@ -129,6 +130,6 @@ def run(every=60):
     while True:
         try:
             tick()
-        except Exception:
-            pass
+        except Exception:  # the loop goes on; the journal says what went wrong
+            traceback.print_exc(file=sys.stderr)
         time.sleep(every)

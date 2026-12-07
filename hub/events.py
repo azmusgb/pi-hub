@@ -570,16 +570,16 @@ def run(every=30):
         try:
             w.check(sources.pi_status())
         except Exception:
-            pass
+            traceback.print_exc(file=sys.stderr)
         try:
             w.check_network(sources.active_network_alerts())
         except Exception:
-            pass
+            traceback.print_exc(file=sys.stderr)
         try:
             from . import outside
             w.check_weather(outside.weather())
         except Exception:
-            pass
+            traceback.print_exc(file=sys.stderr)
         time.sleep(every)
 
 
