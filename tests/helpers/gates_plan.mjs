@@ -12,7 +12,8 @@ export const SCHEMA = 1;
 // `cmd` has {BASE} (the preview's URL) and PY (the python) filled in by commandFor. `live`: the gate's pages reach the
 // live hub through the preview for at least some of what it asserts, so its answer can change with no commit
 // (sweep, structure, tabbar and theme-switch route nothing; decisions, home-say and shell-nav answer only the
-// endpoints they name (shell-nav: Home's, from home-fixtures.mjs) and let the rest through; wall --stub answers every endpoint the wall reads).
+// endpoints they name (shell-nav: Home's, from home-fixtures.mjs) and let the rest through. Wall --stub answers every
+// endpoint the wall reads, and weather-touch supplies its own API responses and blocks writes and external requests).
 // `est`: a rough duration in seconds, the order gates start in when no run has recorded one (longest first).
 // `reusable: false`: cheap or tied to something other than the tree (git diff --check reads the working diff).
 // The two suites run in the environment the Pi's release (deploy/pi-hub-release) gives them, as far as a Mac can: its login umask
@@ -35,6 +36,7 @@ export const GATES = [
   { name: "wall", est: 60, kind: "browser", group: "browser", live: false, file: "wall.mjs", cmd: "node tests/browser/wall.mjs {BASE} --stub" },
   { name: "tabbar", est: 30, kind: "browser", group: "browser", live: true, file: "tabbar.mjs", cmd: "node tests/browser/tabbar.mjs {BASE}" },
   { name: "theme-switch", est: 45, kind: "browser", group: "browser", live: true, file: "theme-switch.mjs", cmd: "node tests/browser/theme-switch.mjs {BASE}" },
+  { name: "weather-touch", est: 10, kind: "browser", group: "browser", live: false, file: "weather-touch.mjs", cmd: "node tests/browser/weather-touch.mjs {BASE}" },
 ];
 
 // What the Pi's release runs, and so what off-Pi release evidence must cover (docs/superpowers/specs/2026-12-01-release-validation-evidence.md).
