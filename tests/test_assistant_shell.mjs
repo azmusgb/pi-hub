@@ -11,8 +11,8 @@ const ORIGIN = 'https://assistant.rahe-home.duckdns.org';
 const flush = () => new Promise((r) => setImmediate(r));
 
 // The page in a fake shell: window's message listeners, the address and history, and /api/assistant answering `status`.
-async function page(status, { search = '' } = {}) {
-  const dom = install({ fetch: { '/api/assistant': status } });
+async function page(status, { search = '', role = 'owner' } = {}) {
+  const dom = install({ fetch: { '/api/assistant': status, '/api/me': { role } } });
   const listeners = new Set();
   globalThis.window = { addEventListener: (t, f) => t === 'message' && listeners.add(f), removeEventListener: (t, f) => listeners.delete(f) };
   Object.assign(globalThis.location, { pathname: '/assistant', search });
@@ -178,4 +178,14 @@ test('Versions opens Atlas in the shell, and the Site map lists the Assistant\'s
   assert.deepEqual(g.pages.map((p) => [p.label, p.href]), [['Home', '/assistant'], ['Work', '/assistant?to=work'],
     ['Projects', '/assistant?to=projects'], ['Improve', '/assistant?to=backlog'], ['System', '/assistant?to=status']]);
   assert.ok(!siteMap().some((x) => x.key === 'other' && x.pages.some((p) => p.href === '/assistant')));
+});
+
+test('a signed-out reader gets a sign-in link and no frame timeout', async () => {
+  const p = await page({ state: 'Ready', pc: 'on' }, { role: 'none' });
+  try {
+    assert.equal(p.frame(), null);
+    assert.equal(text(p.root.querySelector('h2')), 'Sign in to open the Assistant');
+    assert.equal(p.root.querySelector('.ui-notice a').getAttribute('href'), '/settings#group-people');
+    assert.equal(p.state.start.el.hidden, true);
+  } finally { p.mod.leave(p.state); p.dom.uninstall(); }
 });

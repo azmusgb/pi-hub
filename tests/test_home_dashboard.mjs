@@ -233,7 +233,10 @@ test("a refresh puts keyboard focus back where it was", async () => {
 test("a hub condition is titled in a person's words from its record; an unread or foreign one keeps its own title", () => {
   const pi = { kind: "need", source: "Pi Hub", record: "pi", title: "Raspberry Pi" };
   assert.equal(needTitle(pi, [{ id: "pi", state: "hot", severity: "attention" }]), "The Pi is running hot");
-  assert.equal(needTitle(pi, [{ id: "pi", state: "power", severity: "attention" }]), "The Pi had low voltage");
+  assert.equal(needTitle(pi, [{ id: "pi", state: "power", severity: "attention" }]), "Check the Pi’s power or temperature");
+  for (const [power, title] of [["Slowed by heat earlier", "Heat slowed the Pi"], ["Under-voltage", "The Pi had low voltage"]]) {
+    assert.equal(needTitle(pi, [{ id: "pi", state: "power", detail: { power } }]), title);
+  }
   assert.equal(needTitle(pi, [{ id: "pi", state: "hot", severity: "attention", stale: true }]), "Raspberry Pi", "a stale record isn't said as now");
   assert.equal(needTitle(pi, [{ id: "pi", state: "ok", severity: "ok" }]), "Raspberry Pi", "a state with no words of its own");
   assert.equal(needTitle(pi, null), "Raspberry Pi", "no records: nothing is guessed");

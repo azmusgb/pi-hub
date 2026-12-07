@@ -177,15 +177,15 @@ test('stop() ends it; a failed fetch keeps going; it gives up after 10 minutes',
 });
 
 // ---- the page's load decision ----
-test('first load may prompt once; a cancelled sheet means later refreshes never prompt', async () => {
+test('opening the lab and later automatic refreshes leave sign-in to the reader', async () => {
   const { calls, state } = rig([res(401, { detail: 'Sign in as the owner first.' })]);
   state.ensureResult = false;
   const page = {};
   await assert.rejects(fetchLab(page), /owner|sign-in/i);
-  assert.equal(calls.ensure, 1);
+  assert.equal(calls.ensure, 0);
   await assert.rejects(fetchLab(page), /owner|sign-in/i);
   await assert.rejects(fetchLab(page), /owner|sign-in/i);
-  assert.equal(calls.ensure, 1);
+  assert.equal(calls.ensure, 0);
 });
 
 test('after a good load the refresh uses prompt:false', async () => {
