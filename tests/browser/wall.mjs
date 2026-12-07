@@ -238,8 +238,10 @@ if (STUB) {  // A46: real feed count (asks only), classification, safe action an
     { id: 'pi', state: 'hot', stale: true }, { id: 'hub', state: 'unknown' },
   ];
   const scenarios = [
-    { name: 'tablet', width: 1180, height: 820, items: [...heads, first], expected: [first, ...heads], overflow: true },
-    { name: 'TV', width: 1920, height: 1080, items: [...heads, first], expected: [first, ...heads], overflow: true },
+    // 1180 x 820 is a one-screen size too tight for five rows: the tile is fitted to four (the owner's order, 21 Nov),
+    // so the ask must lead before the fit as well as before the cap, and the link counts what the fit left out.
+    { name: 'tablet', width: 1180, height: 820, items: [...heads, first], expected: [first, ...heads], overflow: true, shown: 4 },
+    { name: 'TV', width: 1920, height: 1080, items: [...heads, first], expected: [first, ...heads], overflow: true, shown: 5 },
     { name: 'stable groups', width: 1920, height: 1080, items: [stale, ...heads, first, unknown, second], expected: [first, second, stale, ...heads, unknown] },
     { name: 'no current asks', width: 1920, height: 1080, items: [...heads, stale, unknown], expected: [...heads, stale, unknown] },
     { name: 'desk', width: 1180, height: 820, items: [...heads, first], expected: [...heads, first], desk: true },
@@ -264,7 +266,7 @@ if (STUB) {  // A46: real feed count (asks only), classification, safe action an
       if (await tile.isVisible()) problems.push('A46 custom opt-out: Needs you is visible');
     } else {
       const actual = await tile.locator('.ui-need__title').allTextContents();
-      const expected = v.expected.slice(0, 5).map((item) => item.title);
+      const expected = v.expected.slice(0, v.shown ?? 5).map((item) => item.title);
       if (JSON.stringify(actual) !== JSON.stringify(expected)) problems.push(`A46 ${v.name}: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`);
       if (v.overflow) {
         const lead = tile.locator('.ui-need a').first();
@@ -272,8 +274,9 @@ if (STUB) {  // A46: real feed count (asks only), classification, safe action an
         const href = await lead.getAttribute('href');
         const visible = await lead.evaluate((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; });
         if (!visible || action !== 'Open Network' || new URL(href || '/', BASE).pathname !== '/network') problems.push(`A46 ${v.name}: the lead link/action is missing, changed or out of view`);
-        const more = tile.getByRole('link', { name: '1 more on Home' });
-        if (!(await more.isVisible())) problems.push(`A46 ${v.name}: incorrect overflow`);
+        const label = `${v.items.length - v.shown} more on Home`;
+        const more = tile.getByRole('link', { name: label, exact: true });
+        if (!(await more.isVisible())) problems.push(`A46 ${v.name}: incorrect overflow (want "${label}")`);
         else {
           await more.focus();
           if (!(await more.evaluate((e) => document.activeElement === e))) problems.push(`A46 ${v.name}: overflow takes no focus`);
