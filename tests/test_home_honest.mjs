@@ -61,6 +61,36 @@ test("a record already under Needs you is not counted again as unreported", () =
   } finally { h.done(); }
 });
 
+test("a printer alert's standalone heading never borrows the detail's pronoun", () => {
+  const h = withHead();
+  try {
+    for (const effect of ["It stops the print.", "It pauses the print.", ""]) {
+      const title = "X2D: The front door is open";
+      const detail = [effect, "Alert 0300-800C."].filter(Boolean).join(" ");
+      const alert = { id: "pi:source:hms:0300-800C", record: "hms", source: "Pi Hub", title, detail,
+        kind: "ask", tone: "bad", ack: true, link: "/workshop" };
+      const needs = { ...NEEDS0, count: 1, decisions: { open: [] }, items: [alert] };
+      const records = [{ id: "hms", state: "stopped", severity: "problem" }];
+      renderDashboard(h.state, { today: null, records, needs, now: {} }, () => {});
+      assert.deepEqual(h.said(), ["One thing needs you."]);
+      const row = h.hd.needs.querySelector(".ui-need");
+      assert.ok(text(row).includes(title));
+      assert.ok(text(row).includes(detail));
+      assert.ok(row.classList.contains("hd-need--lead"));
+      assert.equal(new URL(row.querySelector("a").getAttribute("href")).pathname, "/workshop");
+      assert.ok(row.querySelector(".ui-need__ack"));
+      const other = { id: "x", source: "Pi Hub", title: "Movie drive", detail: "The movie drive dropped out.",
+        kind: "ask", tone: "bad", link: "/drives" };
+      const mixed = { ...needs, count: 2, items: [alert, other] };
+      renderDashboard(h.state, { today: null, records, needs: mixed, now: {} }, () => {});
+      assert.deepEqual(h.said(), ["Two things need you.", "The movie drive dropped out."]);
+      assert.deepEqual(h.hd.needs.querySelectorAll(".ui-need").map((el) => el.dataset.key), [alert.id, other.id]);
+      renderDashboard(h.state, { today: null, records, needs: { ...mixed, unread: ["Local AI"] }, now: {} }, () => {});
+      assert.deepEqual(h.said(), ["Two things need you.", "Local AI wasn't read."]);
+    }
+  } finally { h.done(); }
+});
+
 // A failed refresh after a good load (UI review finding 2): what was drawn stays, but nothing on it claims to be now.
 const START = 1_793_854_800;
 const DAY = { day: "2026-11-05", start: START, end: START + 86_400, now: START + 15.5 * 3600,

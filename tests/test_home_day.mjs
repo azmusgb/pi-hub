@@ -125,7 +125,7 @@ test("every mark is a 44 px target however thin it is drawn, in time order for t
     for (const hit of hits) {
       assert.equal(hit.tagName, "BUTTON", "keyboard reachable");
       assert.match(hit.style.width, /^max\(.*%, var\(--ui-target\)\)$/, "never under the kit's target, whatever it draws");
-      assert.match(hit.style.left, /^calc\(.*% - max\(/, "centred on the mark");
+      assert.match(hit.style.left, /^clamp\(0px, calc\(.*% - max\(.*\/ 2\), calc\(100% - max\(/, "centred except when constrained by the track ends");
     }
     assert.deepEqual(hits.map((x) => x.getAttribute("aria-label").split(", ")[0]), ["X2D: Clip: Finished", "X2D: Clip: Printing", "Updates: Pi Hub updated"]);
     assert.match(hits[1].getAttribute("aria-label"), /done /);
