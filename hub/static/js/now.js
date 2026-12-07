@@ -1210,7 +1210,8 @@ export function failed(state) {
 
 // The wall: Needs you is fetched with the rest (it decides the first tile), then each tile is drawn in place.
 async function loadWall(state, d, out, home, cam, displayAccessories, controlsTitle) {
-  const panes = resolveWallPanes(wallView(), wallCustomConfig());
+  const viewId = wallView();
+  const panes = resolveWallPanes(viewId, wallCustomConfig());
   const showNeeds = panes.side.includes("needs");
   const [needs, recs] = await Promise.all([
     settle(api("/api/needs"), 4000, null),
