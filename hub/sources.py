@@ -43,6 +43,14 @@ def cached(key, ttl, fn):
     return value
 
 
+def recheck_within(key, ttl, seconds):
+    """Make cached(key, ttl, ...) fetch again within `seconds`: for an answer that came back with a part unread."""
+    with _lock:
+        hit = _cache.get(key)
+        if hit:
+            _cache[key] = (min(hit[0], time.time() - ttl + seconds), *hit[1:])
+
+
 def peek(key, ttl):
     """What cached(key, ttl, ...) holds while it is still fresh, else None. Never fetches, so never waits."""
     with _lock:

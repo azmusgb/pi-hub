@@ -1,6 +1,7 @@
 """The world outside: weather from Open-Meteo for the saved town, and the next calendar items."""
 import datetime as dt
 import json
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -110,6 +111,7 @@ def _weather():
             soon = f"Rain likely from around {wet['label']} ({wet['rain']}%)."
     freeze = (32 if f else 0)
     tonight_low = min((h["temp"] for h in hours[:16]), default=None)
+    alerts = _alerts(place)
     return {
         "place": place["name"], "units": units(),
         "now": {"temp": round(cur["temperature_2m"]), "feels": round(cur["apparent_temperature"]),
@@ -121,7 +123,8 @@ def _weather():
         "tonight_low": tonight_low,
         "sunset": days[0]["sunset"] if days else None,
         "sunrise": days[1]["sunrise"] if len(days) > 1 else None,
-        "air": _air(place), "alerts": _alerts(place),
+        "air": _air(place), "alerts": alerts,
+        **({"alerts_unread": True} if alerts is None else {}),  # the read failed: not the same as no warnings
     }
 
 
@@ -141,14 +144,19 @@ def _air(place):
 
 
 def _alerts(place):
-    """Official warnings from the US National Weather Service. Outside the US there are none to show."""
+    """Official warnings from the US National Weather Service. Outside the US there are none to show.
+    None when the service couldn't be read: that is not "no warnings"."""
     try:
         req = urllib.request.Request(f"https://api.weather.gov/alerts/active?point={place['lat']},{place['lon']}",
                                      headers={"User-Agent": "pi-hub (home dashboard)", "Accept": "application/geo+json"})
         with urllib.request.urlopen(req, timeout=8) as r:
             feats = json.load(r).get("features") or []
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 404):  # the service answered: it has nothing for this point (outside the US)
+            return []
+        return None
     except Exception:  # noqa: BLE001
-        return []
+        return None
     out = []
     for f in feats[:5]:
         p = f.get("properties") or {}
@@ -158,8 +166,14 @@ def _alerts(place):
     return out
 
 
+ALERTS_RETRY = 120  # seconds until the next try when the forecast came back without its warnings
+
+
 def weather():
-    return sources.cached("weather", 900, _weather)
+    w = sources.cached("weather", 900, _weather)
+    if w and w.get("alerts_unread"):
+        sources.recheck_within("weather", 900, ALERTS_RETRY)
+    return w
 
 
 def _calendar():
