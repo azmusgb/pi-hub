@@ -27,6 +27,10 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       // 'load', not 'networkidle': the shell keeps an EventSource on /api/records/stream open, so the network is never idle.
       await page.goto(BASE + path, { waitUntil: 'load' });
       await page.waitForTimeout(2500);
+      // The page's own read has finished before anything is measured: a hub that answers slowly (the Mac just woke,
+      // 7 Dec) drew a section after the scroll below, and the check read that as the bottom bar covering it.
+      await page.waitForFunction(() => { const p = document.querySelector('#view .page'); return p && p.getAttribute('aria-busy') !== 'true'; }, null, { timeout: 20000 })
+        .catch(() => problems.push(`${where}: the page was still loading after 20 s`));
       const current = await page.$$eval('.ui-rail [data-area][aria-current="page"]', (a) => a.map((x) => x.dataset.area));
       if (path !== WALL && !current.includes(key)) problems.push(`${where}: active tab ${current} (want ${key})`);
       const axe = await new AxeBuilder({ page }).exclude('.house-cam-img').analyze();
