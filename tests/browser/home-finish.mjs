@@ -12,6 +12,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import { CASES, longMark, routeHome } from './home-fixtures.mjs';
+import { homeRulerEdges } from './home-ruler-edges.mjs';
 
 const args = process.argv.slice(2);
 const BASE = (args.find((a) => !a.startsWith('--')) || 'http://127.0.0.1:8799').replace(/\/$/, '');
@@ -518,6 +519,7 @@ for (const reduced of [false, true]) {
   if (done.cls > 0) bad(`layout shift ${done.cls.toFixed(4)} when the answer landed`);
   await ctx.close();
 }
+await homeRulerEdges(browser, BASE, problems);
 await browser.close();
 if (kitOwned.size) console.log(`the kit's own parts off Home's scale (appliance-ui's, listed not failed): ${[...kitOwned].sort().join('; ')}`);
 if (problems.length) { console.error(problems.join('\n')); console.error(`\n${problems.length} problem(s)`); process.exit(1); }

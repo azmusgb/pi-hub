@@ -76,7 +76,9 @@ export function drawRuler(host, model, day, onMark) {
     const track = h("div", { class: "hd-ruler__track", style: { gridRow: i + 1 } },
       ...lane.marks.map((m) => {
         const mid = m.from + m.solid / 2, wide = `max(${m.solid}%, var(--ui-target))`;
-        const hit = h("button", { type: "button", class: "hd-ruler__hit", style: { left: `calc(${mid}% - ${wide} / 2)`, width: wide },
+        // Keep the full target inside the track at midnight without moving the dated dot or span.
+        const left = `clamp(0px, calc(${mid}% - ${wide} / 2), calc(100% - ${wide}))`;
+        const hit = h("button", { type: "button", class: "hd-ruler__hit", style: { left, width: wide },
           "aria-label": `${lane.label}: ${m.src.title}, ${markWhen(m.src, day)}` });
         // Its words go in the row above the ruler, kept two lines tall; a longer name wraps past that, and the mark (just
         // brought clear of the tab bar by focus, or under the pointer) stays where it is on screen.
