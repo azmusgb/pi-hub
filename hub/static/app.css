@@ -378,6 +378,9 @@ html:has(.top--say), .ui-shell:has(.top--say) .ui-shell-main { scroll-padding-to
    reads only the gradient's alpha: currentColor is opaque. */
 .ui-strip.page-strip { margin: 0 0 1.25rem; flex-wrap: nowrap; column-gap: 1.1rem; overflow-x: auto; scroll-padding-inline: 2.5rem; }
 .ui-strip.page-strip a { min-width: var(--ui-target); justify-content: center; }
+.system-scroll-hint { display: none; margin: 0 0 var(--ui-s-4); font-size: var(--ui-fs-2); color: var(--ui-muted); }
+.system-strip[data-more]:not([data-more=""]) { margin-block-end: var(--ui-s-1); }
+.system-strip[data-more]:not([data-more=""]) + .system-scroll-hint { display: block; }
 .ui-strip.page-strip[data-more="end"] { mask-image: linear-gradient(to right, currentColor calc(100% - 2.5rem), transparent); }
 .ui-strip.page-strip[data-more="start"] { mask-image: linear-gradient(to left, currentColor calc(100% - 2.5rem), transparent); }
 .ui-strip.page-strip[data-more="both"] { mask-image: linear-gradient(to right, transparent, currentColor 2.5rem, currentColor calc(100% - 2.5rem), transparent); }
