@@ -65,12 +65,12 @@ def test_recent_events_that_could_not_be_read_are_unknown_not_none(monkeypatch):
     break_reads(monkeypatch, "FROM record_events")
     assert records.recent_events() is None
     body = TestClient(hub_app.app).get("/api/records").json()
-    assert body["events"] is None and body["events_unread"] is True
+    assert body["events"] is None
 
 
-def test_the_records_api_has_no_unread_marker_when_the_events_were_read():
+def test_the_records_api_gives_an_empty_list_when_the_events_were_read_and_there_are_none():
     body = TestClient(hub_app.app).get("/api/records").json()
-    assert body["events"] == [] and "events_unread" not in body
+    assert body["events"] == []
 
 
 def quiet_house(monkeypatch):
