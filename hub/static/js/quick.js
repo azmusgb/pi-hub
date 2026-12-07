@@ -79,11 +79,9 @@ export function workerNotice(w) {
 }
 
 export function jobPlate(job, worker, { onChoose } = {}) {
-  const choose = h("button", { type: "button", class: "ui-btn ui-btn--primary", onclick: onChoose }, "Choose a model");
   if (!job) {
     return faceplate({ name: "Quick Print", lamp: ["unknown", "No model yet"], readout: "—",
-      caption: "Print an ordinary STL or 3MF. The Mac slices it with Bambu Studio and you look at the result before anything is sent.",
-      actions: [choose] });
+      caption: "Add an STL or 3MF here. The Mac is needed for slicing, not uploading. Review the slice before sending anything to the printer." });
   }
   const [tone, word, live] = stateLamp(job.state);
   const info = job.slice_info || {};
@@ -94,7 +92,7 @@ export function jobPlate(job, worker, { onChoose } = {}) {
     caption: job.state === "outcome_uncertain" ? "The hub can't tell whether the printer started. It won't try again by itself."
       : job.reason || null,
     readings: [["Model", job.name], ["Worker", worker && worker.state !== "none" ? worker.text : null]],
-    actions: [choose],
+    actions: [h("button", { type: "button", class: "ui-btn ui-btn--primary", onclick: onChoose }, "Choose a model")],
   });
 }
 
