@@ -31,6 +31,21 @@ for (const [width, height] of [[390, 844], [1366, 900]]) {
     // The hub as the owner sees it: open decisions leave the list once answered.
     const answered = new Map();
     const posts = [];
+    // The hub's other reads are answered from their first answer after that: Home reads Needs you every 15 s only
+    // while its last read has finished, so a hub that answers slowly (the Mac just woke, 7 Dec) put the next read
+    // 30 s away and the waits below gave up at 20 s. Streams and writes are left alone.
+    const first = new Map();
+    await page.route('**/api/**', async (route) => {
+      const req = route.request(), url = req.url();
+      if (req.method() !== 'GET' || url.includes('/stream')) return route.fallback();
+      if (first.has(url)) return route.fulfill(first.get(url));
+      try {
+        const res = await route.fetch();
+        const answer = { status: res.status(), headers: res.headers(), body: await res.body() };
+        if (res.ok()) first.set(url, answer);
+        return route.fulfill(answer);
+      } catch { return route.abort(); }
+    });
     await page.route('**/api/needs', (route) => {
       const open = SEED.decisions.open.filter((d) => !answered.has(d.id));
       route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...SEED, decisions: { open, answered: [] } }) });
