@@ -37,7 +37,7 @@ const CARDS = {
   down: null,  // /api/workshop answers 500
 };
 const SAYS = {
-  printing: [/^The X2D is 45% through Rift10 pair70\.$/, /^About 6 h 16 min left, done around /],
+  printing: [/^Printing, 45% complete\.$/, /^About 6 h 16 min left\.$/],
   paused: [/^The X2D is paused at 45%\.$/],
   idle: [/^The X2D is idle\.$/],
   stale: [/^The X2D was 45% through Rift10 pair70 12 min ago\.$/, /^Bambuddy hasn't answered since /],
@@ -83,10 +83,12 @@ for (const [width, height] of [[390, 844], [1024, 1366], [1440, 900]]) {
           purpose: document.getElementById('page-subtitle')?.textContent || '',
           plates: document.querySelectorAll('.ws-now .ui-faceplate').length,
           readout: !!document.querySelector('.ws-now .ui-readout'),
+          job: document.querySelector('.ws-now .ui-faceplate__job')?.textContent || '',
           lamp: document.querySelector('.ws-now .ui-faceplate__nameplate .ui-chip')?.textContent || '',
           main: box(document.querySelector('.ws-now .ui-faceplate__main')),
           nameplate: box(document.querySelector('.ws-now .ui-faceplate__nameplate')),
           action: box(document.querySelector('.ws-now .ui-faceplate__actions button')),
+          actionLabel: document.querySelector('.ws-now .ui-faceplate__actions button')?.textContent.trim() || '',
           meter: box(document.querySelector('.ws-now .ui-meter')),
           clear: box(document.querySelector('.ws-needs [data-key="clear"], [data-key="clear"]')),
           // The plate's own lines of text: each as wide as the plate's text column allows, never a sliver beside the readings.
@@ -105,6 +107,7 @@ for (const [width, height] of [[390, 844], [1024, 1366], [1440, 900]]) {
       if (seen.purpose) bad(`a purpose line is drawn: "${seen.purpose}"`);
       const want = SAYS[name];
       if (seen.sentences.length !== want.length || want.some((re, i) => !re.test(seen.sentences[i] || ''))) bad(`said ${JSON.stringify(seen.sentences)}`);
+      if (name === 'printing' && !seen.job.includes('Rift10 pair70')) bad('the running job is missing from the plate');
       if (seen.plates !== 1) bad(`${seen.plates} faceplates`);
       if (seen.readout) bad('the plate still has a readout');
       if (seen.overflow > 0) bad(`the page overflows sideways by ${seen.overflow}px`);
@@ -122,6 +125,8 @@ for (const [width, height] of [[390, 844], [1024, 1366], [1440, 900]]) {
         else if (seen.clear.bottom > height) bad(`Clear the plate ends at ${Math.round(seen.clear.bottom)}px, below the first screen`);
       } else if (!seen.nameplate || seen.nameplate.bottom > height) bad('the plate\'s nameplate is below the first screen');
       if (name === 'printing' || name === 'paused') {
+        const actionLabel = name === 'printing' ? 'Pause the print' : 'Resume the print';
+        if (seen.actionLabel !== actionLabel) bad(`the plate's action says "${seen.actionLabel}", want "${actionLabel}"`);
         if (!seen.action) bad('the plate has no action for the owner');
         else if (seen.action.bottom > height) bad(`the plate's action ends at ${Math.round(seen.action.bottom)}px, below the first screen`);
         else if (seen.action.h < 44) bad(`the plate's action is ${Math.round(seen.action.h)}px tall`);

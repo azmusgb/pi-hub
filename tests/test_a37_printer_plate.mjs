@@ -127,8 +127,9 @@ test('the page: load() says the reading in the head, and a failed status keeps t
     assert.equal(h1.getAttribute('aria-busy'), 'true', 'loading until the first answer');
     await ws.load(state);
     const said = () => h1.querySelectorAll('.ui-say__s').map(text);
-    assert.equal(said()[0], 'The X2D is 45% through Clip.');
-    assert.match(said()[1], /^About 6 h 16 min left, done around /);
+    assert.equal(said()[0], 'Printing, 45% complete.');
+    assert.equal(said()[1], 'About 6 h 16 min left.');
+    assert.match(text(state.root.querySelector('.ui-faceplate__job')), /^Clip(?: · |$)/);
     assert.equal(text(h1.querySelector('.ui-vh')), 'Printer:');
     ws.failed(state);
     assert.match(said()[0], /^The X2D was 45% through Clip /, 'past tense, never the last live sentence');
