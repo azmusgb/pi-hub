@@ -208,7 +208,8 @@ function tick() {
   c.textContent = d.toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" });
   c.dateTime = d.toISOString();
   const updated = document.getElementById("updated");
-  if (current?.error) updated.textContent = current.lastOk ? "Couldn’t refresh · showing earlier information" : "Page unavailable · retrying automatically";
+  if (current?.signInRequired) updated.textContent = current.lastOk ? "Sign in to refresh · showing earlier information" : "Sign in to check Quick Print";
+  else if (current?.error) updated.textContent = current.lastOk ? "Couldn’t refresh · showing earlier information" : "Page unavailable · retrying automatically";
   else if (current?.lastOk) {
     const s = Math.round((Date.now() - current.lastOk) / 1000);
     updated.textContent = s < 30 ? "Page checked just now" : `Page checked ${Math.max(1, Math.round(s / 60))} min ago`;
@@ -276,6 +277,7 @@ async function refresh() {
     if (page !== current || skipped) return;
     page.lastOk = Date.now();
     page.error = false;
+    page.signInRequired = false;
     // A page that redrew its controls leaves focus on nothing: put it back on the new copy of what the reader had, unless
     // they have moved on since (a key, a touch, a scroll) or focus went somewhere on purpose.
     const lost = mark.control && !mark.control.isConnected && (!document.activeElement || document.activeElement === document.body);
@@ -285,11 +287,21 @@ async function refresh() {
     if (page !== current) return;
     console.error("Unable to refresh page", e);
     page.error = true;
+    const wasSignedOut = page.signInRequired;
+    page.signInRequired = page.mod === quickPage && e?.status === 401;
     page.state.facts = "";  // never hand the Assistant facts the page couldn't confirm
     holdScroll(page, () => {
       page.state.root.classList.add("offline");
       page.mod.failed?.(page.state, e);
       page.notice.hidden = false;
+      if (page.signInRequired) {
+        // A background check must not replace the link while someone is using it.
+        if (!wasSignedOut) page.notice.replaceChildren(
+          h("h2", {}, "Sign in to use Quick Print"),
+          h("p", {}, page.lastOk ? "Earlier information is still shown. Sign in as the owner to refresh it." : "Quick Print needs the owner’s sign-in to show jobs."),
+          h("a", { href: "/settings#group-people", class: "ui-btn ui-btn--primary", "data-link": true }, "Open Settings to sign in"));
+        return;
+      }
       page.notice.replaceChildren(
         h("h2", {}, page.lastOk ? "This page couldn’t refresh" : `Couldn’t load ${page.title.toLowerCase()}`),
         h("p", {}, page.lastOk ? "Earlier information is still shown. We’ll keep trying." : "The hub or one of its services didn’t answer. Check your home network or Tailscale connection, then retry."),

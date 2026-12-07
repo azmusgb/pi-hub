@@ -579,7 +579,13 @@ export async function load(state) {
   draw(state);
 }
 
-export function failed(state) {
+export function failed(state, error) {
+  if (error?.status === 401) {
+    state.sources = [{ name: "The hub", tone: "unknown", word: "sign-in required" }];
+    if (!state.jobs) state.plate.replaceChildren(faceplate({ name: "Quick Print", lamp: ["unknown", "Sign-in required"], readout: "—",
+      caption: "Sign in as the owner to see jobs." }));
+    return;
+  }
   state.sources = [{ name: "The hub", tone: "bad", word: "isn't answering" }];
   if (!state.jobs) state.plate.replaceChildren(faceplate({ name: "Quick Print", lamp: ["unknown", "Not answering"], readout: "—",
     caption: "The hub didn't answer, so Quick Print can't show your jobs. It keeps trying." }));
