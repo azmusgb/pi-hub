@@ -2132,7 +2132,11 @@ export async function load(state) {
 
   // Now: the faceplate (with pause or resume for the owner, under the readings they act on) and the camera beside it.
   // While Bambuddy is down the notice above says so, with when it was last seen; the faceplate doesn't say it again.
-  const shown = v.down && d.printer.stale ? { ...d.printer, detail: "" } : d.printer;
+  let shown = d.printer;
+  if (v.down && shown.stale) shown = { ...shown, detail: "" };
+  else if (!v.owner && shown.state === "paused" && shown.actions?.includes("resume")) {
+    shown = { ...shown, detail: "Resume on the printer, or sign in to resume here." };
+  }
   // Its readings change while printing; its "checked" age is redrawn at least once a minute.
   // The printer camera coming back puts the view back on it (A17 R3); a live Room view stops if it's no longer shown.
   // Only after the Room view really stood in for it: a printer camera read that merely timed out keeps the choice.

@@ -98,13 +98,20 @@ const GROUPS = [["light", "Lights"], ["plug", "Plugs"], ["switch", "Switches"], 
 
 // The faceplate (A7 P1): how many of the devices Homebridge reports are on. A device with no answer is counted apart,
 // never as off.
-export function devicesPlate(d) {
+function deviceGroups(d) {
+  const accessories = Array.isArray(d?.accessories) ? d.accessories : [];
+  const { appliances, rest } = groupAppliances(accessories.filter(Boolean));
+  const ordinary = rest.filter(a => GROUPS.some(([kind]) => kind === a.kind));
+  return { appliances, ordinary, controls: [...ordinary, ...appliances.flatMap(ap => applianceControls(ap))] };
+}
+
+export function devicesPlate(d, groups = deviceGroups(d)) {
   if (!d?.connected) {
     return faceplate({ name: "Lights and plugs", lamp: ["warn", "Not connected"], readout: "—",
       caption: d?.message || "The hub isn't connected to Homebridge.",
       actions: [h("a", { class: "ui-btn", href: "/settings#group-home", "data-link": true }, "Open Settings")] });
   }
-  const all = Array.isArray(d.accessories) ? d.accessories : [];
+  const all = groups.controls;
   const known = all.filter((a) => tileState(a).known);
   const on = known.filter((a) => a.on).length;
   const silent = all.length - known.length;
@@ -137,15 +144,16 @@ export async function load(state) {
   if (state.root.querySelector(".tile.busy")) return;
   const [d, l] = await Promise.all([api("/api/home"), api("/api/laundry").catch(() => ({ configured: true, available: false }))]);
   state.sources = devicesSources(d, l);
-  state.plate.replaceChildren(devicesPlate(d));
+  const groupsRead = deviceGroups(d);
+  state.plate.replaceChildren(devicesPlate(d, groupsRead));
   const laundry = laundryCard(l);
   if (!d.connected) {
     state.body.replaceChildren(...(laundry ? [laundry] : []));
     return;
   }
   const favs = new Set(d.favourites);
-  const favouriteItems = d.accessories.filter(a => favs.has(a.id));
-  const { appliances, rest } = groupAppliances(d.accessories);
+  const { appliances, ordinary: rest, controls } = groupsRead;
+  const favouriteItems = controls.filter(a => favs.has(a.id));
   const applianceSections = appliances.map((ap) => section(ap.name,
     h("div", { class: "tiles" }, applianceControls(ap, favs).map((a) => tile(a, state, { label: "Power", favourite: false }))), { note: ap.status || null }));
   const hint = favouriteItems.length ? null : "Tap a device to switch it. Use its star to keep it in favourites and on Home.";

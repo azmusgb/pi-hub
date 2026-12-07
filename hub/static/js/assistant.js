@@ -108,8 +108,19 @@ function open(state) {
 // on Try again: the next try is the owner's. While the frame is open Local AI answers for itself, so nothing is checked.
 async function check(state, { force = false } = {}) {
   if (state.left || state.frame) return;
-  const r = await api("/api/assistant").catch(() => null);
+  const [r, me] = await Promise.all([api("/api/assistant").catch(() => null), api("/api/me").catch(() => null)]);
   if (state.left || state.frame) return;
+  state.start.el.hidden = me?.role === "none";
+  if (me?.role === "none") {
+    if (state.phrase !== "signed-out") {
+      state.box.replaceChildren(h("section", { class: "ui-notice", role: "status" },
+        h("h2", {}, "Sign in to open the Assistant"),
+        h("a", { href: "/settings#group-people", class: "ui-btn", "data-link": true }, "Open Settings to sign in")));
+    }
+    state.phrase = "signed-out";
+    state.timedOut = false;
+    return;
+  }
   const { disabled, phrase } = assistantButton(r?.state, r?.pc);
   state.start?.availability({ disabled, phrase });
   if (disabled) down(state, phrase, false);

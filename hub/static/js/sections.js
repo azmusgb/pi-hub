@@ -44,6 +44,14 @@ export function resolveLink(href, host = globalThis.location?.hostname || "") {
   return base ? base + m[2] : "";
 }
 
+// Kit Needs-you resolvers return absolute URLs. Only expand this app's own
+// Assistant route. All other input still goes through the kit's URL policy.
+export function resolveNeedLink(link) {
+  const target = resolveLink(link);
+  return typeof link === "string" && link.startsWith("tool:assistant") && /^\/assistant(?:\?|$)/.test(target)
+    ? new URL(target, globalThis.location.href).href : target;
+}
+
 // The Assistant button hands Local AI the page and its key facts (one home, step 4): Local AI shows them over its
 // composer and sends them with the next question. At most 300 characters, as the design says. It opens /assistant in
 // the shell (A4), which puts them in the frame's #ask?context=. `host` stays for the callers.

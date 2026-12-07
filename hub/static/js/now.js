@@ -4,7 +4,7 @@ import { api, clockTime, h, post, settle, toast, weatherIcon } from "./core.js";
 import { tile } from "./control.js";
 import { homeCards, labLink } from "./home-cards.js";
 import { plainInternet, tileState, workshopDisplayLabel } from "./wording.js";
-import { resolveLink, toolUrl } from "./sections.js";
+import { resolveLink, resolveNeedLink, toolUrl } from "./sections.js";
 import { setNeeds } from "./navigation.js";
 import { problemsBadge } from "./control-room.js";
 import { dashboardUnread, leaveDashboard, mountDashboard, renderDashboard } from "./home-dashboard.js";
@@ -864,7 +864,7 @@ const go = (link) => { const href = resolveLink(link); return outward(href) ? { 
 // The kit draws the wall's and the desk's Needs you tile. It hands back absolute same-origin hrefs; the
 // SPA router takes those (main.js reads a[data-link] and compares origins), so mark the internal ones for it.
 function needsList(items, { max, more = null, dense = false }) {
-  const list = ApplianceNeeds.renderList(items, { resolve: resolveLink, here: new URL(location.href), self: "Pi Hub", max, more, dense });
+  const list = ApplianceNeeds.renderList(items, { resolve: resolveNeedLink, here: new URL(location.href), self: "Pi Hub", max, more, dense });
   for (const a of list.querySelectorAll("a")) if (a.origin === location.origin) a.setAttribute("data-link", "");
   return list;
 }
@@ -1220,7 +1220,7 @@ async function loadWall(state, d, out, home, cam, displayAccessories, controlsTi
   if (needs) setNeeds(needs);
   const here = new URL(location.href);
   state.wallNeedsData = !state.desk && showNeeds ? wallAskOrder(needs, Array.isArray(recs?.records) ? recs.records : null, (i) =>
-    ApplianceNeeds.safeLink(i.link || i.action?.link, { resolve: resolveLink, here })) : needs;
+    ApplianceNeeds.safeLink(i.link || i.action?.link, { resolve: resolveNeedLink, here })) : needs;
   state.summary.hidden = true;
   renderWallHeader(state, out);
 

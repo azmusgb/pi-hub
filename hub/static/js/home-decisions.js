@@ -5,7 +5,7 @@
 // you's count, the badge, the wall or the display: they are only drawn here.
 import { post } from "./core.js";
 import { collapseRow } from "./home-motion.js";
-import { resolveLink } from "./sections.js";
+import { resolveNeedLink } from "./sections.js";
 import { tool } from "../ui/tools.js";
 
 // Where a decision's spec link may point: the hub and the Assistant (the kit's registry addresses) and github.com
@@ -94,7 +94,7 @@ export function drawDecisions(ds, needs, reload) {
   const sig = signature(view);
   if (ds.node && sig === ds.sig) return ds.node;
   const frag = globalThis.ApplianceNeeds.renderDecisions(view.list, {
-    onAnswer: (id, answer) => answerDecision(ds, id, answer, reload), here: new URL(location.href), resolve: resolveLink,
+    onAnswer: (id, answer) => answerDecision(ds, id, answer, reload), here: new URL(location.href), resolve: resolveNeedLink,
     allowOrigins: LINK_ORIGINS, ...(view.state ? { state: view.state } : {}),
   });
   Object.assign(ds, { sig, drawn: view, node: frag.firstChild || null });
