@@ -29,17 +29,13 @@ _stale = set()  # the keys whose answer just now is that kept one
 _lock = threading.Lock()
 
 
-def retry_after(ttl):
-    """How long a failed read stands before the source is asked again: a tenth of its ttl, between 10 s and
-    2 minutes, and never longer than the ttl itself."""
-    return min(ttl, max(10, min(120, ttl // 10)))
-
-
-def cached(key, ttl, fn, keep=0):
-    """fn()'s answer, held for ttl seconds. A read that failed (it raised, or answered None) is None and stands
-    only for retry_after(ttl), so the answer returns soon after the source does. With `keep`, a read that raised
-    gives the last good answer instead while that one is under `keep` seconds old, and stale(key) says so; only
-    for a source whose old answer is still worth showing, never for a state something acts on."""
+def cached(key, ttl, fn, keep=0, retry=None):
+    """fn()'s answer, held for ttl seconds. A read that failed (it raised, or answered None) is None. It stands
+    for the ttl too unless the caller gives `retry` seconds, which asks the source again that soon; only for a
+    loader that is quick to fail, never one that can run for a minute (apt) or a source that is often away.
+    With `keep`, a read that raised gives the last good answer instead while that one is under `keep` seconds old,
+    and stale(key) says so; only for a source whose old answer is still worth showing, never for a state
+    something acts on."""
     now = time.time()
     with _lock:
         hit = _cache.get(key)
@@ -64,7 +60,7 @@ def cached(key, ttl, fn, keep=0):
             _kept[key] = (now, value)
         else:
             _kept.pop(key, None)  # it answered None (a calendar that was removed): the old answer is gone too
-        _cache[key] = (now - ttl + retry_after(ttl) if failed else now, value)
+        _cache[key] = (now - ttl + min(ttl, retry) if failed and retry else now, value)
     return value
 
 

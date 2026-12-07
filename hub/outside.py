@@ -166,11 +166,11 @@ def _alerts(place):
     return out
 
 
-ALERTS_RETRY = 120  # seconds until the next try when the forecast came back without its warnings
+ALERTS_RETRY = 300  # seconds until the next try when the forecast failed or came back without its warnings
 
 
 def weather():
-    w = sources.cached("weather", 900, _weather)
+    w = sources.cached("weather", 900, _weather, retry=ALERTS_RETRY)  # each service can hold a read for 8 s
     if w and w.get("alerts_unread"):
         sources.recheck_within("weather", 900, ALERTS_RETRY)
     return w
@@ -200,10 +200,11 @@ def _calendar():
 
 
 CALENDAR_KEEP = 6 * 3600  # a failed read shows the last good list this long, marked stale, rather than no events
+CALENDAR_RETRY = 300  # and is tried again this soon: the fetch can wait 15 s, so not every minute
 
 
 def calendar():
-    return sources.cached("calendar", 900, _calendar, keep=CALENDAR_KEEP)
+    return sources.cached("calendar", 900, _calendar, keep=CALENDAR_KEEP, retry=CALENDAR_RETRY)
 
 
 def calendar_stale():

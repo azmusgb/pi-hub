@@ -348,7 +348,7 @@ def api_movies_latest():
 def api_movies(section: str = "all"):
     s = sources.pi_status() or {}
     return fresh({
-        "machine": sources.cached("plex-id-safe", 3600, plex.machine_id),
+        "machine": sources.cached("plex-id-safe", 3600, plex.machine_id, retry=120),
         "sections": plex.movie_sections(),
         "active_section": section,
         "playing": sources.plex_sessions(),
