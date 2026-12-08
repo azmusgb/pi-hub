@@ -145,8 +145,41 @@ body::before {
 /* The document scrolls, so focus brought into view stops under the sticky head, not behind it (the kit sets this on main only). */
 html { scroll-padding-top: calc(var(--ui-shell-head-h, var(--ui-header-h)) + var(--ui-s-2)); }
 
-/* A10 D2: shell switch: rail or tab bar (the kit's, shell.css, is the same 860 px). */
-@media (max-width: 860px) {
+/* A10 D2: keep the kit's bottom bar on phones, including short, coarse-touch landscape. */
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) and (max-width: 960px) and (hover: none) and (pointer: coarse) {
+  .ui-shell { grid-template-columns: minmax(0, 1fr); }
+  .ui-rail {
+    position: fixed;
+    inset: auto 0 var(--ui-kb-inset, 0px) 0;
+    /* A tall page head must not draw over the first row at enlarged text sizes. */
+    z-index: calc(var(--ui-z-bar) + 1);
+    height: auto;
+    flex-direction: row;
+    gap: 0;
+    overflow: visible;
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    border-right: 0;
+    border-top: 1px solid var(--ui-line);
+    container-type: inline-size;
+  }
+  /* Labels follow the user's text setting, not the viewport. The nav measures when to use a second row. */
+  .ui-rail a {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: calc(var(--ui-control) * 1.4);
+    gap: calc(var(--ui-target) / 11);
+    padding: calc(var(--ui-target) / 10) 0;
+    border-radius: 0;
+    font-size: var(--ui-fs-1);
+    white-space: nowrap;
+  }
+  .ui-rail a[aria-current="page"]::before { inset: 0 var(--ui-s-3) auto; width: auto; height: calc(var(--ui-target) / 15); }
+  .ui-rail-icon { width: min(calc(var(--ui-target) * .55), 6.2cqi); height: min(calc(var(--ui-target) * .55), 6.2cqi); }
+  .ui-rail-badge { right: 0; top: 0; min-width: 0; padding: 0 calc(var(--ui-space) / 4); font-size: max(calc(var(--ui-space) * 3), min(var(--ui-fs-1), 3.2cqi)); line-height: max(calc(var(--ui-space) * 3.25), min(calc(var(--ui-space) * 5), 5cqi)); }
+  .ui-rail-badge[data-dot] { right: var(--ui-s-1); top: var(--ui-s-1); padding: 0; font-size: 0; line-height: 0; }
+  .ui-rail.is-reflow { flex-wrap: wrap; }
+  .ui-rail.is-reflow a { flex: 1 0 auto; min-height: var(--ui-target); padding-inline: calc(var(--ui-target) / 44); }
+
   /* The footer sits after the page in the stage, where the kit's clearance for the tab bar doesn't reach: it carries it,
      and the keyboard's. */
   .ui-shell-main { padding-bottom: var(--ui-s-5); }
@@ -212,8 +245,8 @@ html {
 .top-assistant:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 
 /* Phone head, the same on every page: title, Search and Assistant on one line, the clock under them. */
-/* A10 D2: shell switch: rail or tab bar. */
-@media (max-width: 860px) {
+/* A10 D2: same phone and short landscape rule as the tab bar. */
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) and (max-width: 960px) and (hover: none) and (pointer: coarse) {
   .top { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .35rem var(--ui-s-2); }
   .top .clock { grid-column: 1 / -1; justify-self: start; }
   .top .top-cmd-btn { margin-left: 0; }
@@ -260,8 +293,8 @@ html:has(.top--say), .ui-shell:has(.top--say) .ui-shell-main { scroll-padding-to
 }
 .assistant-frame:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 .assistant-down { max-width: 40rem; }
-/* A10 D2: shell switch: rail or tab bar. */
-@media (max-width: 860px) {
+/* A10 D2: same phone and short landscape rule as the tab bar. */
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) and (max-width: 960px) and (hover: none) and (pointer: coarse) {
   [data-assistant] .stage { height: calc(100dvh - var(--ui-tabbar-h, calc(var(--ui-space) * 14)) - env(safe-area-inset-bottom, 0px)); }
   [data-assistant] #view { padding: 0 0 var(--ui-s-2); }
   [data-assistant] .assistant-frame { border-radius: 0; border-left: 0; border-right: 0; }

@@ -6,12 +6,12 @@ import { tool } from "../ui/tools.js";
 const ALERTS_SEEN_KEY = "hub-alerts-seen";
 
 const SVG = "http://www.w3.org/2000/svg";
-// The rail's icons, one per area (24 x 24, drawn as strokes): the shapes the rail has always had.
+// The rail’s icons, one per area (24 x 24, drawn as strokes).
 const ICONS = {
   home: [["path", { d: "M4 11 12 4l8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" }]],
   workshop: [["path", { d: "M5 4h14v4H5zM8 8v6l4 3 4-3V8M12 17v3" }]],
-  household: [["path", { d: "M5 12V9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M3 12h18v5H3zM6 17v2M18 17v2" }]],
-  network: [["path", { d: "M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.8 16a5 5 0 0 1 6.4 0" }], ["circle", { cx: 12, cy: 19.2, r: 1.2 }]],
+  household: [["path", { d: "M6 11V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4M6 11a2 2 0 1 0-4 0v5a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 1 0-4 0v3H6zM5 18v2m14-2v2M12 6v5" }]],
+  network: [["rect", { x: 8, y: 3, width: 8, height: 6, rx: 1 }], ["rect", { x: 2, y: 15, width: 8, height: 6, rx: 1 }], ["rect", { x: 14, y: 15, width: 8, height: 6, rx: 1 }], ["path", { d: "M12 9v3M6 15v-3h12v3" }]],
   system: [["rect", { x: 5, y: 5, width: 14, height: 14, rx: 2 }],
     ["path", { d: "M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" }]],
 };
@@ -147,6 +147,50 @@ function render() {
   }
 }
 
+// Keep each complete label at its actual text size. If equal cells cannot hold them, let complete links wrap.
+function watchPhoneBar(bar) {
+  const labels = [...bar.querySelectorAll(".ui-rail-label")];
+  const root = bar.ownerDocument.documentElement;
+  const win = bar.ownerDocument.defaultView;
+  if (!win?.getComputedStyle) return;
+  let frame;
+  const measure = () => {
+    const css = win.getComputedStyle(bar);
+    const height = bar.getBoundingClientRect().height;
+    if (!height || css.position !== "fixed") {
+      bar.classList.remove("is-reflow");
+      root.style.removeProperty("--ui-tabbar-h");
+      return;
+    }
+    const slot = (bar.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)) / labels.length;
+    const reflow = labels.some((label) => label.getBoundingClientRect().width > slot);
+    const changed = bar.classList.contains("is-reflow") !== reflow;
+    bar.classList.toggle("is-reflow", reflow);
+    // Safe area is added separately by the footer, the Assistant frame and scroll/focus offsets.
+    root.style.setProperty("--ui-tabbar-h", `${Math.ceil((changed ? bar.getBoundingClientRect().height : height) - parseFloat(css.paddingBottom))}px`);
+  };
+  const schedule = () => { win.cancelAnimationFrame(frame); frame = win.requestAnimationFrame(measure); };
+  if (win.ResizeObserver) {
+    const observer = new win.ResizeObserver(schedule);
+    for (const element of [bar, ...labels]) observer.observe(element);
+  }
+  win.addEventListener("resize", schedule, { passive: true });
+  const viewport = win.visualViewport;
+  viewport?.addEventListener("resize", () => {
+    const field = bar.ownerDocument.activeElement;
+    // A real keyboard leaves the layout viewport intact on Safari. Keep the focused field clear of the raised bar.
+    if (viewport.scale !== 1 || !field?.matches("main :is(input:not([readonly]), textarea:not([readonly]), [contenteditable=true])")) return;
+    win.requestAnimationFrame(() => {
+      const { height, top } = bar.getBoundingClientRect();
+      if (height && win.getComputedStyle(bar).position === "fixed" && parseFloat(root.style.getPropertyValue("--ui-kb-inset")) > 0
+          && field === bar.ownerDocument.activeElement && field.getBoundingClientRect().bottom > top) {
+        field.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      }
+    });
+  }, { passive: true });
+  measure();
+}
+
 // The kit's navigation: the rail on a wide window and the tab bar on a narrow one, one link per area of the page list,
 // in its order. Pi Hub keeps the routing (main.js follows every a[data-link]). Call once, with the .ui-shell element;
 // the nav goes first in it. Starts the kit's head-height and keyboard-inset variables.
@@ -157,6 +201,7 @@ export function mountNav(shell) {
   shell.querySelector("[data-rail-hold]")?.remove();  // the held width, now the rail's own
   shell.prepend(nav);
   kit.watch(window);
+  watchPhoneBar(nav);
   render();
   return nav;
 }
