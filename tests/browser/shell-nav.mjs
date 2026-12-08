@@ -120,7 +120,20 @@ for (const width of [320, 360, 390, 430]) {
         await page.goto(BASE + path, { waitUntil: 'load' });
         await page.waitForSelector('.ui-rail a[data-area]');
         await page.waitForTimeout(1800);
+        await settled(page, `${where} ${path}`, problems);
         await page.evaluate((scale) => { document.documentElement.style.fontSize = scale; }, scale);
+        // The tab bar re-measures on the next frame after a text-size change (--ui-tabbar-h, is-reflow): the focus checks
+        // below wait for the bar to stop moving, not for a fixed time.
+        await page.evaluate(() => new Promise((done) => {
+          const bar = document.querySelector('.ui-rail');
+          let last = -1, still = 0;
+          const tick = () => {
+            const h = bar.getBoundingClientRect().height;
+            still = h === last ? still + 1 : 0; last = h;
+            still >= 5 ? done() : requestAnimationFrame(tick);
+          };
+          tick();
+        }));
         // The real badges (navigation.js): a count of two digits and the print dot, then 99+.
         for (const needs of [{ count: 12 }, { count: 120 }, null]) {
           await page.evaluate(async (needs) => { const nav = await import('/static/js/navigation.js'); nav.setNeeds(needs); }, needs);
