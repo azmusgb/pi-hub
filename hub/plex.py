@@ -23,7 +23,8 @@ def _json(path, params=None):
 
 
 def machine_id():
-    return sources.cached("plex-id", 3600, lambda: _json("/identity")["MediaContainer"]["machineIdentifier"])
+    # The server's id never changes: one failed read must not break every deep link for an hour.
+    return sources.cached("plex-id", 3600, lambda: _json("/identity")["MediaContainer"]["machineIdentifier"], keep=7 * 86400, retry=120)
 
 
 def _item(m):
@@ -64,7 +65,7 @@ def _sections():
 
 
 def movie_sections():
-    return sources.cached("plex-sections", 300, _sections) or []
+    return sources.cached("plex-sections", 300, _sections, keep=86400, retry=30) or []  # the libraries rarely change: keep the tabs
 
 
 def _dedupe_items(items, limit):
