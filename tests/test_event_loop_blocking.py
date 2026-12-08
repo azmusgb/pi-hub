@@ -4,6 +4,7 @@ import ast
 import asyncio
 import os
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -18,17 +19,19 @@ from hub import actions, ask, auth, digest, homecontrol, lab, printing, quick  #
 from hub import app as hub_app  # noqa: E402
 
 SAME = {"Origin": "http://testserver"}
-SLOW = 0.8  # how long the faked call waits
-QUICKLY = 0.4  # /healthz must answer inside this while the slow call is still waiting
+SLOW = 2.0  # upper bound a blocked loop waits before timing out and failing the test
 
 
 entered = []  # when the faked call began waiting
+finished = []  # when the faked call finished waiting
+release = threading.Event()
 
 
 def _slow(result=None, error=None):
     def wait(*a, **k):
         entered.append(time.monotonic())
-        time.sleep(SLOW)
+        release.wait(timeout=SLOW)
+        finished.append(time.monotonic())
         if error:
             raise error
         return result
@@ -99,18 +102,24 @@ def test_a_slow_call_in_one_request_does_not_hold_up_the_others(case, monkeypatc
                 assert up.status_code == 200, up.text
                 path = f"/api/quick/uploads/{up.json()['id']}?offset=0"
             entered.clear()
+            finished.clear()
+            release.clear()
             slow = asyncio.create_task(c.request(method, path, **kw))
-            while not entered:  # on a held-up loop this returns only when the slow call does
-                await asyncio.sleep(0.01)
-            health = await c.get("/healthz")
-            took = time.monotonic() - entered[0]
+            try:
+                while not entered:  # on a held-up loop this returns only when the slow call does
+                    await asyncio.sleep(0.01)
+                health = await c.get("/healthz")
+                still_waiting = not finished
+                took = time.monotonic() - entered[0]
+            finally:
+                release.set()
             slow_response = await slow
-            return health, took, slow_response, expect
+            return health, still_waiting, took, slow_response, expect
 
-    health, took, slow_response, expect = asyncio.run(go())
+    health, still_waiting, took, slow_response, expect = asyncio.run(go())
     assert slow_response.status_code == expect, slow_response.text
     assert health.status_code == 200
-    assert took < QUICKLY, f"/healthz waited {took:.2f} s behind the slow call"
+    assert still_waiting, f"/healthz waited {took:.2f} s until the slow call finished"
 
 
 # ---- the static guard: an async route never calls one of the known waiting functions itself ----
