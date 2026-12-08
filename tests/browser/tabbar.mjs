@@ -72,7 +72,9 @@ for (const look of LOOKS) {
       await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
       problems.push(...found.map((p) => `${width} ${look.forcedColors ? 'forced colours' : look.colorScheme} text ×${scale}: ${p}`));
     }
-    for (const c of CASES) {
+    // The badges at each text size too: the tabs wrap to their labels' widths at the larger ones, where a badge once met its icon.
+    for (const scale of TEXT) for (const c of CASES) {
+      await page.evaluate((scale) => { document.documentElement.style.fontSize = `calc(clamp(100%, 0.9423rem + 0.2564vw, 125%) * ${scale})`; }, scale);
       page.printing = !!c.print;
       page.needs = c.needs;
       // The real code: the print and the alerts through navigation.js's updateNavigation (the check answers /api/now),
@@ -82,6 +84,8 @@ for (const look of LOOKS) {
         await nav.updateNavigation();
         nav.setNeeds(needs);
       }, c);
+      // The case's badge is waited for (the page's own refresh and the case's answer settle), then measured; none drawn is reported below.
+      await page.locator('.ui-rail-badge').first().waitFor({ timeout: 3000 }).catch(() => {});
       const found = await page.evaluate(async () => {
         await document.fonts.ready;
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -132,12 +136,13 @@ for (const look of LOOKS) {
         }
         return out;
       });
-      const where = `${width} ${look.forcedColors ? 'forced colours' : look.colorScheme}`;
+      const where = `${width} ${look.forcedColors ? 'forced colours' : look.colorScheme} text ×${scale}`;
       problems.push(...found.map((p) => `${where}: ${p}`));
       // A badge for each case is on the page (the check above is not run on nothing).
       const n = await page.locator('.ui-rail-badge').count();
       if (!n) problems.push(`${where}: no badge was drawn for ${JSON.stringify(c)}`);
     }
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
   }
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await ctx.close();
