@@ -151,7 +151,8 @@ html { scroll-padding-top: calc(var(--ui-shell-head-h, var(--ui-header-h)) + var
   /* No rail on the left any more, so the notch / Dynamic Island of a landscape phone lies over the page: the kit pads the
      right inset only. */
   .ui-shell-head,
-  .ui-shell-main { padding-left: max(var(--ui-s-4), env(safe-area-inset-left, 0px)); }
+  .ui-shell-main,
+  .foot { padding-left: max(var(--ui-s-4), env(safe-area-inset-left, 0px)); }
   .ui-rail {
     position: fixed;
     inset: auto 0 var(--ui-kb-inset, 0px) 0;
