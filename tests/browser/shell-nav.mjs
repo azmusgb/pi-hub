@@ -124,16 +124,18 @@ for (const width of [320, 360, 390, 430]) {
         await page.evaluate((scale) => { document.documentElement.style.fontSize = scale; }, scale);
         // The tab bar re-measures on the next frame after a text-size change (--ui-tabbar-h, is-reflow): the focus checks
         // below wait for the bar to stop moving, not for a fixed time.
-        await page.evaluate(() => new Promise((done) => {
+        const barSteady = await page.evaluate(() => new Promise((done) => {
           const bar = document.querySelector('.ui-rail');
-          let last = -1, still = 0;
+          let last = -1, still = 0, frames = 0;
           const tick = () => {
             const h = bar.getBoundingClientRect().height;
             still = h === last ? still + 1 : 0; last = h;
-            still >= 5 ? done() : requestAnimationFrame(tick);
+            // A bar that never stops changing is reported (false), not waited on for ever.
+            still >= 5 ? done(true) : ++frames > 180 ? done(false) : requestAnimationFrame(tick);
           };
           tick();
-        }));
+        }).then((steady) => steady || 'moving'));
+        if (barSteady === 'moving') problems.push(`${where} ${path}: the tab bar kept changing height for 180 frames`);
         // The real badges (navigation.js): a count of two digits and the print dot, then 99+.
         for (const needs of [{ count: 12 }, { count: 120 }, null]) {
           await page.evaluate(async (needs) => { const nav = await import('/static/js/navigation.js'); nav.setNeeds(needs); }, needs);
