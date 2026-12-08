@@ -175,10 +175,9 @@ html { scroll-padding-top: calc(var(--ui-shell-head-h, var(--ui-header-h)) + var
     white-space: nowrap;
   }
   .ui-rail a[aria-current="page"]::before { inset: 0 var(--ui-s-3) auto; width: auto; height: calc(var(--ui-target) / 15); }
-  .ui-rail a { --rail-icon: min(calc(var(--ui-target) * .55), 6.2cqi); }
-  .ui-rail-icon { width: var(--rail-icon); height: var(--rail-icon); }
+  .ui-rail-icon { width: min(calc(var(--ui-target) * .55), 6.2cqi); height: min(calc(var(--ui-target) * .55), 6.2cqi); }
   /* A count starts where the icon ends, so it never lies over the icon however large the text. */
-  .ui-rail-badge { left: calc(50% + var(--rail-icon) / 2); right: auto; top: 0; min-width: 0; padding: 0 calc(var(--ui-space) / 4); font-size: max(calc(var(--ui-space) * 3), min(var(--ui-fs-1), 3.2cqi)); line-height: max(calc(var(--ui-space) * 3.25), min(calc(var(--ui-space) * 5), 5cqi)); }
+  .ui-rail-badge { left: calc(50% + min(calc(var(--ui-target) * .55), 6.2cqi) / 2); right: auto; top: 0; min-width: 0; padding: 0 calc(var(--ui-space) / 4); font-size: max(calc(var(--ui-space) * 3), min(var(--ui-fs-1), 3.2cqi)); line-height: max(calc(var(--ui-space) * 3.25), min(calc(var(--ui-space) * 5), 5cqi)); }
   .ui-rail-badge[data-dot] { right: var(--ui-s-1); top: var(--ui-s-1); padding: 0; font-size: 0; line-height: 0; }
   .ui-rail.is-reflow { flex-wrap: wrap; }
   /* No side padding: at 320 px and 130% text the five whole labels come to 310 px of 320, and 1 px a side tipped the fifth onto a second row. */
