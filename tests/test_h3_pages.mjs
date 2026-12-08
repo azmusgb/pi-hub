@@ -58,7 +58,7 @@ test('Network: the internet is the faceplate; unknown is never OK; ad blocking i
     const ok = internetPlate({ status: 'ok', orbi_ms: 2, wan_ms: 9.34, dns_ms: 5, orbi_down_mbps: 63, orbi_up_mbps: null });
     assert.equal(text(ok.querySelector('.ui-readout')), '9.3 ms');
     assert.equal(ok.querySelector('.ui-chip').className, 'ui-chip ui-chip--ok');
-    assert.deepEqual(ok.querySelectorAll('dt').map(text), ['In use, down']);
+    assert.deepEqual(ok.querySelectorAll('dt').map(text), ['Down, right now']);
     for (const net of [null, { status: 'unknown', wan_ms: 9 }, { status: 'ok' }]) {
       const p = internetPlate(net);
       assert.equal(p.querySelector('.ui-chip').className, 'ui-chip ui-chip--unknown');
@@ -68,6 +68,21 @@ test('Network: the internet is the faceplate; unknown is never OK; ad blocking i
     assert.deepEqual(networkSources(null, null).map((s) => s.tone), ['bad', 'bad']);
     assert.equal(adBlocking({ available: true, protection: false, blocked: 0, queries: 12 }).word, 'Off');
     assert.equal(adBlocking(null).tone, 'unknown');
+  } finally { dom.uninstall(); }
+});
+
+test('Network: a Guest Wi-Fi read that failed says so; only a Wi-Fi that is really not set is left out', async () => {
+  const dom = install();
+  try {
+    const { wifiSection } = await import('../hub/static/js/network.js');
+    const state = {};
+    assert.equal(wifiSection(state, { set: false }), null, 'not set: nothing to show');
+    const failed = wifiSection(state, null);
+    assert.ok(failed, 'a failed read is not the same as not set');
+    assert.equal(failed.querySelector('.ui-chip').className, 'ui-chip ui-chip--unknown');
+    assert.match(text(failed), /couldn.t be read/i);
+    const set = wifiSection(state, { set: true, ssid: 'Hare', password: null });
+    assert.equal(text(set.querySelector('.wifi-name')), 'Hare');
   } finally { dom.uninstall(); }
 });
 
