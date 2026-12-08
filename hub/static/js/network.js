@@ -53,8 +53,10 @@ export function networkSources(net, adguard) {
     adguard?.available ? { name: "AdGuard", tone: "ok" } : { name: "AdGuard", tone: "bad", word: "isn't answering" }];
 }
 
-function wifiSection(state, wifi) {
-  if (!wifi?.set) return null;
+// A read that failed (`wifi` is null) is its own state: it says so, it is not left out as if no Wi-Fi were set.
+export function wifiSection(state, wifi) {
+  if (!wifi) return section("Guest Wi-Fi", lampRows([{ title: "Guest Wi-Fi", detail: "The join code couldn't be read. It returns when the hub can read it.", tone: "unknown", word: "Unknown" }]));
+  if (!wifi.set) return null;
   return section("Guest Wi-Fi", h("div", { class: "wifi-content" },
     // The code holds the password: only a signed-in household member gets it (the password is null otherwise).
     wifi.password != null
@@ -70,7 +72,7 @@ export async function load(state) {
   const [now, adguard, wifi] = await Promise.all([
     api("/api/now").catch(() => null),
     api("/api/network/adguard").catch(() => null),
-    api("/api/wifi").catch(() => ({ set: false })),
+    api("/api/wifi").catch(() => null),
     fillNeedsHere(state.needs, "/network"),
   ]);
   const net = now?.network;

@@ -71,6 +71,21 @@ test('Network: the internet is the faceplate; unknown is never OK; ad blocking i
   } finally { dom.uninstall(); }
 });
 
+test('Network: a Guest Wi-Fi read that failed says so; only a Wi-Fi that is really not set is left out', async () => {
+  const dom = install();
+  try {
+    const { wifiSection } = await import('../hub/static/js/network.js');
+    const state = {};
+    assert.equal(wifiSection(state, { set: false }), null, 'not set: nothing to show');
+    const failed = wifiSection(state, null);
+    assert.ok(failed, 'a failed read is not the same as not set');
+    assert.equal(failed.querySelector('.ui-chip').className, 'ui-chip ui-chip--unknown');
+    assert.match(text(failed), /couldn.t be read/i);
+    const set = wifiSection(state, { set: true, ssid: 'Hare', password: null });
+    assert.equal(text(set.querySelector('.wifi-name')), 'Hare');
+  } finally { dom.uninstall(); }
+});
+
 test('Documents: answering, down, signed out and a failed search each say so on the faceplate and the sources line', async () => {
   const dom = install();
   try {
