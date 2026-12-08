@@ -44,6 +44,7 @@ export const GATES = [
   // 8822, read-only, the live hub behind its fixtures; shell-update on the port given, with no hub behind it), so they are "static".
   { name: "assistant-asleep", est: 490, kind: "static", group: "browser", live: true, file: "assistant-asleep.mjs", cmd: "node tests/browser/assistant-asleep.mjs" },
   { name: "missions", est: 170, kind: "browser", group: "browser", live: true, file: "missions.mjs", preview: ["--fixture", "tests/browser/fixtures/missions"], cmd: "node tests/browser/missions.mjs {BASE}" },
+  { name: "network-say", est: 70, kind: "browser", group: "browser", live: true, file: "network-say.mjs", cmd: "node tests/browser/network-say.mjs {BASE}" },
   { name: "printer-say", est: 65, kind: "browser", group: "browser", live: true, file: "printer-say.mjs", cmd: "node tests/browser/printer-say.mjs {BASE}" },
   { name: "refresh-keep", est: 20, kind: "browser", group: "browser", live: true, file: "refresh-keep.mjs", cmd: "node tests/browser/refresh-keep.mjs {BASE}" },
   { name: "quick-sign-in", est: 5, kind: "browser", group: "browser", live: false, file: "quick-sign-in.mjs", cmd: "node tests/browser/quick-sign-in.mjs {BASE}" },

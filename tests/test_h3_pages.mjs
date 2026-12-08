@@ -56,13 +56,16 @@ test('Network: the internet is the faceplate; unknown is never OK; ad blocking i
   try {
     const { internetPlate, networkSources, adBlocking } = await import('../hub/static/js/network.js');
     const ok = internetPlate({ status: 'ok', orbi_ms: 2, wan_ms: 9.34, dns_ms: 5, orbi_down_mbps: 63, orbi_up_mbps: null });
-    assert.equal(text(ok.querySelector('.ui-readout')), '9.3 ms');
+    // A37 R4: the head says the reading, so the plate has no readout or caption of its own (the ms live on the hop rows).
+    assert.equal(ok.className, 'ui-faceplate ui-faceplate--plate');
+    assert.equal(ok.querySelector('.ui-readout'), null);
+    assert.equal(ok.querySelector('.ui-faceplate__caption'), null);
     assert.equal(ok.querySelector('.ui-chip').className, 'ui-chip ui-chip--ok');
     assert.deepEqual(ok.querySelectorAll('dt').map(text), ['Down, right now']);
     for (const net of [null, { status: 'unknown', wan_ms: 9 }, { status: 'ok' }]) {
       const p = internetPlate(net);
       assert.equal(p.querySelector('.ui-chip').className, 'ui-chip ui-chip--unknown');
-      assert.equal(text(p.querySelector('.ui-readout')), '—');
+      assert.equal(p.querySelector('.ui-readout'), null);
     }
     assert.equal(internetPlate({ status: 'bad', orbi_ms: 2, wan_ms: null }).querySelector('.ui-chip').className, 'ui-chip ui-chip--bad');
     assert.deepEqual(networkSources(null, null).map((s) => s.tone), ['bad', 'bad']);

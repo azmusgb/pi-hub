@@ -48,5 +48,5 @@ test("each script's gate runs that script, with a preview only where the script 
     "node tests/browser/signed-out-review.mjs head {BASE} tests/browser/out/signed-out");
   // Fixture-only scripts answer every /api request themselves, so a green result for the same tree can be reused.
   for (const name of ["quick-sign-in", "quick-upload", "system-strip-cue", "shell-update", "signed-out-review"]) assert.equal(GATES.find((g) => g.name === name).live, false, name);
-  for (const name of ["refresh-keep", "printer-say", "missions", "assistant-asleep", "home-refresh"]) assert.equal(GATES.find((g) => g.name === name).live, true, name);
+  for (const name of ["refresh-keep", "printer-say", "network-say", "missions", "assistant-asleep", "home-refresh"]) assert.equal(GATES.find((g) => g.name === name).live, true, name);
 });
