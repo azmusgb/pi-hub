@@ -1,0 +1,49 @@
+name: Signed-out browser review
+on:
+  pull_request:
+    paths:
+      - 'hub/static/js/assistant.js'
+      - 'hub/static/js/main.js'
+      - 'hub/static/js/lab.js'
+      - 'tests/browser/signed-out-review.mjs'
+      - '.github/workflows/signed-out-review.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [base, head]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: target
+          ref: ${{ matrix.revision == 'base' && github.event.pull_request.base.sha || github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '26.13.1'
+      - working-directory: tests/browser
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+      - run: |
+          python3 target/tests/browser/preview.py --port 8799 --upstream http://127.0.0.1:9 &
+          trap 'kill "$!" 2>/dev/null || true' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent --output /dev/null http://127.0.0.1:8799/
+          mkdir -p captures
+          git -C target rev-parse HEAD > captures/revision.txt
+          node tests/browser/signed-out-review.mjs ${{ matrix.revision }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: signed-out-${{ matrix.revision }}-${{ github.event.pull_request.number }}
+          path: captures
+          retention-days: 7

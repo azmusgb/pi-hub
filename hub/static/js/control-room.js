@@ -4,7 +4,7 @@
 import { collapseRow } from "./home-motion.js";
 import { fix, h, post } from "./core.js";
 import { runPrinterAction } from "./printer-actions.js";
-import { resolveLink } from "./sections.js";
+import { resolveNeedLink } from "./sections.js";
 
 export const RECORD_LABELS = {
   printer: "Bambu X2D",
@@ -304,7 +304,7 @@ export async function ackNeed(id, reload, send = post, settled = null) {
 // `settled` and `empty` are Home's: the row's closing, and what the list says when the last ask went (the kit's own
 // "Nothing needs you right now." would be a claim the next read hasn't made).
 export function needsOptions(reload, { settled = null, empty = "" } = {}) {
-  return { resolve: resolveLink, here: new URL(location.href), self: "Pi Hub", onAck: (id) => ackNeed(id, reload, post, settled), ...(empty ? { empty } : {}) };
+  return { resolve: resolveNeedLink, here: new URL(location.href), self: "Pi Hub", onAck: (id) => ackNeed(id, reload, post, settled), ...(empty ? { empty } : {}) };
 }
 
 const ACKED = "Acknowledged.";

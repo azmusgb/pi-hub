@@ -836,6 +836,8 @@ function servicesCard(
           "ul",
           {
             class: "log service-list",
+            tabindex: "0",
+            "aria-label": "Services",
           },
           list.map(serviceRow),
         )

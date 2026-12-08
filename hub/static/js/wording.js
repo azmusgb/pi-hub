@@ -61,7 +61,7 @@ export function groupAppliances(accessories) {
     const running = list.find((a) => /\bactive\b/i.test(a.name)) || null;
     const programs = list.filter((a) => a !== power && a !== running);
     const chosen = programs.find((p) => p.on);
-    const status = [power ? (power.on === true ? "On" : power.on === false ? "Off" : "No answer") : null, running?.on ? "Running" : null,
+    const status = power?.on === false && running?.on === true ? "Power reads off, but the cycle reads active." : [power ? (power.on === true ? "On" : power.on === false ? "Off" : "No answer") : null, running?.on ? "Running" : null,
       chosen ? `${chosen.name} selected` : null].filter(Boolean).join(" · ");
     appliances.push({ name, room, power, running, programs, status });
     list.forEach((a) => grouped.add(a.id));

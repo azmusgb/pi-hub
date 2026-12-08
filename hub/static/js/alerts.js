@@ -115,17 +115,19 @@ export async function load(state) {
   const groups = groupAlerts(d.alerts);
   state.shown = true;
   state.plate.replaceChildren(alertsPlate(groups));
-  const problemCount = groups.filter((g) => g.problem).length;
-  const okCount = groups.length - problemCount;
+  const openCauses = new Set(groups.filter((g) => g.problem).map((g) => g.cause));
+  const problemCount = openCauses.size;
+  const allCauses = new Set(groups.map((g) => g.cause));
+  const okCount = allCauses.size - problemCount;
 
   // Filters are chips (A7 P4), each pressed or not; the count is part of its name.
-  const filters = [["all", "All", groups.length], ["problems", "Needs you", problemCount], ["recovery", "Over", okCount]];
+  const filters = [["all", "All", allCauses.size], ["problems", "Needs you", problemCount], ["recovery", "Over", okCount]];
   state.tabs.replaceChildren(...filters.map(([key, label, count]) => h("button", {
     type: "button", "aria-pressed": String(key === state.filter),
     onclick: () => { state.filter = key; load(state); },
   }, label, h("span", { class: "count" }, String(count)))));
 
-  const shown = state.filter === "problems" ? groups.filter((g) => g.problem) : state.filter === "recovery" ? groups.filter((g) => !g.problem) : groups;
+  const shown = state.filter === "problems" ? groups.filter((g) => openCauses.has(g.cause)) : state.filter === "recovery" ? groups.filter((g) => !openCauses.has(g.cause)) : groups;
   const byDay = new Map();
   for (const g of shown) {
     const day = new Date(g.ts * 1000).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });

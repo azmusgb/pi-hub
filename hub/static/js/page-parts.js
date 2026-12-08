@@ -3,7 +3,7 @@
 // every page reads the same.
 import { api, h, kitMeter } from "./core.js";
 import { jobTitle, telemetryAge, telemetryLabel, tempText } from "./printer-reading.js";
-import { resolveLink } from "./sections.js";
+import { resolveNeedLink } from "./sections.js";
 
 const lampChip = (lamp) => lamp ? h("span", { class: `ui-chip ui-chip--${lamp[0]}${lamp[2] ? " ui-chip--live" : ""}` }, lamp[1]) : null;
 const present = (v) => v !== null && v !== undefined && v !== "";
@@ -160,7 +160,7 @@ export async function fillNeedsHere(el, path) {
   }
   const mine = items.filter((i) => typeof i?.link === "string" && (i.link === path || i.link.startsWith(`${path}?`) || i.link.startsWith(`${path}#`)));
   el.hidden = !mine.length;
-  const list = mine.length ? ApplianceNeeds.renderList(mine, { resolve: resolveLink, here: new URL(location.href), self: "Pi Hub" }) : null;
+  const list = mine.length ? ApplianceNeeds.renderList(mine, { resolve: resolveNeedLink, here: new URL(location.href), self: "Pi Hub" }) : null;
   if (list) for (const a of list.querySelectorAll("a")) if (a.origin === location.origin) a.setAttribute("data-link", "");
   el.replaceChildren(el.firstChild, ...(list ? [list] : []));
 }

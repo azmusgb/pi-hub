@@ -208,7 +208,7 @@ function tick() {
   c.textContent = d.toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" });
   c.dateTime = d.toISOString();
   const updated = document.getElementById("updated");
-  if (current?.signInRequired) updated.textContent = current.lastOk ? "Sign in to refresh · showing earlier information" : "Sign in to check Quick Print";
+  if (current?.signInRequired) updated.textContent = current.lastOk ? "Sign in to refresh · showing earlier information" : `Sign in to check ${current.title}`;
   else if (current?.error) updated.textContent = current.lastOk ? "Couldn’t refresh · showing earlier information" : "Page unavailable · retrying automatically";
   else if (current?.lastOk) {
     const s = Math.round((Date.now() - current.lastOk) / 1000);
@@ -292,17 +292,19 @@ async function refresh() {
     console.error("Unable to refresh page", e);
     page.error = true;
     const wasSignedOut = page.signInRequired;
-    page.signInRequired = page.mod === quickPage && e?.status === 401;
+    page.signInRequired = e?.status === 401;
     page.state.facts = "";  // never hand the Assistant facts the page couldn't confirm
     holdScroll(page, () => {
       page.state.root.classList.add("offline");
-      page.mod.failed?.(page.state, e);
+      const labSignIn = page.mod === labPage && labPage.signInOffer(page.state, e);
+      if (!labSignIn || !wasSignedOut) page.mod.failed?.(page.state, e);
+      if (labSignIn) { page.notice.hidden = true; return; }
       page.notice.hidden = false;
       if (page.signInRequired) {
         // A background check must not replace the link while someone is using it.
         if (!wasSignedOut) page.notice.replaceChildren(
-          h("h2", {}, "Sign in to use Quick Print"),
-          h("p", {}, page.lastOk ? "Earlier information is still shown. Sign in as the owner to refresh it." : "Quick Print needs the owner’s sign-in to show jobs."),
+          h("h2", {}, `Sign in to use ${page.title}`),
+          h("p", {}, page.lastOk ? "Earlier information is still shown. Sign in as the owner to refresh it." : page.mod === quickPage ? "Quick Print needs the owner’s sign-in to show jobs." : "Sign in as the owner to view this page."),
           h("a", { href: "/settings#group-people", class: "ui-btn ui-btn--primary", "data-link": true }, "Open Settings to sign in"));
         return;
       }

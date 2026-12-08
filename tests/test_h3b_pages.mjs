@@ -17,6 +17,10 @@ test('Devices: the faceplate counts what is on; a device with no answer is count
     assert.deepEqual(p.querySelectorAll('dt').map(text), ['Lights'], 'a kind with only silent devices has no reading');
     const all = devicesPlate({ connected: true, accessories: [acc('a', 'light', true)] });
     assert.equal(all.querySelector('.ui-chip').className, 'ui-chip ui-chip--ok');
+    const bosch = (name, on) => ({ ...acc(name, 'switch', on), room: 'Bosch' });
+    const grouped = devicesPlate({ connected: true, accessories: [bosch('Dishwasher Power', false), bosch('Dishwasher Active Program', true), bosch('Normal', true)] });
+    assert.equal(text(grouped.querySelector('.ui-readout')), '0 on');
+    assert.match(text(grouped.querySelector('.ui-faceplate__caption')), /Of 1 device /);
     const off = devicesPlate({ connected: false, message: 'Homebridge is off.' });
     assert.equal(text(off.querySelector('.ui-readout')), '—');
     assert.equal(text(off.querySelector('.ui-faceplate__caption')), 'Homebridge is off.');

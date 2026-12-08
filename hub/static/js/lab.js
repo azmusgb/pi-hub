@@ -695,7 +695,6 @@ export function mount(state) {
   state.stopWatch = null;
   state.watching = new Set();
   state.sentAt = {};
-  state.triedOnce = false;
   state.renderedFp = undefined;
   state.cardSigs = null;
   state.selectedPhotoFiles = [];
@@ -1472,12 +1471,10 @@ export function pickProject(projects, wanted) {
   return meta ? { meta } : { missing: String(wanted), names: named.map((p) => p.name) };
 }
 
-// What a refresh fetches. The first attempt after mount may open the sign-in sheet, once, whatever its outcome; every
-// later refresh (main.js repeats load every 15 s) is quiet. Returns null when there is no lab data yet. When the Mac's
+// Reads never open the sign-in sheet. The reader can choose Sign in on the page. Returns null when there is no lab data yet. When the Mac's
 // fingerprint is the one already drawn, the project itself isn't fetched again: `labData` is null and `unchanged` is true.
 export async function fetchLab(state) {
-  const quiet = { prompt: !state.triedOnce };
-  state.triedOnce = true;
+  const quiet = { prompt: false };
   const projects = ((await labFetch("/api/lab/projects", {}, quiet)) || {}).projects;
   const pick = pickProject(projects, state.context?.get("p"));
   if (!pick) return null;

@@ -58,7 +58,7 @@ export function needMark(p, day) {
 // state. Only for the hub's own items and records, and only while the record is current: an unread or stale one keeps
 // the title it came with, which says so. The reason under it is the source's own, unchanged (A39 D3).
 const SAID = {
-  pi: { hot: "The Pi is running hot", power: "The Pi had low voltage" },
+  pi: { hot: "The Pi is running hot", power: "Check the Pi’s power or temperature" },
   internet: { slow: "The internet is slow", down: "The internet is down" },
   adguard: { not_answering: "Ad blocking isn't answering" },
   pc: { off: "The Windows PC is off" },
@@ -77,6 +77,11 @@ const SAID = {
 export function saidTitle(p, records) {
   const id = p?.kind === "record" ? p.recordId : p?.source === "Pi Hub" ? p.record : "";
   const rec = id && Array.isArray(records) ? records.find((r) => r?.id === id) : null;
+  if (id === "pi" && !rec?.stale && rec?.state === "power") {
+    const power = rec.detail?.power;
+    if (power === "Slowed by heat" || power === "Slowed by heat earlier") return "Heat slowed the Pi";
+    if (/under-voltage|low voltage/i.test(power || "")) return "The Pi had low voltage";
+  }
   return (rec && !rec.stale && SAID[id]?.[rec.state]) || "";
 }
 
