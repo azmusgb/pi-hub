@@ -1,0 +1,56 @@
+name: Kit visual review
+on:
+  pull_request:
+    paths:
+      - 'hub/static/ui/**'
+      - '.github/workflows/kit-visual-review.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kit-visual-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  home:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [base, head]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ matrix.revision == 'base' && github.event.pull_request.base.sha || github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '26.13.1'
+      - name: Install the checkout's pinned browser dependencies
+        working-directory: tests/browser
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+      - name: Run Home accessibility and layout checks with synthetic data
+        run: |
+          set -eu
+          python3 tests/browser/preview.py --port 8799 --upstream http://127.0.0.1:9 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent --output /dev/null http://127.0.0.1:8799/
+          mkdir -p tests/browser/out
+          git rev-parse HEAD > tests/browser/out/revision.txt
+          node tests/browser/home-say.mjs http://127.0.0.1:8799
+      - name: Retain phone and desktop comparison images
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: home-${{ matrix.revision }}-${{ github.event.pull_request.number }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            tests/browser/out/revision.txt
+            tests/browser/out/home-say-*-390-dark.png
+            tests/browser/out/home-say-*-1366-light.png
