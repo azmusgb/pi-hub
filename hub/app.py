@@ -187,7 +187,7 @@ def api_systems():
 @app.get("/api/records")
 def api_records(since: int = 0):
     body = records_body()
-    body["events"] = records.recent_events(since=since, limit=40)
+    body["events"] = records.recent_events(since=since, limit=40)  # null when the history couldn't be read, never []
     return fresh(body)
 
 
@@ -346,7 +346,7 @@ def api_movies_latest():
 def api_movies(section: str = "all"):
     s = sources.pi_status() or {}
     return fresh({
-        "machine": sources.cached("plex-id-safe", 3600, plex.machine_id),
+        "machine": sources.cached("plex-id-safe", 3600, plex.machine_id, retry=120),
         "sections": plex.movie_sections(),
         "active_section": section,
         "playing": sources.plex_sessions(),
@@ -957,7 +957,7 @@ def api_print():
 @app.post("/api/print")
 async def api_print_submit(request: Request, filename: str, copies: int = 1, mono: bool = False):
     data = await request.body()
-    return fresh(_say(printing.submit, data, filename, copies, mono))
+    return fresh(await asyncio.to_thread(_say, printing.submit, data, filename, copies, mono))  # lp can take a minute
 
 
 @app.post("/api/print/{job_id}/cancel")
@@ -1213,7 +1213,7 @@ async def api_action(name: str, request: Request, source_run: str = None):
         except Exception:
             pass
     try:
-        result = actions.run(name)
+        result = await asyncio.to_thread(actions.run, name)  # the helper can take minutes; the loop serves everyone
         auth.log(role, device, name, result["message"], source_run=source_run)
         return fresh(result)
     except ValueError as e:
@@ -1246,7 +1246,7 @@ async def api_home_set(uid: str, request: Request):
     role, device = need(request, "kid")
     b = await request.json()
     try:
-        homecontrol.set_value(uid, str(b.get("characteristic", "")), b.get("value"))
+        await asyncio.to_thread(homecontrol.set_value, uid, str(b.get("characteristic", "")), b.get("value"))
     except ValueError as e:
         raise HTTPException(400, str(e))
     except homecontrol.NotConnected as e:
@@ -1366,7 +1366,7 @@ async def api_shortcut_ask(request: Request):
     _shortcut(request)
     b = await _shortcut_body(request)
     try:
-        return say(ask.ask(str(b.get("question") or b.get("text") or ""))["answer"])
+        return say((await asyncio.to_thread(ask.ask, str(b.get("question") or b.get("text") or "")))["answer"])
     except ValueError:
         return say("What would you like to know about the house?")
     except RuntimeError as e:
@@ -1377,7 +1377,7 @@ async def api_shortcut_ask(request: Request):
 
 @app.get("/api/outside")
 def api_outside():
-    return fresh({"weather": outside.weather(), "calendar": outside.calendar(),
+    return fresh({"weather": outside.weather(), "calendar": outside.calendar(), "calendar_stale": outside.calendar_stale(),
                   "place_set": bool(auth.get("place")), "calendar_set": bool(auth.get("calendar_url"))})
 
 
@@ -1388,7 +1388,7 @@ async def api_ask(request: Request):
     role, device = need(request, "household")
     b = await request.json()
     try:
-        return fresh(ask.ask(str(b.get("question", ""))))
+        return fresh(await asyncio.to_thread(ask.ask, str(b.get("question", ""))))
     except ValueError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:
@@ -1485,6 +1485,11 @@ def _devices_view(request: Request):
 async def api_settings_save(what: str, request: Request):
     role, device = need(request, "owner")
     b = await request.json()
+    # Off the loop: a rollback, a test digest, the Homebridge login and the place and calendar checks all wait on something.
+    return await asyncio.to_thread(_save_setting, what, b, request, role, device)
+
+
+def _save_setting(what, b, request, role, device):
     try:
         if what == "password":
             auth.set_owner_password(str(b.get("password", "")), keep=request.cookies.get(auth.COOKIE))
@@ -1567,7 +1572,7 @@ async def api_settings_save(what: str, request: Request):
                 msg = "Calendar removed."
             else:
                 auth.put("calendar_url", outside.check_calendar(str(b.get("url", ""))))
-                sources._cache.pop("calendar", None)
+                sources.forget("calendar")  # the kept list too: the old address's events must not come back
                 msg = "Calendar connected. Today's items show on Now and the wall display."
         else:
             raise HTTPException(404, "Unknown setting")

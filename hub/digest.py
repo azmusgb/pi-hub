@@ -1,5 +1,7 @@
 """The morning digest: one phone message with what happened overnight and what needs doing."""
+import sys
 import time
+import traceback
 
 from . import auth, bambuddy, db, events, filament, now, outside, sources
 
@@ -10,7 +12,10 @@ def build(hours=16):
     since = int(time.time()) - hours * 3600
     s = sources.pi_status()
     lines = []
+    unread = []  # what couldn't be read this morning: named at the end, never passed over as nothing to report
     w = outside.weather()
+    if w is None and auth.get("place"):
+        unread.append("the weather")
     if w:
         today = w["days"][0]
         u = w.get("units", "F")
@@ -22,7 +27,12 @@ def build(hours=16):
             lines.append(f"Frost advisory: Freezing tonight (down to {w.get('tonight_low', 32)}°).")
         for a in (w.get("alerts") or [])[:2]:
             lines.append(f"Weather warning: {a['event']}.")
-    overnight = [p for p in bambuddy.prints(bambuddy.FETCH) or [] if (p["ended"] or 0) >= since]
+        if w.get("alerts_unread"):
+            unread.append("weather warnings")
+    prints = bambuddy.prints(bambuddy.FETCH)
+    if prints is None:
+        unread.append("the print log")
+    overnight = [p for p in prints or [] if (p["ended"] or 0) >= since]
     if overnight:
         count = lambda status: sum(1 for p in overnight if p["status"] == status)  # noqa: E731
         lines.append(f"Prints overnight: {count('completed')} finished"
@@ -35,7 +45,8 @@ def build(hours=16):
         events.ready()
         wan_issues = db.one("SELECT COUNT(*) AS n FROM events WHERE kind IN ('wan_loss', 'wan_down') AND ts >= ?", since)["n"]
     except Exception:
-        wan_issues = 0
+        wan_issues = None
+        unread.append("the internet log")
     if wan_issues:
         lines.append(f"Internet overnight: Encountered {wan_issues} packet loss or outage event{'s' if wan_issues > 1 else ''}.")
     drops = db.one("SELECT COUNT(*) AS n FROM drive_events WHERE kind = 'dropped' AND ts >= ?", since)["n"]
@@ -57,7 +68,10 @@ def build(hours=16):
     lines += [f"Needs a look: {i['what']}. {i['say']}" for i in issues[:3]]
     if s and s.get("updates"):
         lines.append(f"{s['updates']} updates are waiting on the Pi.")
-    cal = outside.calendar() or []
+    cal = outside.calendar()
+    if cal is None and auth.get("calendar_url"):
+        unread.append("the calendar")
+    cal = cal or []
     today_end = time.mktime(time.localtime()[:3] + (23, 59, 59, 0, 0, -1))
     todays = [e for e in cal if e["start"] <= today_end]
     if todays:
@@ -69,7 +83,9 @@ def build(hours=16):
     shopping = db.one("SELECT COUNT(*) AS n FROM items WHERE list = 'shopping' AND done = 0")["n"]
     if shopping:
         lines.append(f"{shopping} thing{'s' if shopping > 1 else ''} on the shopping list.")
-    if not issues and not drops:
+    if unread:
+        lines.append("Couldn't read this morning: " + ", ".join(unread) + ".")
+    elif not issues and not drops:
         lines.append("Everything else is running.")
     return "Good morning", "\n".join(lines)
 
@@ -89,13 +105,32 @@ def due(last_sent, now_ts=None):
     return (t.tm_hour, t.tm_min) >= (hh, mm) and last_sent != today and t.tm_hour < hh + 3
 
 
+RETRY = 300  # seconds between tries when the digest didn't go out; due() ends them three hours after its time
+_retry_at = 0
+
+
+def tick(now_ts=None):
+    """Sends the digest when it is due. One ntfy didn't take is tried again every RETRY seconds while it is still
+    due; anything else (sent, or no alert topic set up, which no retry can fix) makes it today's. Returns what the
+    send said, or None when nothing was tried."""
+    global _retry_at
+    now_ts = now_ts or time.time()
+    if now_ts < _retry_at or not due(auth.get("digest_last"), now_ts):
+        return None
+    result = send()
+    if result == "The phone message didn't go out.":
+        _retry_at = now_ts + RETRY
+        print(f"digest: not sent ({result}); trying again in {RETRY // 60} minutes", file=sys.stderr)
+    else:
+        auth.put("digest_last", time.strftime("%Y-%m-%d", time.localtime(now_ts)))
+    return result
+
+
 def run(every=60):
     time.sleep(30)
     while True:
         try:
-            if due(auth.get("digest_last")):
-                send()
-                auth.put("digest_last", time.strftime("%Y-%m-%d"))
-        except Exception:
-            pass
+            tick()
+        except Exception:  # the loop goes on; the journal says what went wrong
+            traceback.print_exc(file=sys.stderr)
         time.sleep(every)

@@ -7,6 +7,7 @@
 // --text multiplies the root font size as A14's Large (1.15) and Larger (1.3) will, so the sweep runs at three text sizes.
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { settled } from './settled.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
@@ -140,6 +141,9 @@ for (const colorScheme of ['dark', 'light']) {
     const res = await page.goto(BASE + path, { waitUntil: 'load' }).catch((e) => ({ ok: () => false, status: () => e.message }));
     if (!res.ok()) { console.error(`${path}: could not load (${res.status()})`); process.exitCode = 2; continue; }
     await page.waitForTimeout(2500);
+    // The page's own read has finished before the widths are measured (settled.mjs); one still loading is not swept.
+    const late = [];
+    if (!(await settled(page, `${path} ${colorScheme}`, late))) { console.error(late[0]); process.exitCode = 2; continue; }
     if (broken.length) { console.error(`${path}: loaded broken (${broken.slice(0, 3).join('; ')})`); process.exitCode = 2; continue; }
     loaded++;
     for (const width of WIDTHS) {

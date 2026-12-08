@@ -227,12 +227,14 @@ def outages(days=30):
     recovery event (Plex and Homebridge have none, and one can be missed across a hub restart) ends at its
     record's first change to a state that isn't down; failing that, it isn't ongoing once the thing went
     down again or its record says it's up now, and its end is unknown. A record that can't be read leaves it
-    ongoing."""
+    ongoing. None when the event log itself can't be read: that is not "no outages"."""
     since = int(time.time()) - days * 86400
     try:
+        from . import events
+        events.ready()  # the events table appears on first use: a new hub has had no outages
         evs = db.rows("SELECT ts, kind FROM events WHERE ts >= ? ORDER BY ts", since)
-    except Exception:  # noqa: BLE001 - the events table appears on first use
-        return []
+    except Exception:  # noqa: BLE001
+        return None
     out, open_ = [], {}
     for e in evs:
         if e["kind"] in OUTAGE_PAIRS:

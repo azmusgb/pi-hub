@@ -563,7 +563,16 @@ export function outageSide(outage) {
   return outage?.ongoing === false ? "Ended" : "Still down";
 }
 
-function outagesCard(outages) {
+export function outagesCard(outages) {
+  // Not a list: the hub couldn't read its event log. That is "Unknown", never "None".
+  if (!Array.isArray(outages)) {
+    return card(
+      "Outages",
+      { pill: "Unknown", tone: "unknown" },
+      empty("The hub couldn't read its event log just now, so it can't say what has gone down."),
+    );
+  }
+
   const list =
     asArray(outages);
 

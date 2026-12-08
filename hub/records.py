@@ -275,7 +275,8 @@ def problems(recs=None):
 
 
 def recent_events(since=0, limit=40):
-    """Recent state and severity changes from record_events, newest first, with human-readable labels."""
+    """Recent state and severity changes from record_events, newest first, with human-readable labels.
+    None when the history can't be read: that is not "nothing changed"."""
     try:
         ready()
         rows = db.rows(
@@ -284,7 +285,7 @@ def recent_events(since=0, limit=40):
             int(since or 0), max(1, min(int(limit or 40), 100))
         )
     except Exception:
-        return []
+        return None
     return [{
         "ts": r["ts"],
         "thing": r["thing"],
