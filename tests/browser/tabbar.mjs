@@ -78,7 +78,9 @@ for (const look of LOOKS) {
         await nav.updateNavigation();
         nav.setNeeds(needs);
       }, c);
-      const found = await page.evaluate(() => {
+      const found = await page.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))));
         const out = [];
         const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
         // A CSS colour as [r, g, b, a] (0 to 1), whatever notation the browser computed it in.
