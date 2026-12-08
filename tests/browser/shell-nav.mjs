@@ -120,10 +120,29 @@ for (const width of [320, 360, 390, 430]) {
         await page.goto(BASE + path, { waitUntil: 'load' });
         await page.waitForSelector('.ui-rail a[data-area]');
         await page.waitForTimeout(1800);
+        await settled(page, `${where} ${path}`, problems);
         await page.evaluate((scale) => { document.documentElement.style.fontSize = scale; }, scale);
+        // The tab bar re-measures on the next frame after a text-size change or a new count (--ui-tabbar-h, is-reflow): the checks
+        // wait for the bar to stop moving, not for a fixed time.
+        const barSettles = async () => {
+          const steady = await page.evaluate(() => new Promise((done) => {
+            const bar = document.querySelector('.ui-rail');
+            let last = -1, still = 0, frames = 0;
+            const tick = () => {
+              const h = bar.getBoundingClientRect().height;
+              still = h === last ? still + 1 : 0; last = h;
+              // A bar that never stops changing is reported (false), not waited on for ever.
+              still >= 5 ? done(true) : ++frames > 180 ? done(false) : requestAnimationFrame(tick);
+            };
+            tick();
+          }));
+          if (!steady) problems.push(`${where} ${path}: the tab bar kept changing height for 180 frames`);
+        };
+        await barSettles();
         // The real badges (navigation.js): a count of two digits and the print dot, then 99+.
         for (const needs of [{ count: 12 }, { count: 120 }, null]) {
           await page.evaluate(async (needs) => { const nav = await import('/static/js/navigation.js'); nav.setNeeds(needs); }, needs);
+          await barSettles();
           const bad1 = await page.evaluate((hitSrc) => {
             const hit = eval(hitSrc);
             const out = [];
@@ -137,6 +156,7 @@ for (const width of [320, 360, 390, 430]) {
           }, hit);
           for (const m of bad1) problems.push(`${where} ${path}: ${m}`);
         }
+        await barSettles();
         // Focus brings each into view; none ends under the bar or the head.
         const sel = path === '/' ? ['.hd-needs a, .hd-needs button', '.hd-day button', '.hd-sys a'] : ['main input:not([type=hidden]):not([type=checkbox]):not([type=radio])'];
         for (const q of sel) {
