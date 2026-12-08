@@ -517,12 +517,13 @@ class Watcher:
             return
         t = time.localtime(now or time.time())
         today = time.strftime("%Y-%m-%d", t)
-        ids = {a["id"] for a in w.get("alerts") or []}
-        if self.alerts_seen is not None:
-            for a in w.get("alerts") or []:
-                if a["id"] not in self.alerts_seen:
-                    fire("weather_alert", a["headline"] or a["event"])
-        self.alerts_seen = ids
+        alerts = None if w.get("alerts_unread") else w.get("alerts")
+        if alerts is not None:  # a warnings read that failed says nothing: what was seen stays seen
+            if self.alerts_seen is not None:
+                for a in alerts:
+                    if a["id"] not in self.alerts_seen:
+                        fire("weather_alert", a["headline"] or a["event"])
+            self.alerts_seen = {a["id"] for a in alerts}
         if w.get("soon") and w["soon"].startswith("Rain likely") and self.rain_day != today:
             self.rain_day = today
             fire("rain_soon", w["soon"])
@@ -569,16 +570,16 @@ def run(every=30):
         try:
             w.check(sources.pi_status())
         except Exception:
-            pass
+            traceback.print_exc(file=sys.stderr)
         try:
             w.check_network(sources.active_network_alerts())
         except Exception:
-            pass
+            traceback.print_exc(file=sys.stderr)
         try:
             from . import outside
             w.check_weather(outside.weather())
         except Exception:
-            pass
+            traceback.print_exc(file=sys.stderr)
         time.sleep(every)
 
 

@@ -30,14 +30,20 @@ export function weatherView(o) {
   const speed = w.units === "F" ? "mph" : "km/h";
   const today = w.days[0];
   const hours = Array.isArray(w.hours) ? w.hours : [];
+  // The warnings read failed (alerts_unread, or no list at all): that is said, never drawn as "no warnings".
+  const unread = !!w.alerts_unread || !Array.isArray(w.alerts);
+  const nws = unread ? { name: "National Weather Service", tone: "bad", word: "isn't answering" } : { name: "National Weather Service", tone: "ok" };
   return {
-    sources: [{ name: "Open-Meteo", tone: "ok" }, ...(w.units === "F" ? [{ name: "National Weather Service", tone: "ok" }] : [])],
+    sources: [{ name: "Open-Meteo", tone: "ok" }, ...(unread || w.units === "F" ? [nws] : [])],
     parts: [
-      ...(w.alerts || []).map((a) => h("div", { class: "ui-notice ui-notice--warn wx-alert", role: "alert" },
+      unread ? h("p", { class: "ui-notice ui-notice--warn", role: "status" },
+        "The National Weather Service isn't answering, so official warnings couldn't be checked. The hub tries again in a few minutes.") : null,
+      ...(unread ? [] : w.alerts).map((a) => h("div", { class: "ui-notice ui-notice--warn wx-alert", role: "alert" },
         h("strong", {}, a.event), h("p", {}, a.headline), a.advice ? h("details", {}, h("summary", {}, "What to do"), h("p", {}, a.advice)) : null)),
       faceplate({
         name: w.place || "Weather",
-        lamp: w.alerts?.length ? ["warn", w.alerts.length === 1 ? "1 warning" : `${w.alerts.length} warnings`] : null,
+        lamp: unread ? ["unknown", "Warnings not checked"]
+          : w.alerts.length ? ["warn", w.alerts.length === 1 ? "1 warning" : `${w.alerts.length} warnings`] : null,
         readout: `${w.now.temp}°`,
         caption: `${w.now.sky}. Feels like ${w.now.feels}°.`,
         readings: [

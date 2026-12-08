@@ -501,3 +501,19 @@ async def test_releases_carry_the_named_times_and_drift_state():
         "upstream_behind": 4, "verified_at": None, "drift_state": "unknown", "drift_reason": "fetch_failed"}
     assert r["commit"] == "a" * 40 and r["main"]["state"] == "unknown", "the old names stay"
     assert "drift_state" not in d["releases"][0], "a record from a hub without them reads as before"
+
+
+@pytest.mark.parametrize("outages", [None, "nope"])
+async def test_pi_health_unreadable_outages_are_unknown_not_none(outages):
+    # The hub answered /api/pi but couldn't read its event log (outages: null): unknown, never "no open outages".
+    fixtures = {**FIXTURES, "/api/pi": {**FIXTURES["/api/pi"], "outages": outages}}
+    d = await data(build_server(serve(fixtures)), "pi_health")
+    assert d["open_outages"] is None
+    assert d["ok"] is False
+    assert {"source": "pi-hub /api/pi", "error": "unavailable",
+            "detail": "the hub could not read its event log, so outages are unknown"} in d["errors"]
+
+
+async def test_pi_health_no_outages_is_an_empty_list_and_ok():
+    d = await data(build_server(serve({**FIXTURES, "/api/pi": {**FIXTURES["/api/pi"], "outages": []}})), "pi_health")
+    assert d["open_outages"] == [] and not any(e["source"] == "pi-hub /api/pi" for e in d.get("errors", []))

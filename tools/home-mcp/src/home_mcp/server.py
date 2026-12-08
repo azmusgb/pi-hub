@@ -231,6 +231,12 @@ def build_server(client_factory: Callable[[], httpx.AsyncClient] = hub.make_clie
         # whether that record is current, never whether the backups are behind.
         recs = _list(_shaped(data, errors, "/api/records", ("records",)), "records")
         verdict = next((r for r in recs if isinstance(r, dict) and r.get("id") == "backups"), None)
+        # The hub sends outages: null when it couldn't read its event log. That is unknown (None), never an empty
+        # list that reads as nothing down; a failed /api/pi request already carries its own error.
+        outages_known = isinstance(pi.get("outages"), list)
+        if pi and not outages_known:
+            errors.append({"source": "pi-hub /api/pi", "error": "unavailable",
+                           "detail": "the hub could not read its event log, so outages are unknown"})
         live = _obj(pi.get("live"))
         check = _obj(pi.get("selfcheck"))
         return _result(
@@ -243,7 +249,8 @@ def build_server(client_factory: Callable[[], httpx.AsyncClient] = hub.make_clie
             selfcheck={**_pick(check, ("passed", "total", "failed")), "at": hub.iso(check.get("ts")),
                        "failing": [_pick(x, ("name", "detail")) for x in _list(check, "checks") if not x.get("ok")]},
             open_outages=[{"what": o.get("what"), "since": hub.iso(o.get("start"))}
-                          for o in _list(pi, "outages") if o.get("end") is None and o.get("ongoing", True)],
+                          for o in _list(pi, "outages") if o.get("end") is None and o.get("ongoing", True)]
+            if outages_known else None,
             backups=[{"name": b.get("name"), "last": hub.iso(b.get("last")), "hours_ago": b.get("hours")}
                      for b in _list(backups, "repos")] if backups_known else None,
             backups_verdict=_pick(verdict, ("state", "headline", "stale")) if verdict else None,

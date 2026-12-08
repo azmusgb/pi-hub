@@ -257,8 +257,12 @@ function holdScroll(page, change, taken = null) {
 
 async function refresh() {
   const page = current;
-  if (!page?.mod.load || page.loading) return;
+  if (!page?.mod.load) return;
+  // A refresh asked for while a load is running is not lost: one more runs when that load ends (below). A slow load
+  // used to swallow the timer's tick, and the page's next read was two intervals away.
+  if (page.loading) { page.again = true; return; }
   page.loading = true;
+  page.again = false;
   page.state.root.setAttribute("aria-busy", "true");
   const mark = markPage(page);
   let userMoved = false;
@@ -313,6 +317,7 @@ async function refresh() {
     page.loading = false;
     page.state.root.setAttribute("aria-busy", "false");
     if (page === current) { tick(); refreshFreshness(page); }
+    if (page === current && page.again) refresh();
   }
 }
 
