@@ -36,7 +36,7 @@ body {
   color: var(--ui-text);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* The page's ambient layer; enhance.css paints it by the time of day. */
@@ -151,6 +151,7 @@ html { scroll-padding-top: calc(var(--ui-shell-head-h, var(--ui-header-h)) + var
   .ui-rail {
     position: fixed;
     inset: auto 0 var(--ui-kb-inset, 0px) 0;
+    width: 100%;
     /* A tall page head must not draw over the first row at enlarged text sizes. */
     z-index: calc(var(--ui-z-bar) + 1);
     height: auto;
