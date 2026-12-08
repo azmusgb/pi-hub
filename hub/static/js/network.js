@@ -1,14 +1,15 @@
 // Home & network › Network: the internet, ad blocking and guest Wi-Fi. The devices are /devices (devices.js). A7 P1: the
 // faceplate is the internet; the hops, the house's machines, ad blocking and guest Wi-Fi are sections of lamp rows.
 import { api, ensure, h } from "./core.js";
-import { faceplate, faceplateLoading, fillNeedsHere, lampRows, needsHere, section } from "./page-parts.js";
+import { faceplate, faceplateLoading, fillNeedsHere, lampRows, needsHere, sayHead, section } from "./page-parts.js";
 import { openInRow } from "./section-links.js";
 import { plainInternet } from "./wording.js";
 
 export const every = 10;
+export const says = true;  // A37 R1: the head is the reading, in the kit's words (the router draws it for a page that says so)
 
 export function mount(state) {
-  state.plate = h("div", {}, faceplateLoading("Internet"));
+  state.plate = h("div", {}, faceplateLoading("Internet", { plate: true }));
   state.needs = needsHere();
   state.extras = h("div", { class: "stack" });
   state.root.append(state.plate, state.needs, state.extras, openInRow("internet"));
@@ -19,6 +20,7 @@ const ms = (v) => (Number.isFinite(v) ? `${Math.round(v * 10) / 10} ms` : null);
 const hop = (title, detail, v) => ({ title, detail, value: ms(v),
   ...(!Number.isFinite(v) ? { tone: "bad", word: "No answer" } : v > 60 ? { tone: "warn", word: "Slow" } : { tone: "ok", word: "OK" }) });
 const mbps = (v) => (Number.isFinite(v) ? `${Math.round(v * 10) / 10} Mbps` : null);
+
 
 // Paused protection still answers lookups and blocks none, so it is said plainly, not as a count (iPad, 1 Nov).
 export function adBlocking(adguard) {
@@ -31,18 +33,31 @@ export function adBlocking(adguard) {
 
 // The faceplate and the sources line from /api/now's network, so they can be checked without a browser. A missing or
 // unknown reading is never shown as fine.
-export function internetPlate(net) {
+// The internet's standing from the monitor's reading: "ok", "slow" or "down", or null when the checks aren't answering
+// (a failed read, status unknown, or no figures). Unknown is never ok.
+function standing(net) {
   const answering = !!net && net.status !== "unknown" && (Number.isFinite(net.orbi_ms) || Number.isFinite(net.wan_ms));
-  if (!answering) {
-    return faceplate({ name: "Internet", lamp: ["unknown", "Not answering"], readout: "—",
-      caption: "The network checks aren't answering. The readings return when they do." });
-  }
-  const headline = plainInternet(net);
-  const lamp = net.status === "bad" ? ["bad", "Internet down"] : headline.startsWith("Internet slow") ? ["warn", "Internet slow"] : ["ok", "Internet OK"];
+  if (!answering) return null;
+  if (net.status === "bad") return "down";
+  return plainInternet(net).startsWith("Internet slow") ? "slow" : "ok";
+}
+
+// What the kit's sentence is given (A37 R2): facts, never words. A read that failed says so ("unavailable"); a failed
+// ad-blocking read says nothing about ad blocking, so the sentence claims neither on nor off.
+export function internetReading(net, adguard) {
+  const status = standing(net);
+  if (!status) return { state: "unavailable", source: "Network monitor" };
+  const ad = !adguard ? "unknown" : !adguard.available ? "unavailable" : adguard.protection === false ? "paused" : "on";
+  return { state: "live", source: "Network monitor", status, adguard: ad };
+}
+
+// The plate (A37 R4): the head says the reading, so the plate keeps the lamp and the traffic, and no readout or caption.
+export function internetPlate(net) {
+  const status = standing(net);
+  if (!status) return faceplate({ name: "Internet", lamp: ["unknown", "Not answering"], plate: true });
   return faceplate({
-    name: "Internet", lamp,
-    readout: Number.isFinite(net.wan_ms) ? String(Math.round(net.wan_ms * 10) / 10) : "—", unit: Number.isFinite(net.wan_ms) ? "ms" : "",
-    caption: Number.isFinite(net.wan_ms) ? "To the wider internet, just now." : "The wider internet didn't answer the last check.",
+    name: "Internet", plate: true,
+    lamp: status === "down" ? ["bad", "Internet down"] : status === "slow" ? ["warn", "Internet slow"] : ["ok", "Internet OK"],
     readings: [["Down, right now", mbps(net.orbi_down_mbps)], ["Up, right now", mbps(net.orbi_up_mbps)]],
   });
 }
@@ -68,6 +83,13 @@ export function wifiSection(state, wifi) {
         : h("button", { type: "button", class: "ui-btn", onclick: async () => { if (await ensure("household")) load(state); } }, "Sign in to show the join code"))));
 }
 
+// The head: the internet's reading as the kit's sentence. Pi Hub passes facts; the words are ApplianceSay's.
+function say(net, adguard) {
+  const kit = globalThis.ApplianceSay;
+  if (!kit) return;  // an old cached shell without say.js: the router left the plain title
+  sayHead(kit.compose({ page: "internet", reading: internetReading(net, adguard) }, { now: Date.now(), ago: globalThis.ApplianceNeeds?.ago }), "network");
+}
+
 export async function load(state) {
   const [now, adguard, wifi] = await Promise.all([
     api("/api/now").catch(() => null),
@@ -79,6 +101,7 @@ export async function load(state) {
   state.facts = net ? plainInternet(net) : "";
   state.sources = networkSources(net, adguard);
   state.plate.replaceChildren(internetPlate(net));
+  say(net, adguard);
   const up = !!net && net.status !== "unknown";
   state.extras.replaceChildren(...[
     up ? section("From the house to the internet", lampRows([
