@@ -43,7 +43,7 @@ export function internetPlate(net) {
     name: "Internet", lamp,
     readout: Number.isFinite(net.wan_ms) ? String(Math.round(net.wan_ms * 10) / 10) : "—", unit: Number.isFinite(net.wan_ms) ? "ms" : "",
     caption: Number.isFinite(net.wan_ms) ? "To the wider internet, just now." : "The wider internet didn't answer the last check.",
-    readings: [["In use, down", mbps(net.orbi_down_mbps)], ["In use, up", mbps(net.orbi_up_mbps)]],
+    readings: [["Down, right now", mbps(net.orbi_down_mbps)], ["Up, right now", mbps(net.orbi_up_mbps)]],
   });
 }
 

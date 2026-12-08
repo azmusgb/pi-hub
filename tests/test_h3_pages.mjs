@@ -58,7 +58,7 @@ test('Network: the internet is the faceplate; unknown is never OK; ad blocking i
     const ok = internetPlate({ status: 'ok', orbi_ms: 2, wan_ms: 9.34, dns_ms: 5, orbi_down_mbps: 63, orbi_up_mbps: null });
     assert.equal(text(ok.querySelector('.ui-readout')), '9.3 ms');
     assert.equal(ok.querySelector('.ui-chip').className, 'ui-chip ui-chip--ok');
-    assert.deepEqual(ok.querySelectorAll('dt').map(text), ['In use, down']);
+    assert.deepEqual(ok.querySelectorAll('dt').map(text), ['Down, right now']);
     for (const net of [null, { status: 'unknown', wan_ms: 9 }, { status: 'ok' }]) {
       const p = internetPlate(net);
       assert.equal(p.querySelector('.ui-chip').className, 'ui-chip ui-chip--unknown');
