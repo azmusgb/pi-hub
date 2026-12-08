@@ -78,8 +78,9 @@ def test_movie_night_respects_filters(monkeypatch):
 
 def test_outages_pair_up_downs_and_ups():
     events.ready()
+    base = int(time.time()) - 10000
     for ts, kind in ((100, "pc_down"), (700, "pc_back"), (800, "drive_dropped")):
-        db.run("INSERT INTO events (ts, kind) VALUES (?, ?)", int(time.time()) - 10000 + ts, kind)
+        db.run("INSERT INTO events (ts, kind) VALUES (?, ?)", base + ts, kind)
     out = system.outages()
     assert [(o["what"], o["end"] is not None) for o in out] == [("Movies drive", False), ("Windows PC", True)]
     pc = out[1]
