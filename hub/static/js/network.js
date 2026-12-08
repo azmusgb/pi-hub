@@ -42,12 +42,20 @@ function standing(net) {
   return plainInternet(net).startsWith("Internet slow") ? "slow" : "ok";
 }
 
-// What the kit's sentence is given (A37 R2): facts, never words. A read that failed says so ("unavailable"); a failed
-// ad-blocking read says nothing about ad blocking, so the sentence claims neither on nor off.
-export function internetReading(net, adguard) {
+// What the kit's sentence is given (A37 R2): facts, never words.
+// - The monitor didn't answer (no figures, status unknown): "unavailable", never fine.
+// - The hub didn't answer (`failed`: the /api/now read itself failed): the monitor was never asked, so Pi Hub is the source
+//   that went quiet, and the last standing (`last`) is kept in the past tense, never said as current.
+// - Ad blocking says only what was read: "on" and "paused" are answers, a protection state AdGuard didn't give is "unknown",
+//   so the sentence claims neither on nor off.
+export function internetReading(net, adguard, { failed = false, last = null } = {}) {
+  if (failed) {
+    return last ? { state: "stale", as_of: last.at, status: last.status, source: "Pi Hub" } : { state: "unavailable", unanswered: "Pi Hub" };
+  }
   const status = standing(net);
   if (!status) return { state: "unavailable", source: "Network monitor" };
-  const ad = !adguard ? "unknown" : !adguard.available ? "unavailable" : adguard.protection === false ? "paused" : "on";
+  const ad = !adguard ? "unknown" : !adguard.available ? "unavailable"
+    : adguard.protection === true ? "on" : adguard.protection === false ? "paused" : "unknown";
   return { state: "live", source: "Network monitor", status, adguard: ad };
 }
 
@@ -84,15 +92,16 @@ export function wifiSection(state, wifi) {
 }
 
 // The head: the internet's reading as the kit's sentence. Pi Hub passes facts; the words are ApplianceSay's.
-function say(net, adguard) {
+function say(reading) {
   const kit = globalThis.ApplianceSay;
   if (!kit) return;  // an old cached shell without say.js: the router left the plain title
-  sayHead(kit.compose({ page: "internet", reading: internetReading(net, adguard) }, { now: Date.now(), ago: globalThis.ApplianceNeeds?.ago }), "network");
+  sayHead(kit.compose({ page: "internet", reading }, { now: Date.now(), ago: globalThis.ApplianceNeeds?.ago }), "network");
 }
 
 export async function load(state) {
+  let nowFailed = false;
   const [now, adguard, wifi] = await Promise.all([
-    api("/api/now").catch(() => null),
+    api("/api/now").catch(() => { nowFailed = true; return null; }),
     api("/api/network/adguard").catch(() => null),
     api("/api/wifi").catch(() => null),
     fillNeedsHere(state.needs, "/network"),
@@ -101,7 +110,10 @@ export async function load(state) {
   state.facts = net ? plainInternet(net) : "";
   state.sources = networkSources(net, adguard);
   state.plate.replaceChildren(internetPlate(net));
-  say(net, adguard);
+  // The last standing the hub read is kept, so a read that fails later says it in the past tense instead of going blank.
+  const stood = standing(net);
+  if (stood) state.last = { status: stood, at: Date.now() };
+  say(internetReading(net, adguard, { failed: nowFailed, last: state.last }));
   const up = !!net && net.status !== "unknown";
   state.extras.replaceChildren(...[
     up ? section("From the house to the internet", lampRows([
