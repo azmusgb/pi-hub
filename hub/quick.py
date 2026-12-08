@@ -4,6 +4,7 @@ never touches the printer (P6); no page yet (P4). Owner only.
 
 Files live under QUICK_DIR on the SD card: models/, slices/, scratch/<job>/ for a running slice, tmp/ for uploads in
 flight. Everything written is counted against one quota; the OS keeps a free-space reserve the quota never uses."""
+import asyncio
 import hashlib
 import json
 import math
@@ -471,7 +472,7 @@ def _upload(uid: str) -> dict:
     ready()
     u = db.one("SELECT * FROM quick_uploads WHERE id = ?", uid) if ID_RE.fullmatch(uid or "") else None
     if not u:
-        raise HTTPException(404, "No such upload (finished, canceled or expired).")
+        raise HTTPException(404, GONE)
     return u
 
 
@@ -525,6 +526,32 @@ def upload_status(uid: str, request: Request):
     return {"id": uid, "offset": _have(uid), "size": u["size"], "chunk": CHUNK, "done": False}
 
 
+_finishing: dict = {}  # upload id -> the one task checking and hashing its file, while that runs
+GONE = "No such upload (finished, canceled or expired)."
+
+
+async def _finished(u: dict, part: Path, who, device) -> dict | JSONResponse:
+    """The whole file is in: check it and make the job, once. The check runs on a thread (hashing up to 50 MiB must
+    not hold the loop), so a repeated last piece can arrive meanwhile: it waits for the same check and gets its answer."""
+    uid = u["id"]
+    task = _finishing.get(uid)
+    mine = task is None
+    if mine:
+        task = _finishing[uid] = asyncio.ensure_future(asyncio.to_thread(_finish, u, part))
+        task.add_done_callback(lambda _: _finishing.pop(uid, None))
+    try:
+        job = await asyncio.shield(task)  # one caller going away must not end the check for the other
+    except QuickError as e:
+        part.unlink(missing_ok=True)
+        db.run("DELETE FROM quick_uploads WHERE id = ?", uid)
+        return JSONResponse({"detail": e.message, **e.extra}, status_code=e.status)
+    except FileNotFoundError:  # canceled or swept just ahead of the check
+        raise HTTPException(404, GONE) from None
+    if mine:
+        auth.log(who, device, "quick print", f"uploaded {u['filename'][:60]} as {job['id']}")
+    return {"id": uid, "offset": u["size"], "size": u["size"], "done": True, "job": public(job)}
+
+
 @router.put("/uploads/{uid}")
 async def upload_chunk(uid: str, offset: int, request: Request):
     who, device = _owner(request)
@@ -532,6 +559,8 @@ async def upload_chunk(uid: str, offset: int, request: Request):
     have = _have(uid)
     if offset != have:
         return JSONResponse({"detail": "Out of step; continue from offset.", "offset": have}, status_code=409)
+    if uid in _finishing:  # the last piece again while the file is being checked: nothing to write, wait for it
+        return await _finished(u, _part(uid), who, device)
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > CHUNK:
         raise HTTPException(413, f"A piece can be at most {CHUNK} bytes.")
@@ -549,14 +578,7 @@ async def upload_chunk(uid: str, offset: int, request: Request):
     have += wrote
     if have < u["size"]:
         return {"id": uid, "offset": have, "size": u["size"], "done": False}
-    try:
-        job = _finish(u, part)
-    except QuickError as e:
-        part.unlink(missing_ok=True)
-        db.run("DELETE FROM quick_uploads WHERE id = ?", uid)
-        return JSONResponse({"detail": e.message, **e.extra}, status_code=e.status)
-    auth.log(who, device, "quick print", f"uploaded {u['filename'][:60]} as {job['id']}")
-    return {"id": uid, "offset": have, "size": u["size"], "done": True, "job": public(job)}
+    return await _finished(u, part, who, device)
 
 
 def _finish(u: dict, part: Path) -> dict:
@@ -591,6 +613,9 @@ def _finish(u: dict, part: Path) -> dict:
 def cancel_upload(uid: str, request: Request):
     who, device = _owner(request)
     u = _upload(uid)
+    if uid in _finishing:  # removing the file under the check would fail it half way
+        raise HTTPException(409, "The whole file has arrived and is being checked, so there is nothing left to cancel. "
+                                 "Delete the model from Quick Print if you don't want it.")
     _part(uid).unlink(missing_ok=True)
     db.run("DELETE FROM quick_uploads WHERE id = ?", uid)
     auth.log(who, device, "quick print", f"upload canceled {u['filename'][:60]}")

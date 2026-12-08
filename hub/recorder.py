@@ -1,8 +1,10 @@
 """Every minute: keep a sample for the charts, note print and drive changes (the print photo from the printer's record),
 and check the workshop display (hub/display_watch.py)."""
 import os
+import sys
 import threading
 import time
+import traceback
 import urllib.request
 
 from . import bambuddy, db, display_watch, records, sources
@@ -106,6 +108,6 @@ def run(sampler, every=60):
     while True:
         try:
             tick(sampler)
-        except Exception:
-            pass
+        except Exception:  # the loop goes on; the journal says what went wrong
+            traceback.print_exc(file=sys.stderr)
         time.sleep(every)

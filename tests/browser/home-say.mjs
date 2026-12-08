@@ -19,6 +19,7 @@ const OUT = new URL('./out/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
 import { CASES, TODAY, WEATHER, routeHome } from './home-fixtures.mjs';
+import { settled } from './settled.mjs';
 
 
 const problems = [];
@@ -41,6 +42,7 @@ for (const [width, height] of [[320, 844], [390, 844], [820, 1024], [1366, 900],
         bad('the head never said a sentence'); await ctx.close(); continue;
       }
       await page.waitForTimeout(600);
+      await settled(page, where, problems);
 
       const seen = await page.evaluate(() => {
         const h1 = document.getElementById('page-title');

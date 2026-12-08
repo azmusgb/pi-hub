@@ -1146,6 +1146,9 @@ export function mount(state) {
 }
 
 export async function load(state) {
+  // Asked for with the first reads, not after them: Needs you used to wait for the slowest of those (up to 6 s).
+  const wall = isWallMode();
+  const rest = wall ? wallReads(state) : dashboardReads();
   // Only the house status is required; each extra source gets 6 s, then the page shows without it.
   const [d, out, home, cam] = await Promise.all([
     api("/api/now"),
@@ -1176,18 +1179,13 @@ export async function load(state) {
   if (state.eyebrow) state.eyebrow.textContent = eyebrowLabel();
 
 
-  if (isWallMode()) {
-    await loadWall(state, d, out, home, cam, displayAccessories, controlsTitle);
+  if (wall) {
+    await loadWall(state, d, out, home, cam, displayAccessories, controlsTitle, rest);
     fitWall(state);
     return;
   }
 
-  // The dashboard's sources, each allowed 6 s (Needs you 4 s); one that doesn't answer is null and its section says so.
-  const [today, recs, needs] = await Promise.all([
-    settle(api("/api/today"), 6000, null),
-    settle(api("/api/records"), 6000, null),
-    settle(api("/api/needs"), 4000, null),
-  ]);
+  const [today, recs, needs] = await rest;
   const records = Array.isArray(recs?.records) ? recs.records : null;
   renderDashboard(state, { today, records, needs, now: d, outside: out }, () => load(state));
   // The Home badge counts the list Home shows. Needs you not answering is not "none": the badge says it couldn't check.
@@ -1196,6 +1194,24 @@ export async function load(state) {
   state.facts = probs.length
     ? `${probs.length} problem${probs.length === 1 ? "" : "s"}: ${probs.map((p) => p.title).slice(0, 3).join("; ")}`
     : d.summary;
+}
+
+// The dashboard's sources, each allowed 6 s (Needs you 4 s); one that doesn't answer is null and its section says so.
+function dashboardReads() {
+  return Promise.all([
+    settle(api("/api/today"), 6000, null),
+    settle(api("/api/records"), 6000, null),
+    settle(api("/api/needs"), 4000, null),
+  ]);
+}
+
+// The wall's: Needs you, and the records its asks are ordered by where that tile is shown.
+function wallReads(state) {
+  const showNeeds = resolveWallPanes(wallView(), wallCustomConfig()).side.includes("needs");
+  return Promise.all([
+    settle(api("/api/needs"), 4000, null),
+    !state.desk && showNeeds ? settle(api("/api/records"), 4000, null) : null,
+  ]);
 }
 
 export function failed(state) {
@@ -1211,14 +1227,11 @@ export function failed(state) {
 }
 
 // The wall: Needs you is fetched with the rest (it decides the first tile), then each tile is drawn in place.
-async function loadWall(state, d, out, home, cam, displayAccessories, controlsTitle) {
+async function loadWall(state, d, out, home, cam, displayAccessories, controlsTitle, reads) {
   const viewId = wallView();
   const panes = resolveWallPanes(viewId, wallCustomConfig());
   const showNeeds = panes.side.includes("needs");
-  const [needs, recs] = await Promise.all([
-    settle(api("/api/needs"), 4000, null),
-    !state.desk && showNeeds ? settle(api("/api/records"), 4000, null) : null,
-  ]);
+  const [needs, recs] = await reads;
   if (needs) setNeeds(needs);
   const here = new URL(location.href);
   state.wallNeedsData = !state.desk && showNeeds ? wallAskOrder(needs, Array.isArray(recs?.records) ? recs.records : null, (i) =>
