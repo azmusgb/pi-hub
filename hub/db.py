@@ -2,6 +2,7 @@
 import os
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 
 _local = threading.local()
@@ -20,6 +21,22 @@ CREATE INDEX IF NOT EXISTS items_list ON items(list, done, created);
 """
 
 
+def _use_wal(c):
+    """Put the database in WAL. Changing the mode on a database that isn't there yet can refuse at once with "locked" while
+    another thread's connection is changing it (the busy timeout isn't waited out), so look first, then retry for as long as
+    the busy timeout would have waited. A lock that never clears is raised, not hidden."""
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            if c.execute("PRAGMA journal_mode").fetchone()[0].lower() != "wal":
+                c.execute("PRAGMA journal_mode=WAL")
+            return
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e) or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.005)
+
+
 def conn():
     path = os.environ.get("HUB_DB", "/var/lib/pi-hub/hub.db")
     c = getattr(_local, "conn", None)
@@ -28,7 +45,7 @@ def conn():
         c = sqlite3.connect(path, timeout=5, isolation_level=None)
         _local.path = path
         c.row_factory = sqlite3.Row
-        c.execute("PRAGMA journal_mode=WAL")
+        _use_wal(c)
         c.executescript(SCHEMA)
         _local.conn = c
     return c
