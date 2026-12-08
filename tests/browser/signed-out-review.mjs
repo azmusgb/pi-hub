@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 
-const origin = 'http://127.0.0.1:8799';
 const revision = process.argv[2];
+const origin = new URL(process.argv[3] ?? 'http://127.0.0.1:8799').origin;
+const captures = process.argv[4] ?? 'captures';
 assert.ok(['base', 'head'].includes(revision));
 const browser = await chromium.launch();
-mkdirSync('captures', { recursive: true });
+mkdirSync(captures, { recursive: true });
 try {
   for (const [width, height, colorScheme] of [[390, 844, 'dark'], [1366, 900, 'light']]) {
     for (const path of ['/assistant', '/assistant/models', '/lab']) {
@@ -34,7 +35,7 @@ try {
           if (path === '/assistant') await page.locator('.assistant-down').waitFor({ timeout: 20000 });
           else await page.locator('dialog[open], [role="dialog"]:visible, .page-notice:visible, #labBody button:visible').first().waitFor();
         }
-        await page.screenshot({ path: 'captures/' + path.slice(1).replaceAll('/', '-') + '-' + width + '-' + colorScheme + '.png' });
+        await page.screenshot({ path: captures + '/' + path.slice(1).replaceAll('/', '-') + '-' + width + '-' + colorScheme + '.png' });
       } finally { await context.close(); }
     }
   }

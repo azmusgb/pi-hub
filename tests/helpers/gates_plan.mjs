@@ -51,6 +51,7 @@ export const GATES = [
   { name: "quick3d", est: 15, kind: "static", group: "browser", live: false, file: "quick3d.mjs", cmd: "node tests/browser/quick3d.mjs" },
   { name: "system-strip-cue", est: 5, kind: "browser", group: "browser", live: false, file: "system-strip-cue.mjs", cmd: "node tests/browser/system-strip-cue.mjs {BASE}" },
   { name: "shell-update", est: 5, kind: "static", group: "browser", live: false, file: "shell-update.mjs", cmd: "node tests/browser/shell-update.mjs 8949" },
+  { name: "signed-out-review", est: 30, kind: "browser", group: "browser", live: false, file: "signed-out-review.mjs", cmd: "node tests/browser/signed-out-review.mjs head {BASE} tests/browser/out/signed-out" },
 ];
 
 // Browser scripts that are run by hand, each with why no gate runs it. Every tests/browser/*.mjs that is run on its own

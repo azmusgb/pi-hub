@@ -228,6 +228,8 @@ def weather(w):
             detail["until"] = until.strip()
         return _rec("weather", "warning", first.get("headline") or first.get("event") or "Weather alert",
                     detail=detail)
+    if _get(w, "alerts_unread"):
+        return _rec("weather", "unknown", "Warnings not checked", detail={"temp": temp})
     days = _get(w, "days") or []
     high = days[0].get("high") if days and isinstance(days[0], dict) else None
     headline = f"{temp}° {now.get('sky') or ''}".strip()

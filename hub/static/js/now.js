@@ -1,3 +1,4 @@
+import { calendarNote } from "./home-day.js";
 // Home: the head says one sentence, then the dashboard (amendment A40: Needs you, Today, everything else; home-dashboard.js).
 // The wall display keeps its own layout and the house cards (home-cards.js).
 import { api, clockTime, h, post, settle, toast, weatherIcon } from "./core.js";
@@ -412,6 +413,7 @@ function calendarHeroConsole(out) {
   const dateStr = new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
   const w = out?.weather;
 
+  const note = calendarNote(out);
   const eventRows = events.length
     ? events.map((e) => h("li", {
         style: "display: grid; grid-template-columns: minmax(5.5em, auto) 1fr; gap: 1rem; padding: .65rem .85rem; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--line); align-items: baseline;"
@@ -419,7 +421,7 @@ function calendarHeroConsole(out) {
         h("span", { style: "font-weight: 700; color: var(--accent-strong); font-size: .9em;" }, e.all_day ? "All day" : clockTime(e.start)),
         h("span", { style: "font-weight: 600; font-size: .95em;" }, e.title)
       ))
-    : [h("p", { class: "meta", style: "padding: 1.5rem; text-align: center;" }, "No upcoming appointments scheduled for today.")];
+    : [h("li", { class: "meta" }, note || "No upcoming appointments.")];
 
   return h("section", { class: "kiosk-console wall-tile", "aria-label": "Family and Agenda" },
     h("div", { class: "kiosk-head" },
@@ -427,9 +429,9 @@ function calendarHeroConsole(out) {
         h("div", { class: "kiosk-name" },
           h("span", { "aria-hidden": "true" }, "📅"),
           h("h2", {}, "Family & agenda"),
-          h("span", { class: "kiosk-badge", dataset: { tone: "ok" } }, `${events.length} ${events.length === 1 ? "event" : "events"}`)),
+          h("span", { class: "kiosk-badge", dataset: { tone: note ? "unknown" : "ok" } }, note || `${events.length} ${events.length === 1 ? "event" : "events"}`)),
         h("p", { class: "kiosk-pct", style: "font-size: clamp(1.4rem, 3.2vw, 2.2rem); margin: .2em 0;" }, dateStr),
-        h("p", { class: "kiosk-sub" }, w?.now ? `${w.now.temp}° ${w.now.sky} · High ${w.days?.[0]?.high || w.now.temp}°` : "Upcoming household schedule")),
+        h("p", { class: "kiosk-sub" }, w?.now ? `${w.now.temp}° ${w.now.sky} · High ${w.days?.[0]?.high ?? w.now.temp}°` : "Upcoming household schedule")),
       h("div", { class: "kiosk-links" },
         h("a", { class: "chip", href: "/lists", "data-link": true }, "Lists & notes"))),
     h("div", { class: "kiosk-cam-slot", style: "overflow-y: auto; padding: .25rem 0;" },
@@ -847,7 +849,7 @@ function renderWallExtra(state, out) {
         h("span", {}, x.label), weatherIcon(x.icon, ""), h("strong", {}, `${x.temp}°`),
         x.rain ? h("span", { class: "wall-rain" }, `${x.rain}%`) : null)))) : null,
     events.length ? h("section", { class: "wall-tile wall-agenda", "aria-label": "Coming up" },
-      h("h2", {}, "Coming up"),
+      h("h2", {}, out?.calendar_stale ? "Coming up · as last read" : "Coming up"),
       h("ul", {}, events.map((e) => h("li", {},
         h("span", { class: "wall-when" }, e.all_day ? "All day" : clockTime(e.start)), h("span", {}, e.title))))) : null,
   ].filter(Boolean));
@@ -1331,7 +1333,7 @@ async function loadWall(state, d, out, home, cam, displayAccessories, controlsTi
     const events = upcoming(out?.calendar, Date.now(), 4);
     if (events.length) {
       houseWidgets.push(h("section", { class: "wall-tile wall-agenda", "aria-label": "Coming up" },
-        h("h2", {}, "Coming up"),
+        h("h2", {}, out?.calendar_stale ? "Coming up · as last read" : "Coming up"),
         h("ul", {}, events.map((e) => h("li", {},
           h("span", { class: "wall-when" }, e.all_day ? "All day" : clockTime(e.start)), h("span", {}, e.title))))));
     }

@@ -44,7 +44,9 @@ test("each script's gate runs that script, with a preview only where the script 
     // A "browser" gate is handed its preview's address; a script that starts its own server is "static" and takes none.
     assert.equal(g.cmd.includes("{BASE}"), g.kind === "browser", `${g.name}: kind ${g.kind}, command ${g.cmd}`);
   }
+  assert.equal(GATES.find((g) => g.name === "signed-out-review").cmd,
+    "node tests/browser/signed-out-review.mjs head {BASE} tests/browser/out/signed-out");
   // Fixture-only scripts answer every /api request themselves, so a green result for the same tree can be reused.
-  for (const name of ["quick-sign-in", "quick-upload", "system-strip-cue", "shell-update"]) assert.equal(GATES.find((g) => g.name === name).live, false, name);
+  for (const name of ["quick-sign-in", "quick-upload", "system-strip-cue", "shell-update", "signed-out-review"]) assert.equal(GATES.find((g) => g.name === name).live, false, name);
   for (const name of ["refresh-keep", "printer-say", "missions", "assistant-asleep", "home-refresh"]) assert.equal(GATES.find((g) => g.name === name).live, true, name);
 });

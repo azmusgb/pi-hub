@@ -59,6 +59,12 @@ export function dayRuler(day) {
 export const noDay = (model) => (model.lanes.length || model.down.length ? "" : "Nothing dated yet today.");
 export const downWords = (model) => model.down.map((l) => `${l.label}: ${sourceDown(l.source)}.`).join(" ");
 
+// Calendar freshness is independent of the forecast in the same response.
+export function calendarNote(outside) {
+  if (!Array.isArray(outside?.calendar)) return "Calendar unavailable";
+  return outside.calendar_stale === true ? "Calendar as last read" : "";
+}
+
 // The next dated thing on the calendar, in words ("3:30 PM Dentist"), or "". All-day events say their title alone.
 export function nextEvent(calendar, nowMs = Date.now()) {
   const e = (Array.isArray(calendar) ? calendar : []).find((c) => c?.title && (c.all_day || c.start * 1000 > nowMs - 30 * 60000));
