@@ -10,7 +10,7 @@ import { extname, join, normalize } from 'node:path';
 const STATIC = new URL('../../hub/static/', import.meta.url).pathname;
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml' };
 const HARNESS = `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<link rel=stylesheet href=/static/app.css><link rel=stylesheet href=/static/quick.css>
+<link rel=stylesheet href=/static/ui/tokens.css><link rel=stylesheet href=/static/app.css><link rel=stylesheet href=/static/quick.css>
 <body><div id=two>2D layers stay here</div><div id=box></div>
 <script type=module>
 const q = new URLSearchParams(location.search);

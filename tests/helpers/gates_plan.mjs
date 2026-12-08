@@ -37,6 +37,27 @@ export const GATES = [
   { name: "tabbar", est: 30, kind: "browser", group: "browser", live: true, file: "tabbar.mjs", cmd: "node tests/browser/tabbar.mjs {BASE}" },
   { name: "theme-switch", est: 45, kind: "browser", group: "browser", live: true, file: "theme-switch.mjs", cmd: "node tests/browser/theme-switch.mjs {BASE}" },
   { name: "weather-touch", est: 10, kind: "browser", group: "browser", live: false, file: "weather-touch.mjs", cmd: "node tests/browser/weather-touch.mjs {BASE}" },
+  { name: "home-refresh", est: 60, kind: "browser", group: "browser", live: true, file: "home-refresh.mjs", cmd: "node tests/browser/home-refresh.mjs {BASE}" },
+  // Registered 7 Dec (PT-10): each was run by hand until then, so a change could break it unseen. refresh-keep, printer-say
+  // and missions answer the endpoints they name and let the rest through; the three Quick Print and System strip scripts answer
+  // every /api request themselves. assistant-asleep and shell-update start their own previews (assistant-asleep on 8821 and
+  // 8822, read-only, the live hub behind its fixtures; shell-update on the port given, with no hub behind it), so they are "static".
+  { name: "assistant-asleep", est: 490, kind: "static", group: "browser", live: true, file: "assistant-asleep.mjs", cmd: "node tests/browser/assistant-asleep.mjs" },
+  { name: "missions", est: 170, kind: "browser", group: "browser", live: true, file: "missions.mjs", preview: ["--fixture", "tests/browser/fixtures/missions"], cmd: "node tests/browser/missions.mjs {BASE}" },
+  { name: "printer-say", est: 65, kind: "browser", group: "browser", live: true, file: "printer-say.mjs", cmd: "node tests/browser/printer-say.mjs {BASE}" },
+  { name: "refresh-keep", est: 20, kind: "browser", group: "browser", live: true, file: "refresh-keep.mjs", cmd: "node tests/browser/refresh-keep.mjs {BASE}" },
+  { name: "quick-sign-in", est: 5, kind: "browser", group: "browser", live: false, file: "quick-sign-in.mjs", cmd: "node tests/browser/quick-sign-in.mjs {BASE}" },
+  { name: "quick-upload", est: 5, kind: "browser", group: "browser", live: false, file: "quick-upload.mjs", cmd: "node tests/browser/quick-upload.mjs {BASE}" },
+  { name: "quick3d", est: 15, kind: "static", group: "browser", live: false, file: "quick3d.mjs", cmd: "node tests/browser/quick3d.mjs" },
+  { name: "system-strip-cue", est: 5, kind: "browser", group: "browser", live: false, file: "system-strip-cue.mjs", cmd: "node tests/browser/system-strip-cue.mjs {BASE}" },
+  { name: "shell-update", est: 5, kind: "static", group: "browser", live: false, file: "shell-update.mjs", cmd: "node tests/browser/shell-update.mjs 8949" },
+];
+
+// Browser scripts that are run by hand, each with why no gate runs it. Every tests/browser/*.mjs that is run on its own
+// (one no other script there imports) is in GATES or here; tests/test_browser_scripts.mjs keeps that true.
+export const MANUAL = [
+  { file: "live-local.mjs", reason: "drives pages against a real, throwaway Local AI stack with an owner token (HUB, TOKEN): a gate has neither" },
+  { file: "assistant.mjs", reason: "needs two fixture previews at once (fixtures/assistant and fixtures/assistant-asleep); a gate starts one. By hand on 7 Dec: All 48 views pass" },
 ];
 
 // What the Pi's release runs, and so what off-Pi release evidence must cover (docs/superpowers/specs/2026-12-01-release-validation-evidence.md).

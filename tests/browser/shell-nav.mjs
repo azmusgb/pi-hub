@@ -9,6 +9,7 @@
 // Usage (from the Mac): node tests/browser/shell-nav.mjs [base-url], e.g. against python3 tests/browser/preview.py
 import { chromium } from 'playwright';
 import { CASES, longMark, routeHome } from './home-fixtures.mjs';
+import { settled } from './settled.mjs';
 
 const BASE = (process.argv[2] || 'http://127.0.0.1:8799').replace(/\/$/, '');
 const SIZES = [[390, 844], [1366, 900]];
@@ -23,7 +24,7 @@ for (const [width, height] of SIZES) {
     const page = await ctx.newPage();
     const bad = (msg) => problems.push(`${where}: ${msg}`);
     const focused = () => page.evaluate(() => document.activeElement?.dataset?.area || document.activeElement?.tagName || '');
-    const go = async (path) => { await page.goto(BASE + path, { waitUntil: 'load' }); await page.waitForSelector('.ui-rail a[data-area]'); await page.waitForTimeout(1500); };
+    const go = async (path) => { await page.goto(BASE + path, { waitUntil: 'load' }); await page.waitForSelector('.ui-rail a[data-area]'); await page.waitForTimeout(1500); await settled(page, `${where} ${path}`, problems); };
 
     // Keyboard on the nav.
     await go('/');

@@ -23,6 +23,8 @@ self.addEventListener("fetch", (e) => {
   // Network first, so updates show at once; fall back to the saved shell.
   e.respondWith(fetch(e.request)
     .then((r) => {
+      // Only a good answer is saved: a 502 while the hub restarts must not replace the saved file.
+      if (!r.ok) return r;
       const copy = r.clone();
       caches.open(SHELL).then((c) => c.put(e.request, copy));
       return r;

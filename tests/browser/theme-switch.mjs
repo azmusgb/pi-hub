@@ -3,6 +3,7 @@
 // real one, clicked from the page (it is hidden on a phone, where the t key and the palette reach it).
 // Usage (from the Mac): node tests/browser/theme-switch.mjs [base-url], e.g. against python3 tests/browser/preview.py
 import { chromium } from 'playwright';
+import { settled as pageSettled } from './settled.mjs';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:8799';
 const problems = [];
@@ -14,7 +15,8 @@ const page = await ctx.newPage();
 await page.goto(BASE + '/system', { waitUntil: 'load' });
 await page.waitForSelector('#theme-btn', { state: 'attached' });
 await page.waitForFunction(() => document.documentElement.dataset.theme === 'light' && document.querySelector('.btn'));
-await page.waitForTimeout(600);  // anything the page's own load started has finished
+await page.waitForTimeout(600);
+await pageSettled(page, '/system', problems);  // anything the page's own load started has finished
 
 const look = () => [...document.querySelectorAll('.btn, .ui-btn')].slice(0, 12).map((b) => {
   const cs = getComputedStyle(b);
