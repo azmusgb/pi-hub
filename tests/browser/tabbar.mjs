@@ -28,6 +28,9 @@ for (const look of LOOKS) {
       await route.fulfill({ response: r, json: { ...body, printer: { ...(body.printer || {}), state: page.printing ? 'printing' : 'idle', progress: 42 } } });
     } catch { /* the page closed with a read in flight */ }
   });
+  // The page asks /api/needs on its own timer too, and a late answer from the real hub would replace the case's count: the
+  // check answers it as well (null: the read fails), so every answer the page gets is the case's.
+  await page.route('**/api/needs', (route) => (page.needs === null ? route.abort() : route.fulfill({ json: page.needs ?? { count: 0, items: [] } })));
   await page.goto(BASE + '/', { waitUntil: 'load' });
   await page.waitForSelector('.ui-rail a[data-area="workshop"]');
   for (const width of WIDTHS) {
@@ -71,6 +74,7 @@ for (const look of LOOKS) {
     }
     for (const c of CASES) {
       page.printing = !!c.print;
+      page.needs = c.needs;
       // The real code: the print and the alerts through navigation.js's updateNavigation (the check answers /api/now),
       // then Home's own read through its setNeeds, as Home does after it loads.
       await page.evaluate(async ({ needs }) => {
