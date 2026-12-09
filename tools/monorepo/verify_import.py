@@ -81,9 +81,21 @@ def _tree_check(dest: Path, app: str, src: Path) -> Finding:
     return Finding(app, "tree_equal", "fail", f"source tree {want}, dest {PREFIX[app]} tree {got}")
 
 
+def _missing_install(cmd: list[str], app_dir: Path) -> str | None:
+    """What the app's own command needs installed next to it and the folder lacks (a cheap check, no output parsing)."""
+    if cmd[0] == "npm" and (app_dir / "package.json").is_file() and not (app_dir / "node_modules").is_dir():
+        return "node_modules"
+    if cmd[0] == "uv" and not (app_dir / ".venv").is_dir():
+        return ".venv"
+    return None
+
+
 def _tests_check(dest: Path, app: str, cmd: list[str] | None, timeout: int) -> Finding:
     if not cmd:
         return Finding(app, "own_tests", "unknown", "no test command known for this app")
+    missing = _missing_install(cmd, dest / PREFIX[app])
+    if missing:
+        return Finding(app, "own_tests", "unknown", f"{' '.join(cmd)} not run: {missing} missing in {PREFIX[app]} (dependencies not installed)")
     try:
         r = subprocess.run(cmd, cwd=dest / PREFIX[app], capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:

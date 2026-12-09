@@ -198,3 +198,14 @@ def test_a_later_apps_import_merge_is_not_replayed(sources, tmp_path):
     assert db.monorepo_commit(git(dest, "log", "-1", "--format=%B", made[0])) == head
     assert git(dest, "log", "-1", "--format=%P", made[0]).split() == [tip]
     assert db.append(*args, since=since) == []
+
+
+def test_sha_map_creates_its_missing_folder_only_after_a_successful_import(tmp_path):
+    args = [a for app in imp.PREFIX for a in (f"--{app}", str(make_repo(tmp_path / f"s-{app}", ["one", "two"])))]
+    nested = tmp_path / "out" / "deeper" / "map.tsv"
+    assert imp.main(["--dest", str(tmp_path / "d"), "--sha-map", str(nested), *args]) == 0
+    assert nested.is_file()
+    bad = tmp_path / "x" / "y" / "map.tsv"
+    missing = [a for app in imp.PREFIX for a in (f"--{app}", str(tmp_path / "missing"))]
+    assert imp.main(["--dest", str(tmp_path / "d2"), "--sha-map", str(bad), *missing]) == 1
+    assert not (tmp_path / "x").exists()
