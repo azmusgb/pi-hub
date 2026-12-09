@@ -1,6 +1,5 @@
 """Monorepo verifier: an import is ok only when counts, trees and the app's own tests agree; unreadable is unknown."""
 import os
-import subprocess
 import sys
 
 import pytest
@@ -98,3 +97,65 @@ def test_test_command_fail_timeout_and_cwd(imported):
     assert by_check(res, "pi-hub")["own_tests"].status == "ok"  # cwd is dest/apps/pi-hub
     res = ver.verify(dest, sources, {"pi-hub": ["no-such-binary-xyz"], "LocalAI": ["true"]})
     assert by_check(res, "pi-hub")["own_tests"].status == "unknown"
+
+
+OK = {"pi-hub": ["true"]}
+
+
+def count_status(dest, src):
+    return by_check(ver.verify(dest, {"pi-hub": src}, OK), "pi-hub")["commit_count"]
+
+
+def test_origin_release_only_is_not_counted(tmp_path):
+    upstream = make_repo(tmp_path / "up", ["one", "two"])
+    git(upstream, "checkout", "-q", "-b", "release")
+    (upstream / "r.txt").write_text("r")
+    git(upstream, "add", "-A")
+    git(upstream, "commit", "-q", "-m", "on release")
+    git(upstream, "checkout", "-q", "main")
+    src = tmp_path / "clone"
+    git(tmp_path, "clone", "-q", str(upstream), str(src))
+    assert "refs/remotes/origin/release" in git(src, "for-each-ref", "--format=%(refname)")
+    dest = tmp_path / "dest"
+    imp.import_repos({"pi-hub": src}, dest, True)
+    assert count_status(dest, src).status == "ok"
+
+
+def test_treesame_merge_still_ok(tmp_path):
+    src = make_repo(tmp_path / "a", ["one"])
+    git(src, "checkout", "-q", "-b", "side")
+    (src / "s.txt").write_text("s")
+    git(src, "add", "-A")
+    git(src, "commit", "-q", "-m", "side work")
+    git(src, "checkout", "-q", "main")
+    (src / "m.txt").write_text("m")
+    git(src, "add", "-A")
+    git(src, "commit", "-q", "-m", "main work")
+    git(src, "merge", "-q", "-s", "ours", "--no-ff", "-m", "merge ours", "side")
+    dest = tmp_path / "dest"
+    imp.import_repos({"pi-hub": src}, dest, True)
+    assert count_status(dest, src).status == "ok", count_status(dest, src).detail
+
+
+def test_empty_commit_still_ok(tmp_path):
+    src = make_repo(tmp_path / "a", ["one", "two"])
+    git(src, "commit", "-q", "--allow-empty", "-m", "empty")
+    dest = tmp_path / "dest"
+    imp.import_repos({"pi-hub": src}, dest, True)
+    assert count_status(dest, src).status == "ok", count_status(dest, src).detail
+
+
+def test_tag_on_unreachable_commit_counted_both_sides(tmp_path):
+    src = make_repo(tmp_path / "a", ["one"])
+    git(src, "checkout", "-q", "-b", "gone")
+    (src / "g.txt").write_text("g")
+    git(src, "add", "-A")
+    git(src, "commit", "-q", "-m", "tagged only")
+    git(src, "tag", "v9")
+    git(src, "checkout", "-q", "main")
+    git(src, "branch", "-q", "-D", "gone")
+    dest = tmp_path / "dest"
+    imp.import_repos({"pi-hub": src}, dest, True)
+    assert "pi-hub/v9" in git(dest, "tag").split()
+    assert count_status(dest, src).status == "ok"
+    assert "2 commits" in count_status(dest, src).detail

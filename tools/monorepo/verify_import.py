@@ -54,17 +54,17 @@ def _refs(repo: Path, *patterns: str) -> list[str]:
 
 
 def _source_count(src: Path) -> int:
-    # Non-merge commits Task 1 imports: HEAD history, the release branch (local, else origin's) and all tags.
-    release = (_refs(src, "refs/heads/release") or _refs(src, "refs/remotes/origin/release"))[:1]
-    return len(_git(src, "rev-list", "--no-merges", "HEAD", *release, "--tags").split())
+    # Non-merge commits Task 1 imports: HEAD history, the source's local `release` branch and all tags. The importer
+    # clones with --no-local, which sees only refs/heads/*, so a release that exists only as origin/release is not imported.
+    # `--full-history -- .` on both sides: no simplification hides a side branch, and empty commits drop on both sides.
+    release = _refs(src, "refs/heads/release")
+    return len(_git(src, "rev-list", "--no-merges", "--full-history", "HEAD", *release, "--tags", "--", ".").split())
 
 
 def _dest_count(dest: Path, app: str) -> int:
     # The same set in the dest, limited to the app's prefix so other apps' commits and the import merges do not count.
-    # Every imported commit sits under the prefix, so the path limit drops only commits of other apps. A source commit
-    # that changes no files (an empty commit) cannot be matched this way and shows up as a count mismatch.
     tips = ["HEAD", *_refs(dest, f"refs/heads/{app}/release")]
-    return len(_git(dest, "rev-list", "--no-merges", *tips, f"--tags={app}/*", "--", PREFIX[app]).split())
+    return len(_git(dest, "rev-list", "--no-merges", "--full-history", *tips, f"--tags={app}/*", "--", PREFIX[app]).split())
 
 
 def _count_check(dest: Path, app: str, src: Path) -> Finding:
