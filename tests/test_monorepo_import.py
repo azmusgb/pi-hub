@@ -22,7 +22,10 @@ def make_repo(path: Path, subjects, name="f"):
     for i, s in enumerate(subjects):
         (path / f"{name}{i}.txt").write_text(str(i))
         git(path, "add", "-A")
-        git(path, "commit", "-q", "-m", s)
+        d = f"2024-03-0{i + 1}T10:00:00+02:00"
+        who = {"GIT_AUTHOR_NAME": f"Author {i}", "GIT_AUTHOR_EMAIL": f"a{i}@ex.test", "GIT_AUTHOR_DATE": d,
+               "GIT_COMMITTER_NAME": f"Committer {i}", "GIT_COMMITTER_EMAIL": f"c{i}@ex.test", "GIT_COMMITTER_DATE": f"2024-04-0{i + 1}T11:00:00-05:00"}
+        subprocess.run(["git", "commit", "-q", "-m", s], cwd=path, check=True, capture_output=True, env={**ENV, **who})
     return path
 
 
@@ -76,3 +79,63 @@ def test_unreadable_source_raises_ImportSourceError(tmp_path):
     plain.mkdir()
     with pytest.raises(imp.ImportSourceError):
         imp.import_repos({"pi-hub": plain}, tmp_path / "d2", True)
+
+
+def people(repo, *revs, merges=False):
+    flag = [] if merges else ["--no-merges"]
+    return git(repo, "log", *flag, "--format=%an|%ae|%aI|%cn|%ce|%cI", *revs).splitlines()
+
+
+def test_authors_and_dates_survive(sources, tmp_path):
+    dest = tmp_path / "dest"
+    imp.import_repos(sources, dest, True)
+    assert sorted(people(dest)) == sorted(people(sources["pi-hub"]) + people(sources["LocalAI"]))
+    assert any(r.startswith("Author 2|a2@ex.test|2024-03-03T10:00:00+02:00|Committer 2|c2@ex.test|2024-04-03T11:00:00-05:00") for r in people(dest))
+
+
+def test_branches_tags_and_sha_map(tmp_path):
+    src = make_repo(tmp_path / "a", ["one", "two"])
+    git(src, "tag", "v1")
+    git(src, "tag", "-a", "v2", "-m", "annotated")
+    git(src, "checkout", "-q", "-b", "release")
+    (src / "r.txt").write_text("r")
+    git(src, "add", "-A")
+    git(src, "commit", "-q", "-m", "on release")
+    git(src, "checkout", "-q", "-b", "wip", "main")
+    (src / "w.txt").write_text("w")
+    git(src, "add", "-A")
+    git(src, "commit", "-q", "-m", "on wip")
+    git(src, "checkout", "-q", "main")
+    dest = tmp_path / "dest"
+    res = imp.import_repos({"pi-hub": src}, dest, True)
+    heads = git(dest, "for-each-ref", "--format=%(refname)", "refs/heads").split()
+    assert sorted(heads) == ["refs/heads/main", "refs/heads/pi-hub/release"]
+    assert sorted(git(dest, "tag").split()) == ["pi-hub/v1", "pi-hub/v2"]
+    assert "on wip" not in git(dest, "log", "--all", "--format=%s")
+    assert "on release" in git(dest, "log", "--all", "--format=%s")
+    assert len(res["pi-hub"]) == 3  # one, two, on release; not wip
+    for old, new in res["pi-hub"]:
+        assert git(dest, "cat-file", "-t", new).strip() == "commit"
+        assert git(src, "cat-file", "-t", old).strip() == "commit"
+
+
+def test_empty_source_and_nonempty_dest_refused(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    git(empty, "init", "-q")
+    with pytest.raises(imp.ImportSourceError):
+        imp.import_repos({"pi-hub": empty}, tmp_path / "d1", True)
+    full = tmp_path / "full"
+    full.mkdir()
+    (full / "x").write_text("x")
+    src = make_repo(tmp_path / "a", ["one"])
+    with pytest.raises(imp.ImportSourceError):
+        imp.import_repos({"pi-hub": src}, full, True)
+
+
+def test_main_reports_errors_without_traceback(tmp_path, capsys):
+    args = ["--dest", str(tmp_path / "d"), "--sha-map", str(tmp_path / "m")]
+    for app in imp.PREFIX:
+        args += [f"--{app}", str(tmp_path / "missing")]
+    assert imp.main(args) == 1
+    assert "import failed" in capsys.readouterr().err
