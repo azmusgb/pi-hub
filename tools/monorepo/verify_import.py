@@ -7,12 +7,12 @@ A check is `ok` only when it ran and agreed, `fail` when it ran and disagreed, `
 from __future__ import annotations
 
 import argparse
-import os
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from gitenv import git_env
 from import_repos import PREFIX
 
 TEST_CMD = {
@@ -23,8 +23,6 @@ TEST_CMD = {
 }
 
 CHECKS = ("commit_count", "tree_equal", "own_tests")
-# Same git environment as the import: the user's git config (aliases, hooks) must not change the answers.
-GIT_ENV = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
 
 
 @dataclass(frozen=True)
@@ -41,7 +39,7 @@ class _Unreadable(Exception):
 
 def _git(cwd: Path, *args: str) -> str:
     try:
-        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env={**os.environ, **GIT_ENV})
+        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env=git_env())
     except OSError as e:
         raise _Unreadable(f"git cannot run: {e}") from e
     if r.returncode != 0:

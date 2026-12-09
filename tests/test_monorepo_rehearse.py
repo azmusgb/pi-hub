@@ -1,6 +1,5 @@
 """Deploy rehearsal: a deploy branch built from an import fast-forwards onto what a Pi-like bare repo holds, and the
 real deploy/pi-hub-pre-receive hook judges the push. Everything is local; no network, no `pi` remote."""
-import os
 import shutil
 import subprocess
 import sys
@@ -11,9 +10,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "monorepo"))
 import rehearse  # noqa: E402
+from gitenv import git_env  # noqa: E402
 
-ENV = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull, "GIT_AUTHOR_NAME": "t",
-       "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"}
+ENV = git_env({"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"})
+pytestmark = pytest.mark.skipif(shutil.which("git-filter-repo") is None, reason="needs git-filter-repo (migration tooling)")
 
 
 def git(cwd, *args):
@@ -55,7 +55,7 @@ def test_rehearsal_accepts_fast_forward_push(pi_hub, tmp_path):
 def test_rehearsal_rejects_subject_without_pr_number(pi_hub, tmp_path):
     seeded = git(pi_hub, "rev-parse", "HEAD")
     result = rehearse.rehearse(pi_hub, tmp_path / "work", subject="no pr number")
-    assert not result.pre_receive_accepted
+    assert not result.pre_receive_accepted and not result.fast_forward
     assert "must be a merged pull request" in result.detail
     assert git(tmp_path / "work" / "pi.git", "rev-parse", "main") == seeded
 

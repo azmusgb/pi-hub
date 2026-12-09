@@ -568,6 +568,10 @@ def put(target, report, now):
                 report = {**report, "version": detail.get("version")}  # the same commit, its version not said: kept
             if not set(MONOREPO_KEYS) & report.keys() and _same(running, report["commit"]):  # likewise its monorepo commit
                 report = {**report, **{k: detail[k] for k in MONOREPO_KEYS if detail.get(k)}}
+            elif report.get("monorepo_commit_unread") and detail.get("monorepo_commit") and _same(running, report["commit"]):
+                # a commit's message never changes: a failed re-read of the same commit keeps what an earlier read found
+                report = {**{k: v for k, v in report.items() if k != "monorepo_commit_unread"},
+                          "monorepo_commit": detail["monorepo_commit"]}
             running = report["commit"]
             detail["observed_at"] = report["at"]
         elif report.get("running"):

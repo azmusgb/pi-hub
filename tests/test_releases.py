@@ -785,6 +785,8 @@ def test_monorepo_commit_unread_follows_the_running_commit():
     assert r["detail"]["monorepo_commit_unread"] is True, "a failed report leaves the running commit's state alone"
     r = put(commit=C, at=T + 9, monorepo_commit=M)
     assert "monorepo_commit_unread" not in r["detail"] and r["detail"]["monorepo_commit"] == M, "a new commit doesn't inherit it"
+    r = put(commit=C, at=T + 10, monorepo_commit_unread=True)  # a commit's message never changes: a failed re-read keeps M
+    assert r["detail"]["monorepo_commit"] == M and "monorepo_commit_unread" not in r["detail"]
     r = put(commit=B, at=T + 12, monorepo_commit_unread=True)
     assert r["detail"]["monorepo_commit_unread"] is True and r["detail"].get("monorepo_commit") is None
     r = put(commit=C, result="rolled-back", running=A, at=T + 15)

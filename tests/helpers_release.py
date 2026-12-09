@@ -44,7 +44,7 @@ PI_DIRS = ['srv', 'opt/pi-hub/releases/previous', 'var/lock',
            'usr/local/bin', 'usr/local/lib/pi-hub', 'etc/systemd/system', 'etc/caddy']
 TOOLS = ['git', 'timeout', 'python3', 'mv', 'readlink']  # these need Python
 REDACT = 'tools/home-mcp/src/home_mcp/redact.py'  # the redaction home-mcp uses, loaded by the runner from the live release
-SHELL_TOOLS = ['systemctl', 'flock', 'sleep', 'curl', 'rsvg-convert', 'caddy']  # these only log and answer
+SHELL_TOOLS = ['systemctl', 'flock', 'sleep', 'curl', 'rsvg-convert', 'caddy', 'tail']  # these only log and answer
 
 
 @pytest.fixture(scope='module')
@@ -183,6 +183,9 @@ curl)
   exit 7 ;;
 caddy)
   echo "caddy $*" >> "$CALLS" ;;
+tail)  # the commit message pipeline's second stage: it can fail after git log succeeded
+  if [ "$GITLOG" = tail-fail ] && [ "$1" = -c ]; then cat > /dev/null; exit 1; fi
+  PATH=/usr/bin:/bin exec tail "$@" ;;
 esac
 # flock, sleep and rsvg-convert succeed without touching the host (flock -n refuses when another release holds the lock).
 [ "${0##*/}" = flock ] && [ "$FAIL" = locked ] && exit 1

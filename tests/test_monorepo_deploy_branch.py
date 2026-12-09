@@ -7,10 +7,9 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "monorepo"))
 import deploy_branch as db  # noqa: E402
+from gitenv import git_env  # noqa: E402
 
-GIT_ENV = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
-ENV = {**os.environ, **GIT_ENV, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
-       "GIT_COMMITTER_EMAIL": "t@x"}
+ENV = git_env({"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"})
 PREFIX = "apps/pi-hub"
 BRANCH = "deploy/pi-hub"
 
@@ -199,3 +198,50 @@ def test_missing_since_raises_MissingSince(mono):
 ])
 def test_monorepo_commit_parser(message, want):
     assert db.monorepo_commit(message) == want
+
+
+@pytest.mark.parametrize("wrong", ["hub1", "hub2", "old"])
+def test_since_whose_tree_is_not_bases_raises_SinceMismatch(mono, wrong):
+    # since must be the monorepo commit whose app tree the base already holds, or the first replay would hide a change.
+    repo, c = mono
+    with pytest.raises(db.SinceMismatch):
+        db.append(repo, PREFIX, BRANCH, c["old"], "main", since=c[wrong])
+    assert git(repo, "for-each-ref", f"refs/heads/{BRANCH}") == ""
+    assert len(first_run(repo, c)) == 2
+
+
+def test_a_merge_bringing_in_the_tree_base_holds_is_not_replayed(mono):
+    # The shape of a later app's import: a merge on the first-parent chain changes apps/new against its first parent, but
+    # its apps/new tree is the one base already holds. A replay never makes a commit whose tree equals its parent's.
+    repo, c = mono
+    git(repo, "checkout", "-q", "--orphan", "incoming")
+    git(repo, "rm", "-rq", "--cached", ".")
+    git(repo, "clean", "-fdq")
+    since = commit(repo, {"apps/new/n.txt": "n0"}, "new app history (#3)", 5)
+    git(repo, "checkout", "-q", "-f", "main")
+    git(repo, "merge", "-q", "--allow-unrelated-histories", "--no-ff", "-m", "import new", "incoming")
+    base = git(repo, "commit-tree", f"{since}:apps/new", "-m", "what the new app's target holds (#2)")
+    args = (repo, "apps/new", "deploy/new", base, "main")
+    assert db.append(*args, since=since) == []
+    later = commit(repo, {"apps/new/n.txt": "n1"}, "new app change (#60)", 6)
+    made = db.append(*args, since=since)
+    assert [db.monorepo_commit(git(repo, "log", "-1", "--format=%B", s)) for s in made] == [later]
+    assert parents(repo, made[0]) == [base]
+
+
+def test_callers_git_env_cannot_redirect_append(mono, tmp_path, monkeypatch):
+    # GIT_DIR / GIT_WORK_TREE / GIT_INDEX_FILE in the caller's environment must not point append at another repo.
+    repo, c = mono
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    git(victim, "init", "-q", "-b", "main")
+    commit(victim, {"v.txt": "v"}, "mine", 7)
+    snapshot = lambda: (git(victim, "for-each-ref", "--format=%(refname) %(objectname)"),  # noqa: E731
+                        git(victim, "rev-parse", "HEAD"), git(victim, "status", "--porcelain"))
+    before = snapshot()
+    monkeypatch.setenv("GIT_DIR", str(victim / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(victim))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(victim / ".git" / "index"))
+    made = first_run(repo, c)
+    assert len(made) == 2 and git(repo, "rev-parse", f"refs/heads/{BRANCH}") == made[-1]
+    assert snapshot() == before

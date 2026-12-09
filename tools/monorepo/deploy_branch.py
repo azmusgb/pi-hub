@@ -10,14 +10,13 @@ compare-and-swap `git update-ref`; nothing here forces.
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-# Same git environment as the import: the user's git config (aliases, hooks, signing) must not change the answers.
-GIT_ENV = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+from gitenv import git_env
+
 ZERO = "0" * 40
 TRAILER = re.compile(r"^Monorepo-Commit: ([0-9a-f]{40})$")
 
@@ -34,27 +33,33 @@ class MissingSince(Exception):
     """A new deploy branch needs the monorepo commit whose app tree the base already holds."""
 
 
+class SinceMismatch(Exception):
+    """`since`'s app tree is not the tree the base holds, so the replay would start from the wrong place (a change
+    between them would never be deployed, or one would be deployed twice)."""
+
+
 class GitError(Exception):
     pass
 
 
 def _git(repo: Path, *args: str, stdin: str | None = None, env: dict[str, str] | None = None) -> str:
     r = subprocess.run(["git", *args], cwd=repo, input=stdin, capture_output=True, text=True,
-                       env={**os.environ, **GIT_ENV, **(env or {})})
+                       env=git_env(env))
     if r.returncode != 0:
         raise GitError(f"git {' '.join(args)}: {r.stderr.strip()}")
     return r.stdout
 
 
-def _resolve(repo: Path, rev: str) -> str | None:
-    r = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"], cwd=repo,
-                       capture_output=True, text=True, env={**os.environ, **GIT_ENV})
+def _resolve(repo: Path, rev: str, kind: str | None = "commit") -> str | None:
+    # kind None: no peel, for `<rev>:<path>` (a `^{...}` after the colon would be read as part of the path)
+    r = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{rev}^{{{kind}}}" if kind else rev], cwd=repo,
+                       capture_output=True, text=True, env=git_env())
     return r.stdout.strip() if r.returncode == 0 else None
 
 
 def _is_ancestor(repo: Path, a: str, b: str) -> bool:
     r = subprocess.run(["git", "merge-base", "--is-ancestor", a, b], cwd=repo, capture_output=True,
-                       env={**os.environ, **GIT_ENV})
+                       env=git_env())
     if r.returncode not in (0, 1):
         raise GitError(f"git merge-base --is-ancestor {a} {b}: {r.stderr.decode().strip()}")
     return r.returncode == 0
@@ -93,6 +98,8 @@ def append(repo: Path, prefix: str, branch: str, base: str, upto: str, since: st
     `base` is the commit the target holds today. When the branch does not exist yet, the first new commit's parent is
     `base` and `since` (the monorepo commit whose app tree `base` already holds) is the lower bound. When it exists,
     `base` must be in its history and the tip's `Monorepo-Commit` trailer is the lower bound; `since` is ignored.
+    A new branch whose `since` does not hold `base`'s tree at `prefix` raises SinceMismatch before anything is written.
+    A commit in range whose app tree is the one already on the branch (a later app's import merge) is skipped.
     """
     prefix = prefix.strip("/")
     ref = f"refs/heads/{branch}"
@@ -112,6 +119,10 @@ def append(repo: Path, prefix: str, branch: str, base: str, upto: str, since: st
         lower = _resolve(repo, since)
         if lower is None:
             raise GitError(f"since {since!r} is not a commit in {repo}")
+        since_tree, base_tree = _resolve(repo, f"{lower}:{prefix}", None), _resolve(repo, base_sha, "tree")
+        if since_tree != base_tree:
+            raise SinceMismatch(f"since {lower} has {prefix} tree {since_tree or '(none)'}, but base {base_sha} holds "
+                                f"tree {base_tree}")
         parent, old = base_sha, tip or ZERO
     else:
         if not _is_ancestor(repo, base_sha, tip):
@@ -130,18 +141,22 @@ def append(repo: Path, prefix: str, branch: str, base: str, upto: str, since: st
 
     todo = _git(repo, "rev-list", "--first-parent", "--reverse", f"{lower}..{upto_sha}", "--", prefix).split()
     made: list[str] = []
+    parent_tree = _resolve(repo, parent, "tree")
     for sha in todo:
         tree = _git(repo, "rev-parse", f"{sha}:{prefix}").strip()
+        if tree == parent_tree:
+            continue  # no change to deploy (e.g. a later app's import merge): never a commit whose tree is its parent's
         new = _git(repo, "commit-tree", tree, "-p", parent, "-F", "-", stdin=_replay_message(repo, sha),
                    env=_identity(repo, sha)).strip()
         _git(repo, "update-ref", "-m", f"deploy-branch: {sha}", ref, new, old)
         made.append(new)
         parent = old = new
+        parent_tree = tree
     return made
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     p.add_argument("--repo", type=Path, default=Path.cwd())
     p.add_argument("--prefix", required=True, help="app folder, e.g. apps/pi-hub")
     p.add_argument("--branch", required=True, help="deploy branch, e.g. deploy/pi-hub")
@@ -151,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     try:
         made = append(a.repo, a.prefix, a.branch, a.base, a.upto, a.since)
-    except (UnknownBase, NotFastForward, MissingSince, GitError) as e:
+    except (UnknownBase, NotFastForward, MissingSince, SinceMismatch, GitError) as e:
         print(f"{type(e).__name__}: {e}", file=sys.stderr)
         return 1
     print("\n".join(made) if made else f"{a.branch}: nothing new")

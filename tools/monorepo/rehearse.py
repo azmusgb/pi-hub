@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
@@ -24,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deploy_branch  # noqa: E402
 import import_repos  # noqa: E402
+from gitenv import git_env  # noqa: E402
 
 APP = "pi-hub"
 BRANCH = "deploy/pi-hub"
@@ -51,7 +51,7 @@ class RehearsalResult:
 
 def _run(cwd: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True,
-                          env={**os.environ, **deploy_branch.GIT_ENV, **IDENTITY})
+                          env=git_env(IDENTITY))
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -115,7 +115,7 @@ def rehearse(pi_hub_clone: Path, workdir: Path, subject: str = "rehearsal change
     try:
         made = deploy_branch.append(home, import_repos.PREFIX[APP], BRANCH, base=seed, upto=head, since=since)
     except (deploy_branch.UnknownBase, deploy_branch.NotFastForward, deploy_branch.MissingSince,
-            deploy_branch.GitError) as e:
+            deploy_branch.SinceMismatch, deploy_branch.GitError) as e:
         raise RehearsalError(f"append failed: {type(e).__name__}: {e}") from e
     if not made:
         raise RehearsalError("append made no commits for the rehearsal change")
@@ -134,7 +134,10 @@ def rehearse(pi_hub_clone: Path, workdir: Path, subject: str = "rehearsal change
     trailer = deploy_branch.monorepo_commit(_git(home, "log", "-1", "--format=%B", tip))
     trailer_ok = trailer == head
 
-    if accepted:
+    if accepted and not fast_forward:
+        detail = (f"push accepted but not a fast-forward to the deploy tip {tip[:12]}: porcelain flags {flags!r}, "
+                  f"pi.git main {seed[:12]} -> {bare_main[:12]}")
+    elif accepted:
         detail = f"pi.git main {seed[:12]} -> {bare_main[:12]}; deploy tip trailer {trailer}"
     else:
         detail = f"push refused (exit {push.returncode}): {push.stderr.strip()}"
@@ -142,7 +145,7 @@ def rehearse(pi_hub_clone: Path, workdir: Path, subject: str = "rehearsal change
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     p.add_argument("pi_hub_clone", type=Path, help="a local clone of pi-hub (read only)")
     p.add_argument("workdir", type=Path, help="an empty or missing directory for the scratch repos")
     p.add_argument("--subject", default="rehearsal change (#9999)")

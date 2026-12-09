@@ -8,11 +8,12 @@ Each source is cloned into a temp dir first (the source is never modified), rewr
 from __future__ import annotations
 
 import argparse
-import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from gitenv import git_env
 
 PREFIX = {
     "pi-hub": "apps/pi-hub",
@@ -26,9 +27,6 @@ IDENTITY = {
     "GIT_AUTHOR_EMAIL": "monorepo-import@localhost",
     "GIT_COMMITTER_NAME": "monorepo-import",
     "GIT_COMMITTER_EMAIL": "monorepo-import@localhost",
-    # git-filter-repo cannot parse a multi-line alias in the user's git config; the import needs no user config.
-    "GIT_CONFIG_GLOBAL": os.devnull,
-    "GIT_CONFIG_SYSTEM": os.devnull,
 }
 
 
@@ -37,9 +35,8 @@ class ImportSourceError(Exception):
 
 
 def _git(cwd: Path, *args: str, source: str | None = None) -> str:
-    env = {**os.environ, **IDENTITY}
     try:
-        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env=env)
+        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env=git_env(IDENTITY))
     except OSError as e:
         raise ImportSourceError(f"git cannot run: {e}") from e
     if r.returncode != 0:
@@ -73,7 +70,10 @@ def _rewrite(app: str, src: Path, work: Path, rewrite_subjects: bool) -> tuple[P
     _git(clone, *cmd, source=app)
     tips = ["HEAD", *_release_ref(clone, app), "--tags"]
     kept = set(_git(clone, "rev-list", *tips, source=app).split())
-    cmap = (clone / ".git" / "filter-repo" / "commit-map").read_text().splitlines()[1:]
+    try:
+        cmap = (clone / ".git" / "filter-repo" / "commit-map").read_text().splitlines()[1:]
+    except OSError as e:
+        raise ImportSourceError(f"{app}: filter-repo left no commit-map: {e}") from e
     pairs = [tuple(line.split()) for line in cmap]
     return clone, [(old, new) for old, new in pairs if new in kept]
 

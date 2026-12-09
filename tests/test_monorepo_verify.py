@@ -1,5 +1,6 @@
 """Monorepo verifier: an import is ok only when counts, trees and the app's own tests agree; unreadable is unknown."""
 import os
+import shutil
 import sys
 
 import pytest
@@ -8,6 +9,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import import_repos as imp  # noqa: E402
 import verify_import as ver  # noqa: E402
 from test_monorepo_import import git, make_repo  # noqa: E402
+
+pytestmark = pytest.mark.skipif(shutil.which("git-filter-repo") is None, reason="needs git-filter-repo (migration tooling)")
 
 
 def by_check(findings, app):

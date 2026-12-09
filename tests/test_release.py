@@ -510,6 +510,15 @@ def test_an_unreadable_commit_message_is_reported_unread_not_null(release):
     assert 'monorepo_commit' not in r and r['monorepo_commit_unread'] is True
 
 
+def test_a_failed_tail_after_a_good_git_log_is_unread_not_null(release):
+    root, _, run = release
+    result = run(gitlog='tail-fail', msg=f'Fix the gate\n\nMonorepo-Commit: {M}')
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "pi-hub: couldn't read the commit message" in result.stdout
+    [r] = reports(root)
+    assert 'monorepo_commit' not in r and r['monorepo_commit_unread'] is True, r
+
+
 def test_an_unreadable_commit_message_leaves_a_failed_release_failed(release):
     root, _, run = release
     run('js', gitlog='fail')

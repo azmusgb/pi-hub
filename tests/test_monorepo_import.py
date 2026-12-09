@@ -1,5 +1,6 @@
 """Monorepo import: history kept, trees under their prefix, only a trailing (#N) rewritten."""
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -7,9 +8,14 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "monorepo"))
+import deploy_branch as db  # noqa: E402
 import import_repos as imp  # noqa: E402
+from gitenv import git_env  # noqa: E402
 
-ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"}
+# The tools' own git environment (no caller GIT_*, no user or system git config) and a fixed identity.
+ENV = git_env({"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"})
+
+pytestmark = pytest.mark.skipif(shutil.which("git-filter-repo") is None, reason="needs git-filter-repo (migration tooling)")
 
 
 def git(cwd, *args):
@@ -139,3 +145,56 @@ def test_main_reports_errors_without_traceback(tmp_path, capsys):
         args += [f"--{app}", str(tmp_path / "missing")]
     assert imp.main(args) == 1
     assert "import failed" in capsys.readouterr().err
+
+
+def test_a_rewrite_without_a_commit_map_raises_ImportSourceError(sources, tmp_path, monkeypatch):
+    real = imp._git
+    monkeypatch.setattr(imp, "_git", lambda cwd, *a, **k: "" if a[:1] == ("filter-repo",) else real(cwd, *a, **k))
+    with pytest.raises(imp.ImportSourceError, match="commit-map"):
+        imp.import_repos(sources, tmp_path / "dest", True)
+
+
+def refs_and_head(repo):
+    return git(repo, "for-each-ref", "--format=%(refname) %(objectname)"), git(repo, "rev-parse", "HEAD"), git(repo, "status", "--porcelain")
+
+
+def test_callers_git_env_cannot_redirect_import_or_append(sources, tmp_path, monkeypatch):
+    # GIT_DIR / GIT_WORK_TREE / GIT_INDEX_FILE in the caller's environment must not point any tool at another repo.
+    victim = make_repo(tmp_path / "victim", ["mine"])
+    before = refs_and_head(victim)
+    monkeypatch.setenv("GIT_DIR", str(victim / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(victim))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(victim / ".git" / "index"))
+    dest = tmp_path / "dest"
+    res = imp.import_repos(sources, dest, True)
+    tip = git(sources["pi-hub"], "rev-parse", "HEAD").strip()
+    git(dest, "fetch", "-q", "--no-tags", str(sources["pi-hub"]), "main:refs/target/pi-hub")
+    (dest / "apps/pi-hub/new.txt").write_text("n")
+    git(dest, "add", "-A")
+    git(dest, "commit", "-q", "-m", "hub change (#9)")
+    made = db.append(dest, "apps/pi-hub", "deploy/pi-hub", tip, "HEAD", since=dict(res["pi-hub"])[tip])
+    assert refs_and_head(victim) == before
+    assert len(made) == 1 and git(dest, "rev-parse", "refs/heads/deploy/pi-hub").strip() == made[0]
+    assert "apps/pi-hub/f0.txt" in git(dest, "ls-files").split()
+
+
+def test_a_later_apps_import_merge_is_not_replayed(sources, tmp_path):
+    # pi-hub is imported first, LocalAI second: `import LocalAI` changes apps/LocalAI on the first-parent chain, but its
+    # app tree is the one the target already holds, so it is no deploy commit.
+    dest = tmp_path / "dest"
+    res = imp.import_repos(sources, dest, True)
+    tip = git(sources["LocalAI"], "rev-parse", "HEAD").strip()
+    git(dest, "fetch", "-q", "--no-tags", str(sources["LocalAI"]), "main:refs/target/LocalAI")
+    since = dict(res["LocalAI"])[tip]
+    args = (dest, "apps/LocalAI", "deploy/LocalAI", tip, "HEAD")
+    assert db.append(*args, since=since) == []
+    assert git(dest, "for-each-ref", "refs/heads/deploy/LocalAI") == ""
+    (dest / "apps/LocalAI/new.txt").write_text("n")
+    git(dest, "add", "-A")
+    git(dest, "commit", "-q", "-m", "ai change (#9)")
+    head = git(dest, "rev-parse", "HEAD").strip()
+    made = db.append(*args, since=since)
+    assert len(made) == 1
+    assert db.monorepo_commit(git(dest, "log", "-1", "--format=%B", made[0])) == head
+    assert git(dest, "log", "-1", "--format=%P", made[0]).split() == [tip]
+    assert db.append(*args, since=since) == []
