@@ -65,15 +65,28 @@ PY
 }
 
 report() {  # result running message [python_s js_s workers [evidence]]: this release's report for release:pi-hub; it never fails the release
-  python3 - "$INBOX" "$SHA" "$1" "$2" "$3" "$(git --git-dir="$REPO" rev-parse --verify -q refs/heads/main 2>/dev/null || true)" "${4:-}" "${5:-}" "${6:-}" "${7:-}" <<'PY' || say "couldn't write the release report"
+  python3 - "$INBOX" "$SHA" "$1" "$2" "$3" "$(git --git-dir="$REPO" rev-parse --verify -q refs/heads/main 2>/dev/null || true)" "${4:-}" "${5:-}" "${6:-}" "${7:-}" "$(git --git-dir="$REPO" log -1 --format=%B "$SHA" 2>/dev/null || true)" <<'PY' || say "couldn't write the release report"
 import glob, json, os, re, sys, time
 from datetime import datetime, timezone
-inbox, commit, result, running, message, head, python_s, js_s, workers, evidence = sys.argv[1:]
+inbox, commit, result, running, message, head, python_s, js_s, workers, evidence, text = sys.argv[1:]
 hexsha = re.compile(r"[0-9a-f]{7,40}")
+
+
+def monorepo_commit(text):
+    """A48: the sha on the last "Monorepo-Commit: <40 lowercase hex>" line of the message's final paragraph, else None
+    (every commit from before the one-repo cutover). The same rule as tools/monorepo/deploy_branch.py, kept here so the
+    runner needs nothing from the checkout."""
+    paragraphs = [p for p in re.split(r"\n[ \t]*\n", text.strip()) if p.strip()]
+    lines = [ln.strip() for ln in (paragraphs[-1] if paragraphs else "").splitlines()
+             if ln.strip().startswith("Monorepo-Commit:")]
+    m = re.fullmatch(r"Monorepo-Commit: ([0-9a-f]{40})", lines[-1]) if lines else None
+    return m[1] if m else None
+
+
 if result == "rolled-back" and not hexsha.fullmatch(running):
     result, running = "failed", ""  # the restored release has no commit name; the hub keeps what it knew
 body = {"target": "pi-hub", "commit": commit, "result": result, "at": datetime.now(timezone.utc).isoformat(),
-        "mechanism": "pi-hub-release", "message": message[:200]}
+        "mechanism": "pi-hub-release", "message": message[:200], "monorepo_commit": monorepo_commit(text)}
 if running:
     body["running"] = running
 if hexsha.fullmatch(head):

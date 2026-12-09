@@ -449,3 +449,47 @@ def test_the_javascript_tests_run_before_the_python_tests_on_a_good_release(rele
     js = next(i for i, c in enumerate(calls) if c.startswith('timeout 240 '))
     py = next(i for i, c in enumerate(calls) if c.startswith('timeout 900 '))
     assert js < py, calls
+
+
+# A48 (one repo): after the cutover the Pi runs a deploy-branch commit whose final paragraph ends with
+# "Monorepo-Commit: <40 hex>" (tools/monorepo/deploy_branch.py, monorepo_commit()). The report carries that commit beside
+# the running one; a commit without the trailer (every commit before the cutover) reports null, never its own sha.
+M = '0123456789abcdef0123456789abcdef01234567'
+
+
+def test_report_includes_monorepo_commit_from_trailer(release, tmp_path):
+    root, _, run = release
+    result = run(msg=f'Fix the gate\n\nBody line.\n\nMonorepo-Commit: {"f" * 40}\nMonorepo-Commit: {M}')
+    assert result.returncode == 0, result.stdout + result.stderr
+    [r] = reports(root)
+    assert r['monorepo_commit'] == M and r['commit'] == SHA, 'the last trailer line of the final paragraph'
+    os.environ['HUB_NO_SAMPLER'] = '1'
+    os.environ['HUB_DB'] = str(tmp_path / 'hub.db')
+    from hub import records, releases
+    records._reset_memory()
+    import time
+    assert releases.read_inbox(time.time(), str(root / 'var/lib/pi-hub-releases/inbox')) == 1
+    assert records.get('release:pi-hub')['detail']['monorepo_commit'] == M
+
+
+@pytest.mark.parametrize('msg', [
+    'Fix the gate',  # a pre-cutover commit
+    'Merge pull request #7 from azmusgb/x\n\nFix the gate',
+    f'Fix the gate\n\nMonorepo-Commit: {M}\n\nA later paragraph',  # not in the final paragraph
+    f'Fix the gate\n\nMonorepo-Commit: {M.upper()}',  # not lowercase
+    f'Fix the gate\n\nMonorepo-Commit: {M[:39]}',  # not 40 hex
+    f'Fix the gate\n\nMonorepo-Commit: {M}\nMonorepo-Commit: nope',  # the last such line wins, and it is malformed
+])
+def test_report_monorepo_commit_null_without_trailer(release, msg):
+    root, _, run = release
+    result = run(msg=msg)
+    assert result.returncode == 0, result.stdout + result.stderr
+    [r] = reports(root)
+    assert 'monorepo_commit' in r and r['monorepo_commit'] is None, r
+
+
+def test_a_failed_report_still_names_the_monorepo_commit_it_was_about(release):
+    root, _, run = release
+    run('js', msg=f'Fix the gate\n\nMonorepo-Commit: {M}')
+    [r] = reports(root)
+    assert (r['result'], r['commit'], r['monorepo_commit']) == ('failed', SHA, M)
