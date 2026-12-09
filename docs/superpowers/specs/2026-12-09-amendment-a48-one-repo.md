@@ -95,10 +95,16 @@ One workflow per app plus the kit. Every job **always runs** and starts with a p
 
 ## Decisions for the owner
 
-1. **Repo name** `azmusgb/home`: confirm or choose another.
-2. **Subject rewrite** `(#N)` to `(<repo>#N)` in imported history: yes (my pick), or keep subjects and accept wrong auto-links.
-3. **Freeze window**: a day on which no platform session is mid-change.
-4. **netmon and home-mcp** stay out (my pick, their code already lives in pi-hub), or are imported for their older history.
+Answered "proceed as recommended" on 9 Dec 2026 (the picks below are the ones proposed in this spec):
+
+1. **Repo name:** `azmusgb/home`. Decided.
+2. **Subject rewrite** `(#N)` to `(<repo>#N)` in imported history: yes. Decided. Deploys never push imported commits, so the Pi's `(#N)` check is not affected.
+3. **Freeze window:** a day on which no platform session is mid-change. **Open**: the owner picks the day when Phase 3 is about to start.
+4. **netmon and home-mcp** stay out (their live copies already sit inside pi-hub). Decided.
+
+Still open, not part of the four above:
+
+5. **Signed evidence after cutover.** The Pi's release evidence is bound to the commit SHA pushed, which becomes the deploy-branch SHA. Either evidence is produced for each deploy-branch SHA, or the validation policy binds the monorepo commit plus the subtree tree; `policy.repo` also needs a name. Shadow mode today (enforce false), so nothing breaks before this is decided; decide before enforcement.
 
 ## Approaches considered
 
