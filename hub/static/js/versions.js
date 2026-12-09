@@ -125,7 +125,7 @@ function rowEl(v) {
       h("span", { class: "ui-row__title" }, v.label),
       h("span", { class: "ui-row__detail" }, v.unknown ? v.line
         : [v.href ? h("a", { href: v.href, target: "_blank", rel: "noopener" }, h("code", {}, v.commit)) : h("code", {}, v.commit || "—"),
-          v.dirty ? " + local changes" : "", v.monorepo === "unread" ? " (monorepo unread)"
+          v.dirty ? " + local changes" : "", v.monorepo === "unread" ? " (source commit unknown)"
             : v.monorepo ? [" (monorepo ", h("code", {}, v.monorepo), ")"] : "",
           v.line ? ` ${v.line}` : "",
           v.atlas ? [" · ", h("a", { href: v.atlas, "data-link": true }, "Architecture at this commit")] : ""]),
