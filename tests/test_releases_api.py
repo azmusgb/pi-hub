@@ -144,3 +144,36 @@ def test_an_oversized_main_is_413_like_any_body():
     b["main"]["error"] = "x" * 5000
     assert post("print-lab", KEYS["mac"], json=b).status_code == 413
     assert records.get("release:print-lab") is None
+
+
+# A48 (one repo): the optional monorepo commit is accepted, kept and returned; a malformed one refuses the report.
+M = "0123456789abcdef0123456789abcdef01234567"
+
+
+def test_api_accepts_and_returns_monorepo_commit():
+    r = post("localai", KEYS["localai"], json=body(monorepo_commit=M))
+    assert r.status_code == 200, r.text
+    assert r.json()["monorepo_commit"] == M
+    assert records.get("release:localai")["detail"]["monorepo_commit"] == M
+
+
+def test_api_without_monorepo_commit_answers_as_before():
+    r = post("localai", KEYS["localai"])
+    assert r.status_code == 200 and "monorepo_commit" not in r.json()
+    assert records.get("release:localai")["detail"].get("monorepo_commit") is None
+
+
+def test_api_refuses_a_malformed_monorepo_commit():
+    r = post("localai", KEYS["localai"], json=body(monorepo_commit=M.upper()))
+    assert r.status_code == 400 and r.json()["detail"] == releases.INVALID
+    assert records.get("release:localai") is None
+
+
+def test_api_returns_monorepo_commit_unread_only_when_true():
+    r = post("localai", KEYS["localai"], json=body(monorepo_commit_unread=True))
+    assert r.status_code == 200, r.text
+    assert r.json()["monorepo_commit_unread"] is True and "monorepo_commit" not in r.json()
+    assert records.get("release:localai")["detail"]["monorepo_commit_unread"] is True
+    r = post("localai", KEYS["localai"], json=body(commit="b" * 40, monorepo_commit_unread=False))
+    assert r.status_code == 200 and "monorepo_commit_unread" not in r.json()
+    assert post("localai", KEYS["localai"], json=body(monorepo_commit_unread="yes")).status_code == 400

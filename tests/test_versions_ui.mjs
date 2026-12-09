@@ -196,3 +196,56 @@ test("the lamp is unknown, saying how many, when a counted row is Unknown and no
       "a problem outranks not knowing");
   } finally { dom.uninstall(); }
 });
+
+// A48 (one repo): a row names the monorepo commit its running commit came from, when the record has one; otherwise the
+// row is as before.
+const M = "0123456789abcdef0123456789abcdef01234567";
+
+test("a row carries the monorepo commit, short, only when the record has a well-formed one", () => {
+  const withIt = live();
+  withIt.detail.monorepo_commit = M;
+  assert.equal(versionRows([withIt])[0].monorepo, "0123456");
+  assert.equal(versionRows([live()])[0].monorepo, "");
+  const bad = live();
+  bad.detail.monorepo_commit = "not-a-sha";
+  assert.equal(versionRows([bad])[0].monorepo, "");
+});
+
+test("Versions shows the monorepo commit when present (test_versions_shows_monorepo_commit_when_present)", async () => {
+  const records = { records: [
+    { id: "release:pi-hub", state: "live", detail: { target: "pi-hub", label: "Pi Hub", commit: A, monorepo_commit: M, last: { result: "deployed" } } },
+    { id: "release:localai", state: "live", detail: { target: "localai", label: "Local AI", commit: B, last: { result: "deployed" } } },
+  ] };
+  const dom = install({ fetch: { "/api/records": records, "/api/whoami": { role: "household" } } });
+  dom.document.createElementNS ||= (ns, tag) => dom.document.createElement(tag);
+  try {
+    const m = await import("../hub/static/js/versions.js");
+    const state = { root: dom.root(), context: new URLSearchParams(""), path: "/versions" };
+    m.mount(state);
+    await m.load(state);
+    const [hub, ai] = state.root.querySelectorAll("[data-target]").map(text);
+    assert.match(hub, /monorepo 0123456/);
+    assert.doesNotMatch(ai, /monorepo/);
+    assert.doesNotMatch(text(state.root), /\bnull\b|undefined/);
+  } finally { dom.uninstall(); }
+});
+
+test("a row whose commit message couldn't be read says its source commit is unknown, never with a commit", async () => {
+  const unread = live();
+  unread.detail.monorepo_commit_unread = true;
+  assert.equal(versionRows([unread])[0].monorepo, "unread");
+  const both = live();
+  Object.assign(both.detail, { monorepo_commit_unread: true, monorepo_commit: M });
+  assert.equal(versionRows([both])[0].monorepo, "unread", "unread outranks a commit, never both");
+  const dom = install({ fetch: { "/api/records": { records: [unread, live("localai")] }, "/api/whoami": { role: "household" } } });
+  dom.document.createElementNS ||= (ns, tag) => dom.document.createElement(tag);
+  try {
+    const m = await import("../hub/static/js/versions.js");
+    const state = { root: dom.root(), context: new URLSearchParams(""), path: "/versions" };
+    m.mount(state);
+    await m.load(state);
+    const [hub, ai] = state.root.querySelectorAll("[data-target]").map(text);
+    assert.match(hub, /\(source commit unknown\)/);
+    assert.doesNotMatch(ai, /monorepo/);
+  } finally { dom.uninstall(); }
+});

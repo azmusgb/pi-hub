@@ -44,7 +44,7 @@ PI_DIRS = ['srv', 'opt/pi-hub/releases/previous', 'var/lock',
            'usr/local/bin', 'usr/local/lib/pi-hub', 'etc/systemd/system', 'etc/caddy']
 TOOLS = ['git', 'timeout', 'python3', 'mv', 'readlink']  # these need Python
 REDACT = 'tools/home-mcp/src/home_mcp/redact.py'  # the redaction home-mcp uses, loaded by the runner from the live release
-SHELL_TOOLS = ['systemctl', 'flock', 'sleep', 'curl', 'rsvg-convert', 'caddy']  # these only log and answer
+SHELL_TOOLS = ['systemctl', 'flock', 'sleep', 'curl', 'rsvg-convert', 'caddy', 'tail']  # these only log and answer
 
 
 @pytest.fixture(scope='module')
@@ -91,6 +91,9 @@ if name == 'git':
     elif 'archive' in args:
         if os.environ.get('FAIL') == 'archive': sys.exit(128)
         sys.stdout.buffer.write(pathlib.Path(os.environ['ARCHIVE']).read_bytes())
+    elif 'log' in args and os.environ.get('GITLOG') == 'fail': sys.exit(128)  # the commit message can't be read
+    elif 'log' in args and os.environ.get('MSG_FILE'):  # a message too big for an environment variable on Linux
+        sys.stdout.write(pathlib.Path(os.environ['MSG_FILE']).read_text())
     elif 'log' in args and os.environ.get('MSG'): print(os.environ['MSG'])
     else: print('Test release')
 elif name == 'timeout':
@@ -180,6 +183,9 @@ curl)
   exit 7 ;;
 caddy)
   echo "caddy $*" >> "$CALLS" ;;
+tail)  # the commit message pipeline's second stage: it can fail after git log succeeded
+  if [ "$GITLOG" = tail-fail ] && [ "$1" = -c ]; then cat > /dev/null; exit 1; fi
+  PATH=/usr/bin:/bin exec tail "$@" ;;
 esac
 # flock, sleep and rsvg-convert succeed without touching the host (flock -n refuses when another release holds the lock).
 [ "${0##*/}" = flock ] && [ "$FAIL" = locked ] && exit 1
@@ -222,8 +228,10 @@ def release(release_template, tmp_path):
     runner.write_text(script)
     tools = base / 'bin'
 
-    def run(fail='', kind='gate', healthy='', msg='', py=0, js=0, xdist=False, pytest_takes=0, shadow=''):
+    def run(fail='', kind='gate', healthy='', msg='', py=0, js=0, xdist=False, pytest_takes=0, shadow='', gitlog='',
+            msg_file=''):
         env = {**os.environ, 'PATH': str(tools) + ':' + os.environ['PATH'], 'HEALTHY': healthy, 'MSG': msg,
+               'GITLOG': gitlog, 'MSG_FILE': str(msg_file),
                'PY_START': str(py), 'JS_START': str(js), 'XDIST': '1' if xdist else '',
                'PYTEST_TAKES': str(pytest_takes or ''),
                'ARCHIVE': str(archives[kind]), 'FAIL': fail, 'SHADOW': shadow, 'CALLS': str(tmp_path / 'calls')}

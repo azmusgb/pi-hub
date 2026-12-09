@@ -724,3 +724,75 @@ def test_the_same_report_with_a_main_is_applied_once(capsys):
     again = releases.put("print-lab", releases.valid("print-lab", body, T + 20), T + 20)
     assert again["as_of"] == first["as_of"] and again["detail"]["main"]["reason"] == "other_commit"
     assert capsys.readouterr().err.count("the report's main was dropped") == 1
+
+
+# A48 (one repo): a report may name the monorepo commit its running commit was replayed from (40 lowercase hex). The
+# record keeps it for the running commit; a report without one leaves it null, never the commit itself.
+M = "0123456789abcdef0123456789abcdef01234567"
+
+
+def test_monorepo_commit_is_kept_for_the_running_commit():
+    assert releases.valid("pi-hub", report(monorepo_commit=M), T)["monorepo_commit"] == M
+    r = put(monorepo_commit=M)
+    assert r["detail"]["monorepo_commit"] == M and r["detail"]["last"]["monorepo_commit"] == M
+
+
+def test_monorepo_commit_absent_or_null_is_null_not_the_commit():
+    for body in (report(), report(monorepo_commit=None)):
+        assert "monorepo_commit" not in releases.valid("pi-hub", body, T)
+    r = put()
+    assert r["detail"].get("monorepo_commit") is None and "monorepo_commit" not in r["detail"]["last"]
+    # a new commit without one does not keep the earlier commit's
+    put(commit=B, at=T + 5, monorepo_commit=M)
+    assert put(commit=C, at=T + 9)["detail"].get("monorepo_commit") is None
+
+
+def test_a_failed_deploy_keeps_the_running_commits_monorepo_commit():
+    put(monorepo_commit=M)
+    r = put(commit=B, result="failed", at=T + 5, monorepo_commit="f" * 40)
+    assert r["detail"]["monorepo_commit"] == M and r["detail"]["last"]["monorepo_commit"] == "f" * 40
+
+
+def test_a_rollback_to_another_commit_does_not_claim_a_monorepo_commit():
+    put(commit=B, monorepo_commit=M)
+    r = put(commit=C, result="rolled-back", running=A, at=T + 5)
+    assert r["detail"]["commit"] == A and r["detail"].get("monorepo_commit") is None
+
+
+@pytest.mark.parametrize("bad", [M.upper(), M[:39], M + "0", M[:7], 123, ["x"], ""])
+def test_a_malformed_monorepo_commit_is_refused(bad):
+    assert releases.valid("pi-hub", report(monorepo_commit=bad), T) is None
+
+
+# A failed read of the commit message is its own state (monorepo_commit_unread), kept by the same rules as the commit.
+def test_monorepo_commit_unread_is_kept_for_the_running_commit():
+    assert releases.valid("pi-hub", report(monorepo_commit_unread=True), T)["monorepo_commit_unread"] is True
+    r = put(monorepo_commit_unread=True)
+    assert r["detail"]["monorepo_commit_unread"] is True and r["detail"].get("monorepo_commit") is None
+    assert r["detail"]["last"]["monorepo_commit_unread"] is True
+
+
+def test_monorepo_commit_unread_false_or_absent_is_absent():
+    for body in (report(), report(monorepo_commit_unread=False), report(monorepo_commit_unread=None)):
+        assert "monorepo_commit_unread" not in releases.valid("pi-hub", body, T)
+    r = put(monorepo_commit_unread=False)
+    assert "monorepo_commit_unread" not in r["detail"] and "monorepo_commit_unread" not in r["detail"]["last"]
+
+
+def test_monorepo_commit_unread_follows_the_running_commit():
+    put(monorepo_commit_unread=True)
+    r = put(commit=B, result="failed", at=T + 5, monorepo_commit=M)
+    assert r["detail"]["monorepo_commit_unread"] is True, "a failed report leaves the running commit's state alone"
+    r = put(commit=C, at=T + 9, monorepo_commit=M)
+    assert "monorepo_commit_unread" not in r["detail"] and r["detail"]["monorepo_commit"] == M, "a new commit doesn't inherit it"
+    r = put(commit=C, at=T + 10, monorepo_commit_unread=True)  # a commit's message never changes: a failed re-read keeps M
+    assert r["detail"]["monorepo_commit"] == M and "monorepo_commit_unread" not in r["detail"]
+    r = put(commit=B, at=T + 12, monorepo_commit_unread=True)
+    assert r["detail"]["monorepo_commit_unread"] is True and r["detail"].get("monorepo_commit") is None
+    r = put(commit=C, result="rolled-back", running=A, at=T + 15)
+    assert "monorepo_commit_unread" not in r["detail"], "a rollback to another commit drops it"
+
+
+@pytest.mark.parametrize("bad", ["true", 1, 0, [True], {}])
+def test_a_malformed_monorepo_commit_unread_is_refused(bad):
+    assert releases.valid("pi-hub", report(monorepo_commit_unread=bad), T) is None

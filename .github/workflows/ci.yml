@@ -29,6 +29,9 @@ jobs:
           python-version: "3.13"
       # The Pi's package versions (includes pytest and pytest-xdist), so a pass is a pass against what the Pi runs.
       - run: python -m pip install -r deploy/validation/pi-runtime.txt
+      # The A48 migration tools' tests need git-filter-repo. Hosted CI only: the Pi never runs the migration, and those
+      # tests skip there.
+      - run: python -m pip install git-filter-repo
       # The Pi's release runs the tests at umask 0002 and in en-GB (see PI_TEST_ENV in tests/helpers/gates_plan.mjs).
       - run: |
           umask 0002
