@@ -230,7 +230,7 @@ test("Versions shows the monorepo commit when present (test_versions_shows_monor
   } finally { dom.uninstall(); }
 });
 
-test("a row whose commit message couldn't be read says monorepo unread, never with a commit", async () => {
+test("a row whose commit message couldn't be read says its source commit is unknown, never with a commit", async () => {
   const unread = live();
   unread.detail.monorepo_commit_unread = true;
   assert.equal(versionRows([unread])[0].monorepo, "unread");
@@ -245,7 +245,7 @@ test("a row whose commit message couldn't be read says monorepo unread, never wi
     m.mount(state);
     await m.load(state);
     const [hub, ai] = state.root.querySelectorAll("[data-target]").map(text);
-    assert.match(hub, /\(monorepo unread\)/);
+    assert.match(hub, /\(source commit unknown\)/);
     assert.doesNotMatch(ai, /monorepo/);
   } finally { dom.uninstall(); }
 });
