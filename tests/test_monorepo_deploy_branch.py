@@ -81,7 +81,8 @@ def test_skips_commits_touching_only_other_apps(mono):
     made = first_run(repo, c)
     covered = [db.monorepo_commit(git(repo, "log", "-1", "--format=%B", s)) for s in made]
     assert covered == [c["hub1"], c["hub2"]]
-    assert db.append(repo, PREFIX, "deploy/other", c["old"], c["ai"], since=c["hub1"]) == []
+    # made[0]'s tree is apps/pi-hub at hub1, so since=hub1 is right for it; the ai-only commit after it replays nothing.
+    assert db.append(repo, PREFIX, "deploy/other", made[0], c["ai"], since=c["hub1"]) == []
 
 
 def test_trailer_and_subject_preserved(mono):
