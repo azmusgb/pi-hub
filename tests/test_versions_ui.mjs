@@ -229,3 +229,23 @@ test("Versions shows the monorepo commit when present (test_versions_shows_monor
     assert.doesNotMatch(text(state.root), /\bnull\b|undefined/);
   } finally { dom.uninstall(); }
 });
+
+test("a row whose commit message couldn't be read says monorepo unread, never with a commit", async () => {
+  const unread = live();
+  unread.detail.monorepo_commit_unread = true;
+  assert.equal(versionRows([unread])[0].monorepo, "unread");
+  const both = live();
+  Object.assign(both.detail, { monorepo_commit_unread: true, monorepo_commit: M });
+  assert.equal(versionRows([both])[0].monorepo, "unread", "unread outranks a commit, never both");
+  const dom = install({ fetch: { "/api/records": { records: [unread, live("localai")] }, "/api/whoami": { role: "household" } } });
+  dom.document.createElementNS ||= (ns, tag) => dom.document.createElement(tag);
+  try {
+    const m = await import("../hub/static/js/versions.js");
+    const state = { root: dom.root(), context: new URLSearchParams(""), path: "/versions" };
+    m.mount(state);
+    await m.load(state);
+    const [hub, ai] = state.root.querySelectorAll("[data-target]").map(text);
+    assert.match(hub, /\(monorepo unread\)/);
+    assert.doesNotMatch(ai, /monorepo/);
+  } finally { dom.uninstall(); }
+});

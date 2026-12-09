@@ -91,6 +91,9 @@ if name == 'git':
     elif 'archive' in args:
         if os.environ.get('FAIL') == 'archive': sys.exit(128)
         sys.stdout.buffer.write(pathlib.Path(os.environ['ARCHIVE']).read_bytes())
+    elif 'log' in args and os.environ.get('GITLOG') == 'fail': sys.exit(128)  # the commit message can't be read
+    elif 'log' in args and os.environ.get('MSG_FILE'):  # a message too big for an environment variable on Linux
+        sys.stdout.write(pathlib.Path(os.environ['MSG_FILE']).read_text())
     elif 'log' in args and os.environ.get('MSG'): print(os.environ['MSG'])
     else: print('Test release')
 elif name == 'timeout':
@@ -222,8 +225,10 @@ def release(release_template, tmp_path):
     runner.write_text(script)
     tools = base / 'bin'
 
-    def run(fail='', kind='gate', healthy='', msg='', py=0, js=0, xdist=False, pytest_takes=0, shadow=''):
+    def run(fail='', kind='gate', healthy='', msg='', py=0, js=0, xdist=False, pytest_takes=0, shadow='', gitlog='',
+            msg_file=''):
         env = {**os.environ, 'PATH': str(tools) + ':' + os.environ['PATH'], 'HEALTHY': healthy, 'MSG': msg,
+               'GITLOG': gitlog, 'MSG_FILE': str(msg_file),
                'PY_START': str(py), 'JS_START': str(js), 'XDIST': '1' if xdist else '',
                'PYTEST_TAKES': str(pytest_takes or ''),
                'ARCHIVE': str(archives[kind]), 'FAIL': fail, 'SHADOW': shadow, 'CALLS': str(tmp_path / 'calls')}

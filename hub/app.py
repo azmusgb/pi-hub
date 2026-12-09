@@ -247,6 +247,8 @@ async def api_release_report(target: str, request: Request):
         out["main_dropped"] = report["main_dropped"]
     if rec["detail"].get("monorepo_commit"):  # A48: the monorepo commit the running one came from, when it says one
         out["monorepo_commit"] = rec["detail"]["monorepo_commit"]
+    if rec["detail"].get("monorepo_commit_unread"):  # the runner couldn't read the commit message: not known
+        out["monorepo_commit_unread"] = True
     return out
 
 

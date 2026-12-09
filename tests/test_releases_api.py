@@ -167,3 +167,13 @@ def test_api_refuses_a_malformed_monorepo_commit():
     r = post("localai", KEYS["localai"], json=body(monorepo_commit=M.upper()))
     assert r.status_code == 400 and r.json()["detail"] == releases.INVALID
     assert records.get("release:localai") is None
+
+
+def test_api_returns_monorepo_commit_unread_only_when_true():
+    r = post("localai", KEYS["localai"], json=body(monorepo_commit_unread=True))
+    assert r.status_code == 200, r.text
+    assert r.json()["monorepo_commit_unread"] is True and "monorepo_commit" not in r.json()
+    assert records.get("release:localai")["detail"]["monorepo_commit_unread"] is True
+    r = post("localai", KEYS["localai"], json=body(commit="b" * 40, monorepo_commit_unread=False))
+    assert r.status_code == 200 and "monorepo_commit_unread" not in r.json()
+    assert post("localai", KEYS["localai"], json=body(monorepo_commit_unread="yes")).status_code == 400

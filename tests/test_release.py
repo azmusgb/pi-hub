@@ -463,6 +463,7 @@ def test_report_includes_monorepo_commit_from_trailer(release, tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     [r] = reports(root)
     assert r['monorepo_commit'] == M and r['commit'] == SHA, 'the last trailer line of the final paragraph'
+    assert 'monorepo_commit_unread' not in r
     os.environ['HUB_NO_SAMPLER'] = '1'
     os.environ['HUB_DB'] = str(tmp_path / 'hub.db')
     from hub import records, releases
@@ -486,6 +487,7 @@ def test_report_monorepo_commit_null_without_trailer(release, msg):
     assert result.returncode == 0, result.stdout + result.stderr
     [r] = reports(root)
     assert 'monorepo_commit' in r and r['monorepo_commit'] is None, r
+    assert 'monorepo_commit_unread' not in r and 'unread' not in result.stdout
 
 
 def test_a_failed_report_still_names_the_monorepo_commit_it_was_about(release):
@@ -493,3 +495,38 @@ def test_a_failed_report_still_names_the_monorepo_commit_it_was_about(release):
     run('js', msg=f'Fix the gate\n\nMonorepo-Commit: {M}')
     [r] = reports(root)
     assert (r['result'], r['commit'], r['monorepo_commit']) == ('failed', SHA, M)
+
+
+# A read that failed is its own state: a commit message that can't be read is reported as unread, never as null (which
+# says "no trailer"), and the release goes on as before.
+def test_an_unreadable_commit_message_is_reported_unread_not_null(release):
+    root, _, run = release
+    result = run(gitlog='fail')
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "pi-hub: couldn't read the commit message" in result.stdout
+    assert (root / 'opt/pi-hub/current').resolve().name == SHA[:10]
+    [r] = reports(root)
+    assert (r['result'], r['commit']) == ('deployed', SHA)
+    assert 'monorepo_commit' not in r and r['monorepo_commit_unread'] is True
+
+
+def test_an_unreadable_commit_message_leaves_a_failed_release_failed(release):
+    root, _, run = release
+    run('js', gitlog='fail')
+    [r] = reports(root)
+    assert (r['result'], r['message']) == ('failed', 'JavaScript tests failed; nothing changed.')
+    assert 'monorepo_commit' not in r and r['monorepo_commit_unread'] is True
+
+
+def test_a_huge_commit_message_still_reports_its_trailer(release, tmp_path):
+    # Past 128 KiB one argument overflows on Linux (E2BIG); the runner passes only the message's end.
+    root, _, run = release
+    big = tmp_path / 'msg.txt'
+    big.write_text('Fix the gate\n\n' + ('x' * 99 + '\n') * 2100 + f'\nMonorepo-Commit: {M}\n')
+    assert big.stat().st_size > 200 * 1024
+    result = run(msg_file=big)
+    assert result.returncode == 0, result.stdout + result.stderr
+    [r] = reports(root)
+    assert r['monorepo_commit'] == M and 'monorepo_commit_unread' not in r
+    log = json.loads((root / 'var/lib/pi-hub-releases/releases.json').read_text())
+    assert log[0]['subject'] == 'Fix the gate'

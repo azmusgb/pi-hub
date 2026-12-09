@@ -59,8 +59,10 @@ export function versionRows(records = [], now = Date.now() / 1000) {
     return {
       id: r.id, target, label: d.label || target, chip, tone, unknown: false,
       commit: short(d.commit), href, atlas, dirty: !!d.dirty, line: parts.filter(Boolean).join(" "),
-      // A48 (one repo): the monorepo commit the running deploy-branch commit was replayed from; "" before the cutover.
-      monorepo: /^[0-9a-f]{40}$/.test(d.monorepo_commit || "") ? short(d.monorepo_commit) : "",
+      // A48 (one repo): the monorepo commit the running deploy-branch commit was replayed from; "" before the cutover,
+      // "unread" when the runner couldn't read the commit message (unknown, so never a commit beside it).
+      monorepo: d.monorepo_commit_unread === true ? "unread"
+        : /^[0-9a-f]{40}$/.test(d.monorepo_commit || "") ? short(d.monorepo_commit) : "",
       // Anything other than a clean, live deploy says what happened, in the record's own words. Unknown against GitHub
       // main says why first, then the hub's last good check of it.
       note: quiet ? "" : standing ? [reasonOf(r.headline), lastCheck(d, now)].filter(Boolean).join(". ")
@@ -123,7 +125,8 @@ function rowEl(v) {
       h("span", { class: "ui-row__title" }, v.label),
       h("span", { class: "ui-row__detail" }, v.unknown ? v.line
         : [v.href ? h("a", { href: v.href, target: "_blank", rel: "noopener" }, h("code", {}, v.commit)) : h("code", {}, v.commit || "—"),
-          v.dirty ? " + local changes" : "", v.monorepo ? [" (monorepo ", h("code", {}, v.monorepo), ")"] : "",
+          v.dirty ? " + local changes" : "", v.monorepo === "unread" ? " (monorepo unread)"
+            : v.monorepo ? [" (monorepo ", h("code", {}, v.monorepo), ")"] : "",
           v.line ? ` ${v.line}` : "",
           v.atlas ? [" · ", h("a", { href: v.atlas, "data-link": true }, "Architecture at this commit")] : ""]),
       v.note ? h("span", { class: "ui-row__detail version-note" }, v.note) : null),

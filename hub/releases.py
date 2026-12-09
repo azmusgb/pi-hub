@@ -36,6 +36,7 @@ FUTURE = 300  # seconds a report's time may be ahead of the hub's clock
 HEX = re.compile(r"[0-9a-f]{7,40}")
 # A48 (one repo): the monorepo commit a deploy-branch commit was replayed from, always the full 40 hex
 MONOREPO = re.compile(r"[0-9a-f]{40}")
+MONOREPO_KEYS = ("monorepo_commit", "monorepo_commit_unread")  # what a record keeps of it, by the same rules
 VERSION = re.compile(r"[0-9A-Za-z.+-]{1,32}")
 INVALID = "That release report isn't valid."
 # Off-Pi deploys report over HTTPS with a deploy key (X-Hub-Deploy-Key). One key per host, each good for its own targets
@@ -139,13 +140,19 @@ def _tests(tests):
     return {"tests": dict(tests)} if ok else None
 
 
-def _monorepo(sha):
+def _monorepo(body):
     """A48 (one repo): the monorepo commit the running deploy-branch commit was replayed from. What it adds to the
-    report: {"monorepo_commit": …}, {} when there is none (every commit before the cutover), or None when it isn't 40
-    lowercase hex."""
-    if sha is None:
-        return {}
-    return {"monorepo_commit": sha} if isinstance(sha, str) and MONOREPO.fullmatch(sha) else None
+    report: {"monorepo_commit": …}; {"monorepo_commit_unread": True} when the runner couldn't read the commit message
+    (unknown, never "no trailer", and it outranks a commit sent beside it); {} when there is none (every commit before
+    the cutover, or unread false); or None when either isn't valid (not 40 lowercase hex, not a boolean)."""
+    sha, unread = body.get("monorepo_commit"), body.get("monorepo_commit_unread")
+    if unread is not None and not isinstance(unread, bool):
+        return None
+    if sha is not None and not (isinstance(sha, str) and MONOREPO.fullmatch(sha)):
+        return None
+    if unread:
+        return {"monorepo_commit_unread": True}
+    return {"monorepo_commit": sha} if sha is not None else {}
 
 
 def _text(value, most):
@@ -344,7 +351,7 @@ def valid(target, body, now):
     if not isinstance(message, str) or len(message) > 200:
         return None
     out["message"] = message
-    tests, monorepo = _tests(body.get("tests")), _monorepo(body.get("monorepo_commit"))
+    tests, monorepo = _tests(body.get("tests")), _monorepo(body)
     if tests is None or monorepo is None or not _newer_ok(target, body.get("newer")):
         return None
     out["newer"] = body.get("newer") or []
@@ -559,25 +566,30 @@ def put(target, report, now):
                 detail["deployed_at"] = report["at"]
             if report.get("version") is None and _same(running, report["commit"]):
                 report = {**report, "version": detail.get("version")}  # the same commit, its version not said: kept
-            if report.get("monorepo_commit") is None and _same(running, report["commit"]):
-                report = {**report, "monorepo_commit": detail.get("monorepo_commit")}  # likewise its monorepo commit
+            if not set(MONOREPO_KEYS) & report.keys() and _same(running, report["commit"]):  # likewise its monorepo commit
+                report = {**report, **{k: detail[k] for k in MONOREPO_KEYS if detail.get(k)}}
             running = report["commit"]
             detail["observed_at"] = report["at"]
         elif report.get("running"):
             if not _same(report["running"], running):
                 detail["previous"], detail["deployed_at"] = running, report["at"]
-                detail.pop("monorepo_commit", None)  # the report's is the failed commit's, not the restored one's
+                for k in MONOREPO_KEYS:  # the report's is the failed commit's, not the restored one's
+                    detail.pop(k, None)
             running = report["running"]
             detail["observed_at"] = report["at"]
         if report["result"] == "deployed":
             # dirty: deployed from a working tree with uncommitted changes (netmon), so the commit is only its base
             detail["version"], detail["dirty"] = report.get("version"), report.get("dirty", False)
             detail["monorepo_commit"] = report.get("monorepo_commit")  # A48: None before the cutover, never the commit
+            if report.get("monorepo_commit_unread"):
+                detail["monorepo_commit_unread"] = True
+            else:
+                detail.pop("monorepo_commit_unread", None)
             detail["newer"] = report.get("newer") or []
         head = _apply_main(target, detail, (main, dropped), report.get("head"), after)
         detail["reported_at"] = now
         detail.update(target=target, label=TARGETS[target], commit=running, mechanism=report["mechanism"], head=head,
-                      last={k: report[k] for k in ("commit", "result", "at", "message", "tests", "monorepo_commit")
+                      last={k: report[k] for k in ("commit", "result", "at", "message", "tests", *MONOREPO_KEYS)
                             if report.get(k) is not None})
         if report.get("evidence_from"):  # read only for a report this applies, not on every pass over the inbox
             detail["last"]["evidence"] = _evidence(*report["evidence_from"])
