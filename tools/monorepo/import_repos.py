@@ -121,6 +121,7 @@ def import_repos(sources: dict[str, Path], dest: Path, rewrite_subjects: bool) -
 
 def write_sha_map(result: dict[str, list[tuple[str, str]]], path: Path) -> None:
     lines = [f"{app}\t{old}\t{new}" for app, pairs in result.items() for old, new in pairs]
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text("\n".join(lines) + ("\n" if lines else ""))
 
 

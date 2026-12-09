@@ -162,3 +162,38 @@ def test_tag_on_unreachable_commit_counted_both_sides(tmp_path):
     assert "pi-hub/v9" in git(dest, "tag").split()
     assert count_status(dest, src).status == "ok"
     assert "2 commits" in count_status(dest, src).detail
+
+
+def fake_npm(tmp_path, monkeypatch, code):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    npm = bin_dir / "npm"
+    npm.write_text(f"#!/bin/sh\nexit {code}\n")
+    npm.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+
+
+def test_own_tests_installed_tree_fail_and_ok(imported, tmp_path, monkeypatch):
+    sources, dest = imported
+    app = dest / ver.PREFIX["LocalAI"]
+    (app / "package.json").write_text("{}")
+    (app / "node_modules").mkdir()
+    cmds = {"pi-hub": ["true"], "LocalAI": ["npm", "test"]}
+    fake_npm(tmp_path, monkeypatch, 1)
+    assert by_check(ver.verify(dest, sources, cmds), "LocalAI")["own_tests"].status == "fail"
+    fake_npm_dir = tmp_path / "bin"
+    (fake_npm_dir / "npm").write_text("#!/bin/sh\nexit 0\n")
+    assert by_check(ver.verify(dest, sources, cmds), "LocalAI")["own_tests"].status == "ok"
+
+
+def test_own_tests_unknown_when_dependencies_not_installed(imported, tmp_path, monkeypatch):
+    sources, dest = imported
+    (dest / ver.PREFIX["LocalAI"] / "package.json").write_text("{}")
+    fake_npm(tmp_path, monkeypatch, 1)  # would fail if it ran
+    f = by_check(ver.verify(dest, sources, {"pi-hub": ["true"], "LocalAI": ["npm", "test"]}), "LocalAI")["own_tests"]
+    assert f.status == "unknown" and "node_modules" in f.detail
+    fake_uv = tmp_path / "bin" / "uv"
+    fake_uv.write_text("#!/bin/sh\nexit 1\n")
+    fake_uv.chmod(0o755)
+    f = by_check(ver.verify(dest, sources, {"pi-hub": ["uv", "run", "pytest"], "LocalAI": ["true"]}), "pi-hub")["own_tests"]
+    assert f.status == "unknown" and ".venv" in f.detail
