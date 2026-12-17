@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-const { buildView, minutesWord, rowText, visibleRows } = createRequire(import.meta.url)("./PiHubNow.js");
+const { buildView, minutesWord, rowText, visibleRows, printFacts } = createRequire(import.meta.url)("./PiHubNow.js");
 
 const NOW = 1_800_000_000_000;
 const printer = (o = {}) => ({ state: "printing", percent: 91, minutes_left: 34, job_name: "Reindeer", layer_num: 486,
@@ -78,4 +78,11 @@ test("row text is the sentence alone, and survives junk", () => {
 test("unavailable, clear and unknown-printer views have no rows", () => {
   for (const r of [null, read(base()), read(base({ printer: { state: "none" } })), read(base({ status_available: false }))])
     assert.deepEqual(buildView(r, NOW).rows, []);
+});
+
+test("print facts: layers and temperatures, with missing readings left out", () => {
+  assert.deepEqual(printFacts(printer({ nozzle_temp: 222.4, bed_temp: 55 })), ["Layer 486 / 633", "Nozzle 222°", "Bed 55°"]);
+  assert.deepEqual(printFacts(printer({ layer_num: null, nozzle_temp: null, bed_temp: undefined })), []);
+  assert.deepEqual(printFacts(printer({ nozzle_temp: 0, bed_temp: "55" })), ["Layer 486 / 633", "Nozzle 0°"]);
+  assert.deepEqual(buildView(read(base({ printer: printer({ bed_temp: 60 }) })), NOW).facts, ["Layer 486 / 633", "Bed 60°"]);
 });
