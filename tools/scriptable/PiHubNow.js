@@ -26,6 +26,15 @@ function rowText(it) {
   return it && typeof it === "object" ? String(it.say || it.what || "") : "";
 }
 
+// The print's small facts, in reading order; a missing reading is left out, never shown as 0.
+function printFacts(p) {
+  const out = [];
+  if (Number.isFinite(p.layer_num) && Number.isFinite(p.total_layers)) out.push(`Layer ${p.layer_num} / ${p.total_layers}`);
+  if (Number.isFinite(p.nozzle_temp)) out.push(`Nozzle ${Math.round(p.nozzle_temp)}°`);
+  if (Number.isFinite(p.bed_temp)) out.push(`Bed ${Math.round(p.bed_temp)}°`);
+  return out;
+}
+
 // The rows a widget has room for, and how many more are left out (shown as "+N more").
 function visibleRows(v, budget) {
   const all = (v && Array.isArray(v.rows) ? v.rows : []).filter(it => rowText(it));
@@ -57,7 +66,7 @@ function buildView(reading, nowMs) {
       etaMs: left === null ? null : reading.fetchedAt + left * 60000,
       leftWord: left === null ? "" : minutesWord(left),
       filament: /^[0-9a-f]{6}/i.test(p.filament_color || "") ? "#" + p.filament_color.slice(0, 6) : null,
-      issues, rows: issues, badge, href: "/workshop",
+      facts: printFacts(p), issues, rows: issues, badge, href: "/workshop",
     };
   }
   if (d.status_available === false) {
@@ -122,28 +131,33 @@ function addRing(parent, v, size, fontPx) {
   const box = parent.addStack();
   box.size = new Size(size, size);
   box.backgroundImage = drawRing(size, v.pct, TONE[v.tone]);
-  box.layoutVertically();
+  box.layoutHorizontally();
   box.centerAlignContent();
+  box.addSpacer();
   const t = box.addText(v.pct === null ? "–" : `${Math.round(v.pct)}%`);
   t.font = Font.boldRoundedSystemFont(fontPx);
   t.textColor = INK;
+  t.lineLimit = 1;
   t.minimumScaleFactor = 0.6;
-  box.addSpacer(0);
+  box.addSpacer();
   return box;
 }
 
 function addEta(parent, v, nowMs, px, color) {
   if (v.etaMs === null) { const t = parent.addText("Time left unknown"); t.font = Font.systemFont(px); t.textColor = MUTED; return; }
   if (v.etaMs <= nowMs) { const t = parent.addText("Finishing up"); t.font = Font.mediumSystemFont(px); t.textColor = color; return; }
+  const left = parent.addStack();
+  left.centerAlignContent();
+  const rel = left.addDate(new Date(v.etaMs));
+  rel.applyRelativeStyle(); rel.font = Font.mediumSystemFont(px); rel.textColor = color; rel.lineLimit = 1; rel.minimumScaleFactor = 0.7;
+  const lt = left.addText(" left");
+  lt.font = Font.systemFont(px); lt.textColor = MUTED; lt.lineLimit = 1;
   const row = parent.addStack();
   row.centerAlignContent();
   const done = row.addText("Done ");
-  done.font = Font.mediumSystemFont(px); done.textColor = MUTED;
+  done.font = Font.systemFont(px); done.textColor = MUTED; done.lineLimit = 1;
   const clock = row.addDate(new Date(v.etaMs));
-  clock.applyTimeStyle(); clock.font = Font.mediumSystemFont(px); clock.textColor = color;
-  row.addSpacer(4);
-  const rel = row.addDate(new Date(v.etaMs));
-  rel.applyRelativeStyle(); rel.font = Font.systemFont(px); rel.textColor = MUTED;
+  clock.applyTimeStyle(); clock.font = Font.systemFont(px); clock.textColor = MUTED; clock.lineLimit = 1; clock.minimumScaleFactor = 0.7;
 }
 
 function dot(parent, tone, px) {
@@ -202,7 +216,6 @@ function renderHome(widget, v, family, nowMs) {
     line(col, v.title, small ? 12 : 15, INK, small ? 2 : 2).font = Font.semiboldSystemFont(small ? 12 : 15);
     col.addSpacer(2);
     addEta(col, v, nowMs, small ? 11 : 13, INK);
-    if (v.layer && !small) line(col, `Layer ${v.layer}`, 12, MUTED);
     if (small) { widget.addSpacer(); footer(widget, v, nowMs); return; }
   } else {
     const head = widget.addStack();
@@ -212,6 +225,10 @@ function renderHome(widget, v, family, nowMs) {
     t.font = Font.semiboldSystemFont(small ? 14 : 17); t.textColor = INK; t.lineLimit = 2; t.minimumScaleFactor = 0.8;
     if (v.sub && v.kind !== "clear") { widget.addSpacer(4); line(widget, v.sub, small ? 12 : 13, MUTED, small ? 4 : 2); }
     if (small) { widget.addSpacer(); footer(widget, v, nowMs); return; }
+  }
+  if (v.kind === "print" && v.facts.length) {
+    widget.addSpacer(large ? 12 : 10);
+    line(widget, v.facts.join("  ·  "), 12, MUTED, 1);
   }
   const budget = v.kind === "print" ? (large ? 4 : 1) : (large ? 5 : 2);
   const { rows, more } = visibleRows(v, budget);
@@ -280,5 +297,5 @@ async function main() {
 await main();
 }
 
-if (typeof ListWidget === "undefined") module.exports = { buildView, minutesWord, rowText, visibleRows };
+if (typeof ListWidget === "undefined") module.exports = { buildView, minutesWord, rowText, visibleRows, printFacts };
 else runScriptable();
