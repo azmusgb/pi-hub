@@ -21,10 +21,22 @@ function minutesWord(m) {
   return r ? `${h} h ${r} min` : `${h} h`;
 }
 
+// The text of one issue row: the sentence alone (it already names its subject), else the area's name.
+function rowText(it) {
+  return it && typeof it === "object" ? String(it.say || it.what || "") : "";
+}
+
+// The rows a widget has room for, and how many more are left out (shown as "+N more").
+function visibleRows(v, budget) {
+  const all = (v && Array.isArray(v.rows) ? v.rows : []).filter(it => rowText(it));
+  const n = Math.max(0, budget);
+  return { rows: all.slice(0, n), more: Math.max(0, all.length - n) };
+}
+
 // One plain view model from one reading. `reading` is {data, fetchedAt (ms), fromCache} or null (no data at all).
 function buildView(reading, nowMs) {
   if (!reading || !reading.data || typeof reading.data !== "object") {
-    return { kind: "unavailable", tone: "bad", title: "Can't reach Pi Hub", sub: "No reading yet", href: "/" };
+    return { kind: "unavailable", tone: "bad", title: "Can't reach Pi Hub", sub: "No reading yet", issues: [], rows: [], href: "/" };
   }
   const d = reading.data;
   const ageMin = Math.max(0, (nowMs - reading.fetchedAt) / 60000);
@@ -45,11 +57,11 @@ function buildView(reading, nowMs) {
       etaMs: left === null ? null : reading.fetchedAt + left * 60000,
       leftWord: left === null ? "" : minutesWord(left),
       filament: /^[0-9a-f]{6}/i.test(p.filament_color || "") ? "#" + p.filament_color.slice(0, 6) : null,
-      issues, badge, href: "/workshop",
+      issues, rows: issues, badge, href: "/workshop",
     };
   }
   if (d.status_available === false) {
-    return { kind: "unavailable", tone: "bad", title: "Status unavailable", sub: "The hub has no fresh readings", badge, issues: [], href: "/" };
+    return { kind: "unavailable", tone: "bad", title: "Status unavailable", sub: "The hub has no fresh readings", badge, issues: [], rows: [], href: "/" };
   }
   const attention = [];
   if (p && Array.isArray(p.actions) && p.actions.includes("clear") && p.headline) {
@@ -58,17 +70,17 @@ function buildView(reading, nowMs) {
   attention.push(...issues);
   if (old) {
     return { kind: "stale", tone: "warn", title: attention.length ? attention[0].say : "Last reading", sub: badge,
-             issues: attention, badge, href: attention.length && attention[0].href ? attention[0].href : "/" };
+             issues: attention, rows: attention.slice(1), badge, href: attention.length && attention[0].href ? attention[0].href : "/" };
   }
   if (attention.length) {
     const top = attention[0];
     const tone = attention.some(i => i.tone === "bad") ? "bad" : "warn";
-    return { kind: "attention", tone, title: d.summary || top.what, sub: top.say, issues: attention, badge, href: top.href || "/" };
+    return { kind: "attention", tone, title: d.summary || top.what, sub: top.say, issues: attention, rows: attention.slice(1), badge, href: top.href || "/" };
   }
   if (!p || p.state === "none") {
-    return { kind: "attention", tone: "warn", title: "Printer status unknown", sub: "The hub has no printer reading", issues: [], badge, href: "/workshop" };
+    return { kind: "attention", tone: "warn", title: "Printer status unknown", sub: "The hub has no printer reading", issues: [], rows: [], badge, href: "/workshop" };
   }
-  return { kind: "clear", tone: "ok", title: "All clear", sub: d.summary || "", issues: [], badge, href: "/" };
+  return { kind: "clear", tone: "ok", title: "All clear", sub: d.summary || "", issues: [], rows: [], badge, href: "/" };
 }
 
 // ---- Scriptable rendering (only runs inside Scriptable) ----
@@ -201,15 +213,17 @@ function renderHome(widget, v, family, nowMs) {
     if (v.sub && v.kind !== "clear") { widget.addSpacer(4); line(widget, v.sub, small ? 12 : 13, MUTED, small ? 4 : 2); }
     if (small) { widget.addSpacer(); footer(widget, v, nowMs); return; }
   }
-  const rows = (v.kind === "print" || v.kind === "attention" || v.kind === "stale") ? v.issues.slice(v.kind === "attention" ? 1 : 0, (v.kind === "attention" ? 1 : 0) + (large ? 4 : 1)) : [];
+  const budget = v.kind === "print" ? (large ? 4 : 1) : (large ? 5 : 2);
+  const { rows, more } = visibleRows(v, budget);
   if (rows.length) {
-    widget.addSpacer(large ? 12 : 8);
+    widget.addSpacer(large ? 12 : 9);
     for (const it of rows) {
-      const r = widget.addStack(); r.centerAlignContent(); r.topAlignContent();
+      const r = widget.addStack(); r.centerAlignContent();
       dot(r, it.tone || "warn", 9); r.addSpacer(6);
-      line(r, `${it.what ? it.what + ": " : ""}${it.say || ""}`, 12, MUTED, large ? 2 : 1);
-      widget.addSpacer(3);
+      line(r, rowText(it), 12, MUTED, large ? 2 : 1);
+      widget.addSpacer(large ? 5 : 4);
     }
+    if (more) { const m = widget.addText(`+${more} more`); m.font = Font.mediumSystemFont(11); m.textColor = MUTED; }
   }
   widget.addSpacer();
   footer(widget, v, nowMs);
@@ -266,5 +280,5 @@ async function main() {
 await main();
 }
 
-if (typeof ListWidget === "undefined") module.exports = { buildView, minutesWord };
+if (typeof ListWidget === "undefined") module.exports = { buildView, minutesWord, rowText, visibleRows };
 else runScriptable();

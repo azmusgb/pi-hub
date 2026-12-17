@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-const { buildView, minutesWord } = createRequire(import.meta.url)("./PiHubNow.js");
+const { buildView, minutesWord, rowText, visibleRows } = createRequire(import.meta.url)("./PiHubNow.js");
 
 const NOW = 1_800_000_000_000;
 const printer = (o = {}) => ({ state: "printing", percent: 91, minutes_left: 34, job_name: "Reindeer", layer_num: 486,
@@ -52,3 +52,30 @@ test("issues rank bad over warn and the finished-print prompt is surfaced", () =
   assert.equal(v.kind, "attention"); assert.equal(v.tone, "bad"); assert.equal(v.issues[0].say, "Print done — clear the plate");
 });
 test("minutesWord", () => { assert.equal(minutesWord(34), "34 min"); assert.equal(minutesWord(90), "1 h 30 min"); assert.equal(minutesWord(120), "2 h"); assert.equal(minutesWord(NaN), ""); });
+
+const issue = (n, tone = "warn") => ({ tone, what: `Area ${n}`, say: `Sentence ${n}`, href: "/x" });
+test("attention rows exclude the headline issue and overflow is counted", () => {
+  const v = buildView(read(base({ issues: [1, 2, 3, 4].map(issue) })), NOW);
+  assert.equal(v.sub, "Sentence 1"); assert.equal(v.rows.length, 3);
+  assert.deepEqual(visibleRows(v, 2).more, 1); assert.equal(visibleRows(v, 2).rows[0].say, "Sentence 2");
+  assert.deepEqual(visibleRows(v, 0), { rows: [], more: 3 });
+  assert.deepEqual(visibleRows(v, 9).more, 0);
+});
+test("a stale reading does not repeat its headline in the rows", () => {
+  const v = buildView(read(base({ issues: [1, 2].map(issue) }), { fromCache: true }), NOW);
+  assert.equal(v.title, "Sentence 1"); assert.equal(v.rows.length, 1); assert.equal(v.rows[0].say, "Sentence 2");
+});
+test("a running print lists every issue as a row", () => {
+  assert.equal(buildView(read(base({ printer: printer(), issues: [1, 2].map(issue) })), NOW).rows.length, 2);
+});
+test("row text is the sentence alone, and survives junk", () => {
+  assert.equal(rowText({ what: "Raspberry Pi", say: "Pi 53 °C." }), "Pi 53 °C.");
+  assert.equal(rowText({ what: "Printer" }), "Printer");
+  for (const j of [null, undefined, "x", 5, {}]) assert.equal(rowText(j), "");
+  assert.deepEqual(visibleRows({ rows: [{}, null, issue(1)] }, 5), { rows: [issue(1)], more: 0 });
+  assert.deepEqual(visibleRows(null, 3), { rows: [], more: 0 });
+});
+test("unavailable, clear and unknown-printer views have no rows", () => {
+  for (const r of [null, read(base()), read(base({ printer: { state: "none" } })), read(base({ status_available: false }))])
+    assert.deepEqual(buildView(r, NOW).rows, []);
+});
